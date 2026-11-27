@@ -21,7 +21,8 @@
   import { DIRECTORY_PAGE_SIZE, clampPage, pageItems } from '$lib/directory';
   import DirectoryPagination from '$lib/components/DirectoryPagination.svelte';
   import { downloadPeopleImportTemplate, parsePeopleWorkbook } from '$lib/imports/people-xlsx';
-  import { addPeople, people } from '$lib/people';
+  import { addPeople } from '$lib/people';
+  import { usePeopleWorkspace } from '$lib/people-workspace';
   import { personKindLabels } from '$lib/domain';
 
   type DuplicateDecision = 'create' | 'exclude' | 'defer';
@@ -37,6 +38,8 @@
   let outcome: { created: number; excluded: number; deferred: number } | null = null;
   let confirmDialog: HTMLDialogElement;
   let reviewPage = 1;
+  const peopleWorkspace = usePeopleWorkspace();
+  const people = peopleWorkspace.people;
 
   const maximumFileSizeMegabytes = PEOPLE_IMPORT_MAX_FILE_SIZE_BYTES / (1024 * 1024);
 
@@ -151,28 +154,35 @@
   }
 
   async function createPeople(): Promise<void> {
+    if (isCreatingPeople) return;
+
     isCreatingPeople = true;
+    uploadError = '';
 
     try {
       await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
 
-      const created = addPeople(
-        importRows.map((row) => ({
-          name: row.name,
-          kind: row.kind ?? 'person',
-          phone: row.phone,
-          neighbourhood: row.neighbourhood
-        }))
-      );
+      const importedPeople = importRows.map((row) => ({
+        name: row.name,
+        kind: row.kind ?? 'person',
+        phone: row.phone,
+        neighbourhood: row.neighbourhood
+      }));
+      const createdCount = peopleWorkspace.isPrototype
+        ? addPeople(importedPeople).length
+        : (await peopleWorkspace.execute({ people: importedPeople, type: 'import' })).createdIds
+            .length;
 
       outcome = {
-        created: created.length,
+        created: createdCount,
         excluded: totalExcluded,
         deferred: deferredReviewRows.length
       };
       rows = [];
       decisions = {};
       confirmDialog.close();
+    } catch (reason) {
+      uploadError = reason instanceof Error ? reason.message : 'The people could not be imported.';
     } finally {
       isCreatingPeople = false;
     }

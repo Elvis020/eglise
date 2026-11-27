@@ -16,6 +16,7 @@
   import { useAppShellContext } from '$lib/app-shell-context';
   import PersonDetailsFields from '$lib/components/PersonDetailsFields.svelte';
   import { addPerson } from '$lib/people';
+  import { usePeopleWorkspace } from '$lib/people-workspace';
   import { showToast } from '$lib/toast';
 
   let form: HTMLFormElement;
@@ -31,6 +32,19 @@
   let errors: PersonDetailsErrors = {};
 
   const appShell = useAppShellContext();
+  const peopleWorkspace = usePeopleWorkspace();
+  const directoryError = peopleWorkspace.error;
+  const directoryLoading = peopleWorkspace.loading;
+  let saveError = '';
+  let saving = false;
+
+  async function refreshDirectory(): Promise<void> {
+    try {
+      await peopleWorkspace.reload();
+    } catch {
+      // The workspace error remains visible beside the draft.
+    }
+  }
 
   function validate(): boolean {
     errors = {};
@@ -40,7 +54,9 @@
     return Object.keys(errors).length === 0;
   }
 
-  function submit(): void {
+  async function submit(): Promise<void> {
+    if (saving) return;
+
     if (!validate()) {
       const firstError = Object.keys(errors)[0];
 
@@ -49,7 +65,27 @@
       return;
     }
 
-    addPerson(createPerson(name, phone, neighbourhood, kind));
+    saveError = '';
+
+    saving = true;
+
+    try {
+      if (peopleWorkspace.isPrototype) {
+        addPerson(createPerson(name, phone, neighbourhood, kind));
+      } else {
+        await peopleWorkspace.execute({
+          person: { name, kind, phone, neighbourhood },
+          type: 'create'
+        });
+      }
+    } catch (reason) {
+      saveError = reason instanceof Error ? reason.message : 'The person could not be saved.';
+
+      return;
+    } finally {
+      saving = false;
+    }
+
     dirty = false;
     showToast('Person saved.');
     void goto('/people');
@@ -173,12 +209,30 @@
   <form
     class="panel person-entry-form"
     bind:this={form}
-    on:submit|preventDefault={submit}
-    on:input={() => (dirty = true)}
+    onsubmit={(event) => {
+      event.preventDefault();
+      void submit();
+    }}
+    oninput={() => (dirty = true)}
     novalidate
   >
     {#if Object.keys(errors).length}
       <p class="error" role="alert">Please correct the highlighted fields.</p>
+    {/if}
+    {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
+    {#if !peopleWorkspace.isPrototype && ($directoryLoading || $directoryError)}
+      <div class="notice" role={$directoryError ? 'alert' : 'status'}>
+        <p>
+          {$directoryError ||
+            'Loading the latest people directory before this record can be saved.'}
+        </p>
+        <button
+          class="button secondary"
+          disabled={$directoryLoading || saving}
+          type="button"
+          onclick={() => void refreshDirectory()}>Refresh directory</button
+        >
+      </div>
     {/if}
     <div class="person-entry-fields">
       <PersonDetailsFields
@@ -194,9 +248,14 @@
       <a class="button secondary" href="/people">
         <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
         Cancel
-      </a><button class="button primary" type="submit">
+      </a>
+      <button
+        class="button primary"
+        disabled={saving || (!peopleWorkspace.isPrototype && $directoryLoading)}
+        type="submit"
+      >
         <IconDeviceFloppy aria-hidden="true" size={18} stroke={1.8} />
-        Save person
+        {saving ? 'Saving…' : 'Save person'}
       </button>
     </div>
   </form>
@@ -208,10 +267,11 @@
     <h2 id="leave-title">Leave unsaved entry?</h2>
     <p>Your entry will be lost when the page refreshes. It is not stored anywhere.</p>
     <div class="dialog-actions">
-      <button class="button secondary" type="button" on:click={stay}>
+      <button class="button secondary" type="button" onclick={stay}>
         <IconEdit aria-hidden="true" size={18} stroke={1.8} />
         Keep editing
-      </button><button class="button danger-button" type="button" on:click={discard}>
+      </button>
+      <button class="button danger-button" type="button" onclick={discard}>
         <IconTrash aria-hidden="true" size={18} stroke={1.8} />
         Discard entry
       </button>
@@ -228,16 +288,17 @@
       class="mobile-leave-sheet"
       open
       tabindex="-1"
-      on:keydown={handleMobileLeaveSheetKeydown}
+      onkeydown={handleMobileLeaveSheetKeydown}
     >
       <p class="dialog-context">People &amp; Membership · Add a person</p>
       <h2 id="mobile-leave-title">Leave unsaved entry?</h2>
       <p>Your entry will be lost when the page refreshes. It is not stored anywhere.</p>
       <div class="dialog-actions">
-        <button class="button secondary" type="button" on:click={stay}>
+        <button class="button secondary" type="button" onclick={stay}>
           <IconEdit aria-hidden="true" size={18} stroke={1.8} />
           Keep editing
-        </button><button class="button danger-button" type="button" on:click={discard}>
+        </button>
+        <button class="button danger-button" type="button" onclick={discard}>
           <IconTrash aria-hidden="true" size={18} stroke={1.8} />
           Discard entry
         </button>

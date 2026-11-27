@@ -2,20 +2,17 @@
 
 [← Back to the Product Storybook](../product-storybook.md)
 
-## Status: explore together
+## Bible study classes
 
-The earlier Word Digest idea is now a discovery area for Bible study and learning. It should grow from the church's actual material and facilitation practice rather than impose a fixed class sequence.
+Bible study has three levels. An administrator names each class, assigns its level, and sets a start date and duration. Everyone enrolled shares the class end date, including people who join partway through.
 
-## Bible study discovery
+Administrators can select an active person from People & Membership or use **Add person** during enrolment. The class has a roster and a space for remarks. A person's stage record keeps their remark and review decisions.
 
-The meeting identified a possible path in which study materials are derived from sermons. The team will discover:
+When the class reaches its end date, an administrator reviews each person. **Keep** leaves the person in the current class for a later review. **Promote** moves them to a named class at the next level. At level three, the administrator can **Graduate** the person. Earlier stages remain in the class history.
 
-- How a sermon becomes a study outline or material, who prepares it, and what should remain a Telegram link rather than be copied into Eglise.
-- Which facilitators can see, prepare, or update materials.
-- Whether participation means enrolment, session attendance, completion, discussion, or another agreed signal.
-- How groups, cycles, progression, and historical records should work, if the church needs them.
+## Study materials
 
-Bible-study participation is separate from main-service attendance. Materials and learner information need agreed access and retention rules before implementation.
+The material register holds sermon references, discussion prompts, and study outlines. Facilitator permissions and links to material shared on Telegram remain open questions.
 
 ## Discipleship and ordinary care
 

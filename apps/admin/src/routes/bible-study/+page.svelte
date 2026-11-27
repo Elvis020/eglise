@@ -1,8 +1,17 @@
 <script lang="ts">
   import IconBook2 from '@tabler/icons-svelte-runes/icons/book-2';
   import IconPlus from '@tabler/icons-svelte-runes/icons/plus';
+  import IconSchool from '@tabler/icons-svelte-runes/icons/school';
 
   import { studyMaterialFormatLabel, studyMaterials } from '$lib/bible-study';
+  import { formatStudyDate } from '$lib/study-classes';
+  import { useStudyWorkspace } from '$lib/study-workspace';
+
+  const workspace = useStudyWorkspace();
+  const register = workspace.register;
+  const loading = workspace.loading;
+  const workspaceError = workspace.error;
+  const classes = $derived($register.classes);
 </script>
 
 <svelte:head><title>Bible Study | Eglise</title></svelte:head>
@@ -11,27 +20,87 @@
   <header class="page-head bible-study-page-head">
     <div>
       <p class="eyebrow">Bible Study</p>
-      <h1 tabindex="-1">Prepare material without guessing the class.</h1>
+      <h1 tabindex="-1">Bible Study classes and materials</h1>
       <p class="page-intro">
-        Keep a light record of sermon-derived material while the church agrees how study groups and
-        participation should work.
+        Set up ordered learning classes, enrol people, and keep sermon-derived material together.
       </p>
     </div>
-    <a class="button primary" href="/bible-study/new"
-      ><IconPlus aria-hidden="true" size={18} stroke={1.8} />Add material</a
-    >
+    <div class="bible-study-actions">
+      {#if workspace.canManage}<a class="button primary" href="/bible-study/classes/new"
+          ><IconPlus aria-hidden="true" size={18} stroke={1.8} />Create class</a
+        >{/if}
+      <a class="button secondary" href="/bible-study/new"
+        ><IconPlus aria-hidden="true" size={18} stroke={1.8} />Add material</a
+      >
+    </div>
   </header>
 
-  <aside aria-labelledby="bible-study-boundary-title" class="bible-study-boundary">
-    <div>
-      <p class="eyebrow">Discovery boundary</p>
-      <h2 id="bible-study-boundary-title">Materials only, not learner records</h2>
-    </div>
-    <p>
-      This prototype does not enrol people, record attendance, infer completion, or grant
-      facilitator access. Main-service attendance remains separate.
-    </p>
-  </aside>
+  {#if workspace.isPilot}<aside
+      aria-labelledby="bible-study-boundary-title"
+      class="bible-study-boundary"
+    >
+      <div>
+        <p class="eyebrow">Prototype data</p>
+        <h2 id="bible-study-boundary-title">Sample classes and people</h2>
+      </div>
+      <p>
+        Sample classes, learners, and materials reset when you refresh. They are separate from the
+        church’s permanent register.
+      </p>
+    </aside>{/if}
+
+  {#if workspace.canManage}<section
+      aria-labelledby="study-class-list-title"
+      class="study-material-list-section"
+    >
+      <div class="study-material-section-heading">
+        <p class="eyebrow">Class register</p>
+        <h2 id="study-class-list-title">Active learning classes</h2>
+      </div>
+      {#if $workspaceError}<div class="study-load-error" role="alert">
+          <p>{$workspaceError}</p>
+          <button class="button secondary" type="button" onclick={() => workspace.reload()}
+            >Retry loading classes</button
+          >
+        </div>{/if}
+      {#if $loading && !classes.length}<p class="empty-state-copy">Loading Bible Study classes…</p>
+      {:else if classes.length}
+        <div class="study-material-table-wrap">
+          <table class="study-material-table">
+            <thead
+              ><tr
+                ><th scope="col">Class</th><th scope="col">Schedule</th><th scope="col">Levels</th
+                ><th scope="col">Learners</th></tr
+              ></thead
+            ><tbody>
+              {#each classes as studyClass (studyClass.id)}
+                <tr
+                  ><th data-label="Class" scope="row"
+                    ><a href={`/bible-study/classes/${studyClass.id}`}>{studyClass.groupName}</a
+                    >{#if studyClass.remark}<small>{studyClass.remark}</small>{/if}</th
+                  ><td data-label="Schedule"
+                    >{formatStudyDate(studyClass.startsOn)} to {formatStudyDate(
+                      studyClass.endsOn
+                    )}</td
+                  ><td data-label="Level">Level {studyClass.level}</td><td data-label="Learners"
+                    >{studyClass.members.length}</td
+                  ></tr
+                >
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {:else}
+        <div class="study-material-empty-state">
+          <IconSchool aria-hidden="true" size={22} stroke={1.8} />
+          <div>
+            <h3>No Bible Study classes yet</h3>
+            <p>Create a class when its three ordered levels and shared dates are ready.</p>
+            {#if workspace.canManage}<a href="/bible-study/classes/new">Create a class</a>{/if}
+          </div>
+        </div>
+      {/if}
+    </section>{/if}
 
   <section aria-labelledby="study-material-list-title" class="study-material-list-section">
     <div class="study-material-section-heading">
@@ -85,6 +154,30 @@
   }
   .bible-study-page-head {
     margin-bottom: 0;
+  }
+  .bible-study-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .study-load-error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .study-load-error p {
+    margin: 0;
+  }
+  .study-material-table tbody th a {
+    color: var(--primary);
+    text-underline-offset: 3px;
+  }
+  .study-material-table small {
+    display: block;
+    margin-top: 4px;
+    color: var(--text-secondary);
+    font-weight: 400;
   }
   .bible-study-boundary {
     display: flex;
@@ -170,7 +263,7 @@
     .bible-study-boundary {
       display: block;
     }
-    .bible-study-page-head .button {
+    .bible-study-page-head .bible-study-actions {
       display: inline-flex;
       margin-top: 16px;
     }

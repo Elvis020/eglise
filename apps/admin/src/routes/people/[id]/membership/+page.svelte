@@ -12,7 +12,8 @@
   import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
   import { useAppShellContext } from '$lib/app-shell-context';
   import EgliseDatePicker from '$lib/components/EgliseDatePicker.svelte';
-  import { people, updatePerson } from '$lib/people';
+  import { updatePerson } from '$lib/people';
+  import { usePeopleWorkspace } from '$lib/people-workspace';
   import { showToast } from '$lib/toast';
 
   type MembershipStep = 'assimilation' | 'recognition' | 'remove-note' | 'confirm-removal';
@@ -33,8 +34,13 @@
   let membershipStep: MembershipStep = 'assimilation';
 
   const appShell = useAppShellContext();
+  const workspace = usePeopleWorkspace();
+  const peopleStore = workspace.people;
+  const loading = workspace.loading;
+  const workspaceError = workspace.error;
+  let saving = false;
 
-  $: person = $people.find((record) => record.id === page.params.id);
+  $: person = $peopleStore.find((record) => record.id === page.params.id);
   $: if (person && person.id !== loadedPersonId) {
     loadedPersonId = person.id;
     assimilationCompletedOn = person.membership.assimilationCompletedOn;
@@ -100,8 +106,8 @@
     focusField('correction-note');
   }
 
-  function saveMembership(): void {
-    if (!person) return;
+  async function saveMembership(): Promise<void> {
+    if (saving || !person) return;
 
     membershipError = '';
     membershipErrors = {};
@@ -123,46 +129,81 @@
       return;
     }
 
-    updatePerson({
-      ...person,
-      membership: {
-        recognised: true,
-        assimilationCompletedOn,
-        evidence: evidence.trim(),
-        recognisedOn,
-        correctionNote: '',
-        history: [
-          ...person.membership.history,
-          { action: 'recognised', recordedOn: recognisedOn, note: evidence.trim() }
-        ]
-      }
-    });
+    const membership: Person['membership'] = {
+      recognised: true,
+      assimilationCompletedOn,
+      evidence: evidence.trim(),
+      recognisedOn,
+      correctionNote: '',
+      history: [
+        ...person.membership.history,
+        { action: 'recognised', recordedOn: recognisedOn, note: evidence.trim() }
+      ]
+    };
+
+    saving = true;
+    try {
+      if (workspace.isPrototype) updatePerson({ ...person, membership });
+      else
+        await workspace.execute({
+          type: 'set-membership',
+          id: person.id,
+          recognised: true,
+          assimilationCompletedOn,
+          recognisedOn,
+          evidence: evidence.trim()
+        });
+    } catch (reason) {
+      membershipError = reason instanceof Error ? reason.message : 'Membership could not be saved.';
+
+      return;
+    } finally {
+      saving = false;
+    }
     dirty = false;
     showToast('Membership record saved.');
     void goto(`/people/${person.id}`);
   }
 
-  function removeMembership(): void {
-    if (!person) return;
+  async function removeMembership(): Promise<void> {
+    if (saving || !person) return;
 
-    updatePerson({
-      ...person,
-      membership: {
-        recognised: false,
-        assimilationCompletedOn: '',
-        evidence: '',
-        recognisedOn: '',
-        correctionNote: correctionNote.trim(),
-        history: [
-          ...person.membership.history,
-          {
-            action: 'corrected',
-            recordedOn: new Date().toISOString().slice(0, 10),
-            note: correctionNote.trim()
-          }
-        ]
-      }
-    });
+    membershipError = '';
+
+    const membership: Person['membership'] = {
+      recognised: false,
+      assimilationCompletedOn: '',
+      evidence: '',
+      recognisedOn: '',
+      correctionNote: correctionNote.trim(),
+      history: [
+        ...person.membership.history,
+        {
+          action: 'corrected',
+          recordedOn: new Date().toISOString().slice(0, 10),
+          note: correctionNote.trim()
+        }
+      ]
+    };
+
+    saving = true;
+    try {
+      if (workspace.isPrototype) updatePerson({ ...person, membership });
+      else
+        await workspace.execute({
+          type: 'set-membership',
+          id: person.id,
+          recognised: false,
+          correctionNote: correctionNote.trim()
+        });
+    } catch (reason) {
+      membershipError =
+        reason instanceof Error ? reason.message : 'Membership correction could not be saved.';
+
+      return;
+    } finally {
+      saving = false;
+    }
     dirty = false;
     showToast('Membership correction saved.');
     void goto(`/people/${person.id}`);
@@ -283,8 +324,11 @@
         class="panel membership-workflow-form"
         bind:this={form}
         novalidate
-        on:input={() => (dirty = true)}
-        on:submit|preventDefault={handleSubmit}
+        oninput={() => (dirty = true)}
+        onsubmit={(event) => {
+          event.preventDefault();
+          handleSubmit();
+        }}
       >
         {#if membershipStep === 'assimilation'}
           <h2>Assimilation</h2>
@@ -313,7 +357,7 @@
               Cancel
             </a>
             {#if person.membership.recognised}
-              <button class="button quiet-button" type="button" on:click={beginMembershipRemoval}>
+              <button class="button quiet-button" type="button" onclick={beginMembershipRemoval}>
                 Mark as not recorded
               </button>
             {/if}
@@ -349,13 +393,13 @@
           </div>
           {#if membershipError}<p class="error" role="alert">{membershipError}</p>{/if}
           <div class="form-actions membership-workflow-actions">
-            <button class="button secondary" type="button" on:click={returnToAssimilation}>
+            <button class="button secondary" type="button" onclick={returnToAssimilation}>
               <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
               Back
             </button>
-            <button class="button primary" type="submit">
+            <button class="button primary" disabled={saving} type="submit">
               <IconDeviceFloppy aria-hidden="true" size={18} stroke={1.8} />
-              Save membership record
+              {saving ? 'Saving…' : 'Save membership record'}
             </button>
           </div>
         {:else if membershipStep === 'remove-note'}
@@ -373,7 +417,7 @@
           </div>
           {#if membershipError}<p class="error" role="alert">{membershipError}</p>{/if}
           <div class="form-actions membership-workflow-actions">
-            <button class="button secondary" type="button" on:click={returnToAssimilation}>
+            <button class="button secondary" type="button" onclick={returnToAssimilation}>
               <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
               Back
             </button>
@@ -386,25 +430,43 @@
             remains visible.
           </p>
           <div class="form-actions membership-workflow-actions">
-            <button class="button secondary" type="button" on:click={returnToRemovalNote}>
+            <button class="button secondary" type="button" onclick={returnToRemovalNote}>
               <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
               Back
             </button>
-            <button class="button danger-button" type="button" on:click={removeMembership}>
+            <button
+              class="button danger-button"
+              disabled={saving}
+              type="button"
+              onclick={() => void removeMembership()}
+            >
               <IconUserX aria-hidden="true" size={18} stroke={1.8} />
-              Mark as not recorded
+              {saving ? 'Saving…' : 'Mark as not recorded'}
             </button>
           </div>
         {/if}
       </form>
     {/if}
   </section>
+{:else if $loading}
+  <section class="page">
+    <p class="status" role="status">Loading person record…</p>
+  </section>
+{:else if $workspaceError}
+  <section class="page">
+    <div class="notice" role="alert">
+      <p>{$workspaceError}</p>
+      <button class="button secondary" type="button" onclick={() => void workspace.reload()}
+        >Retry</button
+      >
+    </div>
+  </section>
 {:else}
   <section class="page">
     <Breadcrumbs items={[{ label: 'People & Membership', href: '/people' }]} />
 
     <h1 tabindex="-1">Person not found</h1>
-    <p class="page-intro">This person is not in the current sample.</p>
+    <p class="page-intro">This person is not in the current directory.</p>
     <a class="button secondary" href="/people">
       <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
       Return to people directory
@@ -418,11 +480,11 @@
     <h2 id="leave-membership-title">Leave membership recording?</h2>
     <p>Your unsaved membership changes will be lost.</p>
     <div class="dialog-actions">
-      <button class="button secondary" type="button" on:click={stay}>
+      <button class="button secondary" type="button" onclick={stay}>
         <IconEdit aria-hidden="true" size={18} stroke={1.8} />
         Keep recording
       </button>
-      <button class="button danger-button" type="button" on:click={discard}>
+      <button class="button danger-button" type="button" onclick={discard}>
         <IconTrash aria-hidden="true" size={18} stroke={1.8} />
         Discard changes
       </button>

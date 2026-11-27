@@ -18,9 +18,13 @@
   } from '$lib/domain';
   import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
   import PersonAvatar from '$lib/components/PersonAvatar.svelte';
-  import { people } from '$lib/people';
+  import { usePeopleWorkspace } from '$lib/people-workspace';
 
   let person: Person | undefined;
+  const workspace = usePeopleWorkspace();
+  const people = workspace.people;
+  const loading = workspace.loading;
+  const workspaceError = workspace.error;
 
   $: person = $people.find((record) => record.id === page.params.id);
   $: peopleAccess = page.data.peopleAccess;
@@ -227,12 +231,25 @@
       attendance.
     </p>
   </section>
+{:else if $loading}
+  <section class="page">
+    <p class="status" role="status">Loading person record…</p>
+  </section>
+{:else if $workspaceError}
+  <section class="page">
+    <div class="notice" role="alert">
+      <p>{$workspaceError}</p>
+      <button class="button secondary" type="button" onclick={() => void workspace.reload()}
+        >Retry</button
+      >
+    </div>
+  </section>
 {:else}
   <section class="page">
     <Breadcrumbs items={[{ label: 'People & Membership', href: '/people' }]} />
 
     <h1 tabindex="-1">Person not found</h1>
-    <p class="page-intro">This person is not in the current sample.</p>
+    <p class="page-intro">This person is not in the current directory.</p>
     <a class="button secondary" href="/people">
       <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
       Return to people directory

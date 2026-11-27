@@ -753,7 +753,7 @@ test('keeps fixed ten-row pagination on a tall desktop while keeping the directo
   await page.goto('/people');
 
   const importPrompt = page.locator('.directory-page .import-prompt');
-  const importAction = importPrompt.getByRole('link', { name: 'Review sample import' });
+  const importAction = importPrompt.getByRole('link', { name: 'Import people' });
   const motif = page.locator('.content-motif');
 
   await expect

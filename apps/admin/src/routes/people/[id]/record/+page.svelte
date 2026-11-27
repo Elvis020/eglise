@@ -10,7 +10,8 @@
   import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
   import EgliseSelect, { type EgliseSelectOption } from '$lib/components/EgliseSelect.svelte';
   import { formatRecordDate, personRecordStateLabels, type Person } from '$lib/domain';
-  import { archivePerson, mergePerson, people, restorePerson, transferPerson } from '$lib/people';
+  import { archivePerson, mergePerson, restorePerson, transferPerson } from '$lib/people';
+  import { usePeopleWorkspace } from '$lib/people-workspace';
   import { showToast } from '$lib/toast';
 
   type ActiveRecordAction = 'archive' | 'transfer' | 'merge';
@@ -27,9 +28,14 @@
   let destination = '';
   let mergeTargetId = '';
   let error = '';
+  let saving = false;
+  const workspace = usePeopleWorkspace();
+  const peopleStore = workspace.people;
+  const loading = workspace.loading;
+  const workspaceError = workspace.error;
 
-  $: person = $people.find((record) => record.id === page.params.id);
-  $: mergeTargets = $people.filter(
+  $: person = $peopleStore.find((record) => record.id === page.params.id);
+  $: mergeTargets = $peopleStore.filter(
     (record) => record.id !== person?.id && record.recordState === 'active'
   );
   $: mergeTargetOptions = mergeTargets.map((record) => ({ value: record.id, label: record.name }));
@@ -39,8 +45,8 @@
     error = '';
   }
 
-  function saveActiveRecordAction(): void {
-    if (!person) return;
+  async function saveActiveRecordAction(): Promise<void> {
+    if (saving || !person) return;
 
     if (!note.trim()) {
       error = 'Add a short reason before changing this record.';
@@ -48,42 +54,64 @@
       return;
     }
 
-    if (action === 'archive') {
-      archivePerson(person.id, note);
-      showToast('Record archived.');
-    }
-
-    if (action === 'transfer') {
-      if (!destination.trim()) {
-        error = 'Enter the receiving church or destination.';
-
-        return;
+    error = '';
+    saving = true;
+    try {
+      if (action === 'archive') {
+        if (workspace.isPrototype) archivePerson(person.id, note);
+        else await workspace.execute({ type: 'archive', id: person.id, note });
+        showToast('Record archived.');
       }
 
-      transferPerson(person.id, destination, note);
-      showToast('Record marked as transferred.');
-    }
+      if (action === 'transfer') {
+        if (!destination.trim()) {
+          error = 'Enter the receiving church or destination.';
 
-    if (action === 'merge') {
-      const target = mergeTargets.find((record) => record.id === mergeTargetId);
+          return;
+        }
 
-      if (!target) {
-        error = 'Choose the reviewed record that will remain active.';
-
-        return;
+        if (workspace.isPrototype) transferPerson(person.id, destination, note);
+        else await workspace.execute({ type: 'transfer', id: person.id, destination, note });
+        showToast('Record marked as transferred.');
       }
 
-      mergePerson(person.id, target.id, target.name, note);
-      showToast('Source record marked as merged.');
-    }
+      if (action === 'merge') {
+        const target = mergeTargets.find((record) => record.id === mergeTargetId);
 
-    void goto(`/people/${person.id}`);
+        if (!target) {
+          error = 'Choose the reviewed record that will remain active.';
+
+          return;
+        }
+
+        if (workspace.isPrototype) mergePerson(person.id, target.id, target.name, note);
+        else await workspace.execute({ type: 'merge', id: person.id, targetId: target.id, note });
+        showToast('Source record marked as merged.');
+      }
+
+      void goto(`/people/${person.id}`);
+    } catch (reason) {
+      error = reason instanceof Error ? reason.message : 'This record could not be saved.';
+    } finally {
+      saving = false;
+    }
   }
 
-  function restore(): void {
-    if (!person || person.recordState === 'merged') return;
+  async function restore(): Promise<void> {
+    if (saving || !person || person.recordState === 'merged') return;
 
-    restorePerson(person.id);
+    error = '';
+    saving = true;
+    try {
+      if (workspace.isPrototype) restorePerson(person.id);
+      else await workspace.execute({ type: 'restore', id: person.id });
+    } catch (reason) {
+      error = reason instanceof Error ? reason.message : 'This record could not be restored.';
+
+      return;
+    } finally {
+      saving = false;
+    }
     showToast('Record restored to the active directory.');
     void goto(`/people/${person.id}`);
   }
@@ -197,7 +225,7 @@
           <a class="button secondary" href={`/people/${person.id}`}>
             <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />Cancel
           </a>
-          <button class="button primary" type="submit">
+          <button class="button primary" disabled={saving} type="submit">
             {#if action === 'archive'}
               <IconArchive aria-hidden="true" size={18} stroke={1.8} />Archive record
             {:else if action === 'transfer'}
@@ -214,7 +242,8 @@
         <p>
           It will return to the active directory. The previous lifecycle event remains in history.
         </p>
-        <button class="button primary" type="button" onclick={restore}>
+        {#if error}<p class="error" role="alert">{error}</p>{/if}
+        <button class="button primary" disabled={saving} type="button" onclick={restore}>
           <IconRestore aria-hidden="true" size={18} stroke={1.8} />Restore to directory
         </button>
       </section>
@@ -239,10 +268,23 @@
       </ol>
     </section>
   </section>
+{:else if $loading}
+  <section class="page">
+    <p class="status" role="status">Loading person record…</p>
+  </section>
+{:else if $workspaceError}
+  <section class="page">
+    <div class="notice" role="alert">
+      <p>{$workspaceError}</p>
+      <button class="button secondary" type="button" onclick={() => void workspace.reload()}
+        >Retry</button
+      >
+    </div>
+  </section>
 {:else}
   <section class="page">
     <h1 tabindex="-1">Person not found</h1>
-    <p class="page-intro">This person is not in the current sample.</p>
+    <p class="page-intro">This person is not in the current directory.</p>
     <a class="button secondary" href="/people">
       <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />Return to people directory
     </a>

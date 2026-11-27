@@ -65,7 +65,10 @@
       </a>
       <a href="/bible-study">
         <IconBible aria-hidden="true" size={22} stroke={1.8} />
-        <span><strong>Bible Study</strong><small>Prepare material for discussion</small></span>
+        <span
+          ><strong>Bible Study</strong><small>Prepare materials and manage learning classes</small
+          ></span
+        >
       </a>
       <a href="/care-school">
         <IconSchool aria-hidden="true" size={22} stroke={1.8} />

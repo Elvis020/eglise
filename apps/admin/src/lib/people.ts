@@ -25,8 +25,10 @@ function clonePeople(): Person[] {
 
 export const people = writable<Person[]>(clonePeople());
 
-export function addPerson(person: Person): void {
+export function addPerson(person: Person): Person {
   people.update((records) => [...records, person]);
+
+  return person;
 }
 
 export type NewPerson = {

@@ -29,7 +29,7 @@
     }
 
     addStudyMaterial({ format, source: source.trim(), title: title.trim() });
-    showToast('Study material added to the synthetic register.');
+    showToast('Study material added.');
     void goto('/bible-study');
   }
 </script>

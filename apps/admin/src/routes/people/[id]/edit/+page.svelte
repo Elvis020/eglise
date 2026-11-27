@@ -11,7 +11,8 @@
   import { useAppShellContext } from '$lib/app-shell-context';
   import PersonDetailsFields from '$lib/components/PersonDetailsFields.svelte';
   import type { Person, PersonDetailsErrors, PersonKind } from '$lib/domain';
-  import { people, updatePersonDetails } from '$lib/people';
+  import { updatePersonDetails } from '$lib/people';
+  import { usePeopleWorkspace } from '$lib/people-workspace';
   import { showToast } from '$lib/toast';
   import { validatePersonDetails } from '$lib/domain';
 
@@ -26,8 +27,14 @@
   let phone = '';
   let neighbourhood = '';
   let errors: PersonDetailsErrors = {};
+  let saveError = '';
 
   const appShell = useAppShellContext();
+  const workspace = usePeopleWorkspace();
+  const people = workspace.people;
+  const workspaceError = workspace.error;
+  const loading = workspace.loading;
+  let saving = false;
 
   $: person = $people.find((record) => record.id === page.params.id);
   $: if (person && person.id !== loadedPersonId) {
@@ -44,7 +51,9 @@
     return Object.keys(errors).length === 0;
   }
 
-  function save(): void {
+  async function save(): Promise<void> {
+    if (saving) return;
+
     if (!person || !validate()) {
       const firstError = Object.keys(errors)[0];
 
@@ -53,12 +62,26 @@
       return;
     }
 
-    updatePersonDetails(person.id, {
+    saveError = '';
+
+    const details = {
       name: name.trim(),
       kind,
       phone: phone.trim(),
       neighbourhood: neighbourhood.trim()
-    });
+    };
+
+    saving = true;
+    try {
+      if (workspace.isPrototype) updatePersonDetails(person.id, details);
+      else await workspace.execute({ type: 'update-details', id: person.id, details });
+    } catch (reason) {
+      saveError = reason instanceof Error ? reason.message : 'Changes could not be saved.';
+
+      return;
+    } finally {
+      saving = false;
+    }
     dirty = false;
     showToast('Person details saved.');
     void goto(`/people/${person.id}`);
@@ -149,13 +172,18 @@
     <form
       class="panel person-entry-form"
       bind:this={form}
-      on:submit|preventDefault={save}
-      on:input={() => (dirty = true)}
+      onsubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+      oninput={() => (dirty = true)}
       novalidate
     >
       {#if Object.keys(errors).length}
         <p class="error" role="alert">Please correct the highlighted fields.</p>
       {/if}
+      {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
+      {#if $workspaceError}<p class="error" role="alert">{$workspaceError}</p>{/if}
       <div class="person-entry-fields">
         <PersonDetailsFields
           bind:name
@@ -173,19 +201,32 @@
           <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
           Cancel
         </a>
-        <button class="button primary" type="submit">
+        <button class="button primary" disabled={saving} type="submit">
           <IconDeviceFloppy aria-hidden="true" size={18} stroke={1.8} />
-          Save changes
+          {saving ? 'Saving…' : 'Save changes'}
         </button>
       </div>
     </form>
+  </section>
+{:else if $loading}
+  <section class="page">
+    <p class="status" role="status">Loading person record…</p>
+  </section>
+{:else if $workspaceError}
+  <section class="page">
+    <div class="notice" role="alert">
+      <p>{$workspaceError}</p>
+      <button class="button secondary" type="button" onclick={() => void workspace.reload()}
+        >Retry</button
+      >
+    </div>
   </section>
 {:else}
   <section class="page">
     <Breadcrumbs items={[{ label: 'People & Membership', href: '/people' }]} />
 
     <h1 tabindex="-1">Person not found</h1>
-    <p class="page-intro">This person is not in the current sample.</p>
+    <p class="page-intro">This person is not in the current directory.</p>
     <a class="button secondary" href="/people">
       <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
       Return to people directory
@@ -199,11 +240,11 @@
     <h2 id="leave-title">Leave unsaved changes?</h2>
     <p>Your changes will be lost when the page refreshes.</p>
     <div class="dialog-actions">
-      <button class="button secondary" type="button" on:click={stay}>
+      <button class="button secondary" type="button" onclick={stay}>
         <IconEdit aria-hidden="true" size={18} stroke={1.8} />
         Keep editing
       </button>
-      <button class="button danger-button" type="button" on:click={discard}>
+      <button class="button danger-button" type="button" onclick={discard}>
         <IconTrash aria-hidden="true" size={18} stroke={1.8} />
         Discard changes
       </button>

@@ -11,7 +11,7 @@
   import EgliseSelect, { type EgliseSelectOption } from '$lib/components/EgliseSelect.svelte';
   import PeopleAtGlance, { type DirectoryKindFilter } from '$lib/components/PeopleAtGlance.svelte';
   import PersonAvatar from '$lib/components/PersonAvatar.svelte';
-  import { people } from '$lib/people';
+  import { usePeopleWorkspace } from '$lib/people-workspace';
 
   let query = '';
   let membership = 'all';
@@ -19,6 +19,8 @@
   let currentPage = 1;
 
   let peopleAccess: typeof page.data.peopleAccess;
+  const peopleWorkspace = usePeopleWorkspace();
+  const { error, loading, people } = peopleWorkspace;
 
   const membershipOptions: EgliseSelectOption[] = [
     { value: 'all', label: 'All people' },
@@ -103,10 +105,20 @@
     {/if}
   </header>
 
-  {#if peopleAccess?.storage === 'synthetic-preview'}
+  {#if $loading}
+    <p class="status" role="status">Loading people directory…</p>
+  {:else if $error}
+    <div class="notice" role="alert">
+      <p>{$error}</p>
+      <button class="button secondary" onclick={() => void peopleWorkspace.reload()} type="button">
+        Retry
+      </button>
+    </div>
+  {/if}
+
+  {#if peopleAccess?.storage === 'prototype'}
     <p class="notice" role="status">
-      People records are a synthetic preview in this signed-in pilot. Changes are not saved or
-      shared.
+      This prototype directory uses local pilot data. Changes are not shared with other staff.
     </p>
   {/if}
 
@@ -213,15 +225,14 @@
   {#if peopleAccess?.canImport}
     <div class="panel import-prompt">
       <div>
-        <h2>Review a sample import</h2>
+        <h2>Import people</h2>
         <p class="muted">
-          Review a fixed example first. This prototype does not read files or create attendance
-          records.
+          Upload a workbook, review possible duplicates, then create the people you approve.
         </p>
       </div>
       <a class="button secondary" href="/people/import">
         <IconFileImport aria-hidden="true" size={18} stroke={1.8} />
-        Review sample import
+        Import people
       </a>
     </div>
   {/if}

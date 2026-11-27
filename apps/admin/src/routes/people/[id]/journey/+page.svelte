@@ -8,23 +8,29 @@
   import { nextJourneyStage, personKindLabels, type Person, type PersonKind } from '$lib/domain';
   import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
   import EgliseDatePicker from '$lib/components/EgliseDatePicker.svelte';
-  import { people, recordJourneyStage } from '$lib/people';
+  import { recordJourneyStage } from '$lib/people';
+  import { usePeopleWorkspace } from '$lib/people-workspace';
   import { showToast } from '$lib/toast';
 
   let person: Person | undefined;
   let recordedOn = new Date().toISOString().slice(0, 10);
   let note = '';
   let error = '';
+  let saving = false;
+  const workspace = usePeopleWorkspace();
+  const peopleStore = workspace.people;
+  const loading = workspace.loading;
+  const workspaceError = workspace.error;
 
-  $: person = $people.find((record) => record.id === page.params.id);
+  $: person = $peopleStore.find((record) => record.id === page.params.id);
   $: nextStage = person ? nextJourneyStage(person.kind) : undefined;
 
   function stageAction(stage: PersonKind): string {
     return stage === 'first-timer' ? 'Record first-time visit' : 'Confirm regular attendance';
   }
 
-  function saveJourneyStage(): void {
-    if (!person || !nextStage) return;
+  async function saveJourneyStage(): Promise<void> {
+    if (saving || !person || !nextStage) return;
 
     if (!recordedOn) {
       error = 'Enter the date for this journey update.';
@@ -33,11 +39,25 @@
       return;
     }
 
-    recordJourneyStage(person.id, {
+    error = '';
+
+    const entry = {
       stage: nextStage,
       recordedOn,
       note: note.trim()
-    });
+    };
+
+    saving = true;
+    try {
+      if (workspace.isPrototype) recordJourneyStage(person.id, entry);
+      else await workspace.execute({ type: 'record-journey-stage', id: person.id, entry });
+    } catch (reason) {
+      error = reason instanceof Error ? reason.message : 'The journey update could not be saved.';
+
+      return;
+    } finally {
+      saving = false;
+    }
     showToast(`${personKindLabels[nextStage]} recorded.`);
     void goto(`/people/${person.id}`);
   }
@@ -67,7 +87,14 @@
     </header>
 
     {#if nextStage}
-      <form class="panel journey-form" on:submit|preventDefault={saveJourneyStage} novalidate>
+      <form
+        class="panel journey-form"
+        onsubmit={(event) => {
+          event.preventDefault();
+          void saveJourneyStage();
+        }}
+        novalidate
+      >
         <p class="eyebrow">Next step</p>
         <h2>{stageAction(nextStage)}</h2>
         <p class="page-intro">
@@ -101,8 +128,8 @@
             <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
             Cancel
           </a>
-          <button class="button primary" type="submit">
-            {stageAction(nextStage)}
+          <button class="button primary" disabled={saving} type="submit">
+            {saving ? 'Saving…' : stageAction(nextStage)}
             <IconArrowRight aria-hidden="true" size={18} stroke={1.8} />
           </button>
         </div>
@@ -127,10 +154,23 @@
       </section>
     {/if}
   </section>
+{:else if $loading}
+  <section class="page">
+    <p class="status" role="status">Loading person record…</p>
+  </section>
+{:else if $workspaceError}
+  <section class="page">
+    <div class="notice" role="alert">
+      <p>{$workspaceError}</p>
+      <button class="button secondary" type="button" onclick={() => void workspace.reload()}
+        >Retry</button
+      >
+    </div>
+  </section>
 {:else}
   <section class="page">
     <h1 tabindex="-1">Person not found</h1>
-    <p class="page-intro">This person is not in the current sample.</p>
+    <p class="page-intro">This person is not in the current directory.</p>
     <a class="button secondary" href="/people">Return to people directory</a>
   </section>
 {/if}

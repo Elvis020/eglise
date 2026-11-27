@@ -49,7 +49,7 @@ export const load: LayoutServerLoad = async ({ parent, url }) => {
       canManageMembership: canUsePeopleCapability(role, 'manage_membership'),
       canManageRecords: canUsePeopleCapability(role, 'manage_records'),
       role,
-      storage: 'synthetic-preview' as const
+      storage: 'shared-directory' as const
     }
   };
 };

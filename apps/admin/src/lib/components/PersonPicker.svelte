@@ -1,14 +1,27 @@
 <script lang="ts">
+  import type { Readable } from 'svelte/store';
   import { people, addPerson } from '$lib/people';
   import type { Person } from '$lib/domain';
   import InlinePersonForm from './InlinePersonForm.svelte';
 
-  let { value = $bindable('') }: { value?: string } = $props();
+  let {
+    value = $bindable(''),
+    id = 'person-picker',
+    label = 'Find a person',
+    directory = people,
+    oncreate
+  }: {
+    value?: string;
+    id?: string;
+    label?: string;
+    directory?: Readable<Person[]>;
+    oncreate?: (person: Person) => Promise<string>;
+  } = $props();
   let query = $state('');
   let creating = $state(false);
-  const selected = $derived($people.find((person) => person.id === value));
+  const selected = $derived($directory.find((person) => person.id === value));
   const results = $derived(
-    $people
+    $directory
       .filter(
         (person) =>
           person.recordState === 'active' &&
@@ -18,9 +31,13 @@
       .slice(0, 8)
   );
 
-  function save(person: Person): void {
-    if (!$people.some((record) => record.id === person.id)) addPerson(person);
-    value = person.id;
+  async function save(person: Person): Promise<void> {
+    if (!$directory.some((record) => record.id === person.id)) {
+      value = oncreate ? await oncreate(person) : addPerson(person).id;
+    } else {
+      value = person.id;
+    }
+
     creating = false;
   }
 </script>
@@ -37,12 +54,12 @@
       }}>Choose another person</button
     >
   {:else if creating}
-    <InlinePersonForm onsave={save} oncancel={() => (creating = false)} />
+    <InlinePersonForm {directory} onsave={save} oncancel={() => (creating = false)} />
   {:else}
     <div class="field">
-      <label for="welfare-person-search">Find a person</label>
+      <label for={`${id}-search`}>{label}</label>
       <input
-        id="welfare-person-search"
+        id={`${id}-search`}
         type="search"
         bind:value={query}
         placeholder="Search by name or phone"

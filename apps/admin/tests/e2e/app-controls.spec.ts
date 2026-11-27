@@ -22,39 +22,29 @@ for (const width of [320, 390, 428, 960, 961, 1440]) {
     const navigation = page.getByRole('navigation', { name: 'Mobile quick navigation' });
 
     if (width <= 960) {
-      await expect(navigation.locator('button, a')).toHaveText([
-        'Back',
-        'Home',
-        'Settings',
-        'Menu'
-      ]);
+      await expect(navigation.locator('button, a')).toHaveText(['Home', 'Settings', 'Menu']);
       const home = await navigation.getByRole('link', { name: 'Home', exact: true }).boundingBox();
-      const back = await navigation
-        .getByRole('button', { name: 'Back', exact: true })
-        .boundingBox();
       const settingsLink = navigation.getByRole('link', { name: 'Settings', exact: true });
       const settings = await settingsLink.boundingBox();
       const menu = await navigation
         .getByRole('button', { name: 'Menu', exact: true })
         .boundingBox();
 
-      expect(home!.x).toBeGreaterThan(back!.x);
-      expect(back!.x).toBeLessThan(home!.x);
       expect(settings!.x).toBeGreaterThan(home!.x);
       expect(menu!.x).toBeGreaterThan(settings!.x);
 
-      for (const control of [back, home, settings, menu]) {
+      for (const control of [home, settings, menu]) {
         expect(control!.height).toBeGreaterThanOrEqual(44);
         expect(control!.width).toBeGreaterThanOrEqual(44);
         expect(control!.width).toBeCloseTo(home!.width, 0);
       }
 
       // Prototype access includes Settings. Hiding only that rendered slot verifies that
-      // the production three-item permission state still distributes its actual controls evenly.
+      // the production two-item permission state still distributes its actual controls evenly.
       await settingsLink.evaluate((link) => {
         link.style.display = 'none';
       });
-      const threeItemBounds = await navigation.locator('button, a').evaluateAll((controls) =>
+      const permittedItemBounds = await navigation.locator('button, a').evaluateAll((controls) =>
         controls
           .filter((control) => getComputedStyle(control).display !== 'none')
           .map((control) => {
@@ -64,11 +54,9 @@ for (const width of [320, 390, 428, 960, 961, 1440]) {
           })
       );
 
-      expect(threeItemBounds).toHaveLength(3);
-      expect(threeItemBounds[0].x).toBeLessThan(threeItemBounds[1].x);
-      expect(threeItemBounds[1].x).toBeLessThan(threeItemBounds[2].x);
-      expect(threeItemBounds[0].width).toBeCloseTo(threeItemBounds[1].width, 0);
-      expect(threeItemBounds[1].width).toBeCloseTo(threeItemBounds[2].width, 0);
+      expect(permittedItemBounds).toHaveLength(2);
+      expect(permittedItemBounds[0].x).toBeLessThan(permittedItemBounds[1].x);
+      expect(permittedItemBounds[0].width).toBeCloseTo(permittedItemBounds[1].width, 0);
 
       await navigation.locator('.mobile-quick-settings').evaluate((link) => {
         link.style.removeProperty('display');

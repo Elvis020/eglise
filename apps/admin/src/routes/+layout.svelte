@@ -4,7 +4,6 @@
 
   import { navigating, page } from '$app/state';
   import IconHome from '@tabler/icons-svelte-runes/icons/home';
-  import IconArrowLeft from '@tabler/icons-svelte-runes/icons/arrow-left';
   import IconBible from '@tabler/icons-svelte-runes/icons/bible';
   import IconArrowBarLeft from '@tabler/icons-svelte-runes/icons/arrow-bar-left';
   import IconArrowBarRight from '@tabler/icons-svelte-runes/icons/arrow-bar-right';
@@ -30,6 +29,8 @@
     type MobileNavigationGroup
   } from '$lib/components/MobileNavigationDrawer.svelte';
   import { provideAppShellContext } from '$lib/app-shell-context';
+  import { createPeopleWorkspace, providePeopleWorkspace } from '$lib/people-workspace';
+  import { createStudyWorkspace, provideStudyWorkspace } from '$lib/study-workspace';
   import {
     clearFeedbackDrafts,
     createFeedbackClient,
@@ -60,6 +61,8 @@
   let feedbackPresence = $state(false);
   let feedbackPresenceRequest = 0;
   let mobileLogoutFocusRoute: string | undefined;
+  let loadedStudyScope: string | undefined;
+  let loadedPeopleScope: string | undefined;
 
   const isAuthenticationRoute = $derived(
     page.url.pathname === '/login' ||
@@ -85,6 +88,18 @@
     !usesSupabaseAuth ||
       data.workspace?.role === 'owner' ||
       data.workspace?.role === 'people_administrator'
+  );
+  const canManageStudy = $derived(
+    signedIn &&
+      (!usesSupabaseAuth ||
+        data.workspace?.role === 'owner' ||
+        data.workspace?.role === 'people_administrator')
+  );
+  const studyScopeKey = $derived(
+    `${usesSupabaseAuth ? 'signed-in' : 'prototype'}:${signedIn}:${data.user?.id ?? $prototypeSession.administrator?.email ?? ''}:${data.workspace?.id ?? ''}:${canManageStudy}`
+  );
+  const peopleScopeKey = $derived(
+    `${usesSupabaseAuth ? 'signed-in' : 'prototype'}:${signedIn}:${data.user?.id ?? $prototypeSession.administrator?.email ?? ''}:${data.workspace?.id ?? ''}`
   );
   const churchName = $derived(
     usesSupabaseAuth ? (data.workspace?.name ?? 'Eglise') : $prototypeSession.churchName
@@ -409,6 +424,17 @@
     registerLogoutGuard,
     requestLogout
   });
+  const studyWorkspace = createStudyWorkspace({
+    canManage: () => canManageStudy,
+    isPilot: () => !usesSupabaseAuth
+  });
+
+  provideStudyWorkspace(studyWorkspace);
+  const peopleWorkspace = createPeopleWorkspace({
+    isPrototype: () => !usesSupabaseAuth
+  });
+
+  providePeopleWorkspace(peopleWorkspace);
 
   onMount(() => {
     if (!usesSupabaseAuth) {
@@ -458,6 +484,41 @@
     if (isAuthenticationRoute && signedIn && !allowsSignedInAccess) {
       void goto('/people', { replaceState: true });
     }
+  });
+
+  $effect(() => {
+    const scope = peopleScopeKey;
+    const needsPeople =
+      page.url.pathname.startsWith('/people') || page.url.pathname.startsWith('/bible-study');
+
+    if (loadedPeopleScope !== scope) {
+      peopleWorkspace.reset();
+      loadedPeopleScope = undefined;
+    }
+
+    if (!needsPeople || !usesSupabaseAuth || !signedIn || loadedPeopleScope === scope) return;
+
+    loadedPeopleScope = scope;
+    void peopleWorkspace.reload().catch(() => {
+      // The people workspace retains a visible error for its consumers.
+    });
+  });
+
+  $effect(() => {
+    const scope = studyScopeKey;
+    const isStudyRoute = page.url.pathname.startsWith('/bible-study');
+
+    if (loadedStudyScope !== scope) {
+      studyWorkspace.reset();
+      loadedStudyScope = undefined;
+    }
+
+    if (!isStudyRoute || !canManageStudy || loadedStudyScope === scope) return;
+
+    loadedStudyScope = scope;
+    void studyWorkspace.reload().catch(() => {
+      // The workspace keeps a visible error for the route to present.
+    });
   });
 
   $effect(() => {
@@ -726,10 +787,6 @@
       class="mobile-bottom-navigation"
       aria-label="Mobile quick navigation"
     >
-      <button class="mobile-quick-back" type="button" onclick={() => window.history.back()}>
-        <IconArrowLeft aria-hidden="true" size={22} />
-        <span>Back</span>
-      </button>
       <a
         class="mobile-quick-home"
         href="/people"

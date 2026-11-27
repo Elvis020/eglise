@@ -87,8 +87,9 @@ The shared account is unsuitable for any workflow that requires named accountabi
 ### Bible study and ordinary discipleship
 
 - **LEARN-01:** Explore materials derived from sermons, including preparation, ownership, Telegram links, and what content belongs in Eglise.
-- **LEARN-02:** Discover facilitator access and the meaning of participation: enrolment, attendance, completion, discussion, or another agreed signal.
+- **LEARN-02:** Administrators configure Bible study classes at three ordered levels, with a name, start date, duration, and shared end date. Each class records its roster and remarks. Enrolment uses People & Membership and its Add person workflow.
 - **LEARN-03:** Keep Bible-study participation separate from main-service attendance. Do not make membership, facilitator status, or staff access automatic from learning participation.
+- **LEARN-04:** At the class end date, administrators review every enrolled person, including late joiners. They can keep the person for a later review, promote them to a class at the next level, or graduate them from level three. Retain stage remarks and review decisions.
 - **CARE-01:** General discipleship assignments, notes, responsibility, and follow-up are future discovery. Missing data is not proof that care did not happen.
 
 ### Healing and Deliverance School

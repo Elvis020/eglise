@@ -60,7 +60,7 @@ test('keeps quick navigation on forms and uses browser history', async ({ page }
   await quick.getByRole('link', { name: 'Settings' }).click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
-  await quick.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.goBack();
   await expect(page).toHaveURL(/\/people$/);
   await quick.getByRole('button', { name: 'Menu', exact: true }).click();
   await expect(quick).toBeHidden();
