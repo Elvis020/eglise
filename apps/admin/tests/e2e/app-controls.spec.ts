@@ -180,6 +180,10 @@ test('keeps the phone drawer compact, full-width, and scroll-safe', async ({ pag
       })
     )
     .toBeCloseTo(0, 0);
+  const scrollClientHeightBeforeResize = await scrollRegion.evaluate(
+    (region) => region.clientHeight
+  );
+
   await page.setViewportSize({ width: 428, height: 480 });
   await expect(scrollRegion).toBeVisible();
 
@@ -198,6 +202,20 @@ test('keeps the phone drawer compact, full-width, and scroll-safe', async ({ pag
 
   expect(openedGeometry.backdropColor).not.toBe('rgba(0, 0, 0, 0)');
   expect(openedGeometry.sheetBottom).toBeCloseTo(openedGeometry.viewportHeight, 0);
+  await expect
+    .poll(() =>
+      page.evaluate((beforeResizeClientHeight) => {
+        const header = document.querySelector<HTMLElement>('.mobile-navigation-header');
+        const scrollRegion = document.querySelector<HTMLElement>('[data-mobile-navigation-scroll]');
+
+        return (
+          window.innerHeight === 480 &&
+          (header?.getBoundingClientRect().top ?? -1) >= 0 &&
+          (scrollRegion?.clientHeight ?? beforeResizeClientHeight) < beforeResizeClientHeight
+        );
+      }, scrollClientHeightBeforeResize)
+    )
+    .toBe(true);
 
   const footerBeforeScroll = await footer.boundingBox();
 
