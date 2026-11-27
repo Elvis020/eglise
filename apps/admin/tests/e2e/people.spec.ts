@@ -1084,7 +1084,7 @@ test('records then corrects a membership record with a removal note', async ({ p
   await expect(page.getByText('2 Recognition')).toHaveAttribute('aria-current', 'step');
   await page.getByLabel('Membership recognition date').fill('30/09/2026');
   await page.getByLabel('Certificate or register reference').fill('Recognition register, 2026');
-  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.getByLabel('Assimilation completion date')).toHaveValue('01/09/2026');
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'Save membership record' }).click();
@@ -1098,7 +1098,7 @@ test('records then corrects a membership record with a removal note', async ({ p
   await page.getByLabel('Correction note').fill('Recorded against the wrong person.');
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByRole('heading', { name: 'Confirm membership correction' })).toBeVisible();
-  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.getByLabel('Correction note')).toBeFocused();
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'Mark as not recorded' }).click();

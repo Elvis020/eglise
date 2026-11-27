@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
 
   import { navigating, page } from '$app/state';
   import IconHome from '@tabler/icons-svelte-runes/icons/home';
@@ -14,6 +14,7 @@
   import IconHeartHandshake from '@tabler/icons-svelte-runes/icons/heart-handshake';
   import IconLogout from '@tabler/icons-svelte-runes/icons/logout';
   import IconMenu2 from '@tabler/icons-svelte-runes/icons/menu-2';
+  import IconMessageCircle from '@tabler/icons-svelte-runes/icons/message-circle';
   import IconSchool from '@tabler/icons-svelte-runes/icons/school';
   import IconSettings from '@tabler/icons-svelte-runes/icons/settings';
   import IconSpeakerphone from '@tabler/icons-svelte-runes/icons/speakerphone';
@@ -25,7 +26,9 @@
   import AppToaster from '$lib/components/AppToaster.svelte';
   import AdministratorAccount from '$lib/components/AdministratorAccount.svelte';
   import EgliseChurchMark from '$lib/components/EgliseChurchMark.svelte';
+  import FeedbackWorkspace from '$lib/components/FeedbackWorkspace.svelte';
   import { provideAppShellContext } from '$lib/app-shell-context';
+  import { clearFeedbackDrafts, feedbackSourceForPath, type FeedbackContext } from '$lib/feedback';
   import { showErrorToast } from '$lib/toast';
   import {
     initialisePrototypeSession,
@@ -41,7 +44,12 @@
   let navigationFeedbackTimer: number | undefined;
   let routeProgressVisible = $state(false);
   let mobileNavigation = $state<HTMLDialogElement>();
+  let mobileNavigationToggle = $state<HTMLButtonElement>();
   let mobileNavigationOpen = $state(false);
+  let feedbackFocusTarget = $state<HTMLButtonElement>();
+  let feedbackDialogOpen = $state(false);
+  let feedbackDialogKey = $state(0);
+  let feedbackStart = $state<'list' | 'new'>('list');
 
   const isAuthenticationRoute = $derived(
     page.url.pathname === '/login' ||
@@ -68,6 +76,23 @@
     usesSupabaseAuth ? data.user?.name || 'Church administrator' : undefined
   );
   const administratorEmail = $derived(usesSupabaseAuth ? (data.user?.email ?? '') : undefined);
+  const feedbackContext = $derived<FeedbackContext>({
+    prototype: !usesSupabaseAuth,
+    userId: usesSupabaseAuth
+      ? (data.user?.id ?? '')
+      : ($prototypeSession.administrator?.email.toLocaleLowerCase() ?? 'prototype-administrator'),
+    workspaceId: usesSupabaseAuth
+      ? (data.workspace?.id ?? '')
+      : `prototype:${$prototypeSession.churchName.toLocaleLowerCase()}`,
+    authorName: usesSupabaseAuth
+      ? data.user?.name || 'Church administrator'
+      : ($prototypeSession.administrator?.name ?? 'Church administrator'),
+    canResolve:
+      !usesSupabaseAuth ||
+      data.workspace?.role === 'owner' ||
+      data.workspace?.role === 'people_administrator'
+  });
+  const feedbackSource = $derived(feedbackSourceForPath(page.url.pathname));
   const mobileWorkspaceLabel = $derived(
     page.url.pathname.startsWith('/attendance')
       ? 'Attendance'
@@ -142,10 +167,29 @@
     if (mobileNavigation?.open) mobileNavigation.close();
   }
 
+  async function openFeedback(start: 'list' | 'new', launcher: HTMLButtonElement): Promise<void> {
+    feedbackFocusTarget = mobileNavigationOpen ? mobileNavigationToggle : launcher;
+    feedbackStart = start;
+
+    if (mobileNavigationOpen) {
+      closeMobileNavigation();
+      await tick();
+    }
+
+    feedbackDialogKey += 1;
+    feedbackDialogOpen = true;
+  }
+
+  function closeFeedback(): void {
+    feedbackDialogOpen = false;
+    feedbackFocusTarget?.focus();
+  }
+
   async function completeLogOut() {
     if (isLoggingOut) return;
 
     isLoggingOut = true;
+    feedbackDialogOpen = false;
 
     if (usesSupabaseAuth) {
       try {
@@ -157,6 +201,7 @@
           return;
         }
 
+        clearFeedbackDrafts(feedbackContext);
         await goto('/login?logout=1', { invalidateAll: true });
       } catch {
         showErrorToast('We could not sign you out. Please check your connection and try again.');
@@ -168,7 +213,9 @@
     }
 
     try {
-      signOutPrototypeAdministrator();
+      const signedOut = signOutPrototypeAdministrator();
+
+      if (signedOut) clearFeedbackDrafts(feedbackContext);
       await goto('/login', { replaceState: true });
     } finally {
       isLoggingOut = false;
@@ -276,6 +323,7 @@
         <p class="mobile-workspace-name">{mobileWorkspaceLabel}</p>
       </div>
       <button
+        bind:this={mobileNavigationToggle}
         aria-controls="mobile-navigation"
         aria-expanded={mobileNavigationOpen}
         aria-label="Open application navigation"
@@ -434,12 +482,12 @@
           </section>
         {/each}
 
-        {#if canAccessSettings}
-          <section
-            class="navigation-group settings-navigation-group"
-            aria-labelledby="settings-group"
-          >
-            <p class="navigation-group-label" id="settings-group">Workspace</p>
+        <section
+          class="navigation-group settings-navigation-group"
+          aria-labelledby="settings-group"
+        >
+          <p class="navigation-group-label" id="settings-group">Workspace</p>
+          {#if canAccessSettings}
             <a
               aria-current={page.url.pathname === '/settings' ? 'page' : undefined}
               aria-label="Church settings"
@@ -451,8 +499,27 @@
               <span class="nav-copy">Settings</span>
               <span aria-hidden="true" class="nav-tooltip">Church settings</span>
             </a>
-          </section>
-        {/if}
+          {/if}
+
+          <button
+            class="feedback-nav-link nav-link"
+            onclick={(event) => openFeedback('list', event.currentTarget)}
+            type="button"
+          >
+            <IconMessageCircle aria-hidden="true" size={21} stroke={1.8} />
+            <span class="nav-copy">Feedback inbox</span>
+            <span aria-hidden="true" class="nav-tooltip">Feedback inbox</span>
+          </button>
+          <button
+            class="feedback-nav-link nav-link"
+            onclick={(event) => openFeedback('new', event.currentTarget)}
+            type="button"
+          >
+            <IconMessageCircle aria-hidden="true" size={21} stroke={1.8} />
+            <span class="nav-copy">Leave feedback</span>
+            <span aria-hidden="true" class="nav-tooltip">Leave feedback</span>
+          </button>
+        </section>
       </nav>
 
       <AdministratorAccount
@@ -517,6 +584,17 @@
           <IconX aria-hidden="true" size={24} stroke={1.8} />
         </button>
       </header>
+
+      <div class="mobile-feedback-actions">
+        <button onclick={(event) => openFeedback('new', event.currentTarget)} type="button">
+          <IconMessageCircle aria-hidden="true" size={20} stroke={1.8} />
+          <span>Leave feedback</span>
+        </button>
+        <button onclick={(event) => openFeedback('list', event.currentTarget)} type="button">
+          <IconMessageCircle aria-hidden="true" size={20} stroke={1.8} />
+          <span>Feedback inbox</span>
+        </button>
+      </div>
 
       <nav aria-label="Primary mobile navigation" class="mobile-navigation-list">
         <section class="mobile-navigation-group" aria-labelledby="mobile-navigation-people">
@@ -594,6 +672,17 @@
         {isLoggingOut ? 'Logging out…' : 'Log out'}
       </button>
     </dialog>
+
+    {#if feedbackDialogOpen}
+      {#key feedbackDialogKey}
+        <FeedbackWorkspace
+          context={feedbackContext}
+          onclose={closeFeedback}
+          source={feedbackSource}
+          start={feedbackStart}
+        />
+      {/key}
+    {/if}
   </div>
 {/if}
 

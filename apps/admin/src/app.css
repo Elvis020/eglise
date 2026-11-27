@@ -380,6 +380,14 @@ a:focus-visible {
   transition: transform 100ms cubic-bezier(0.4, 0, 0.2, 1);
   text-wrap-style: auto;
 }
+.feedback-nav-link {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 .nav-link:hover,
 .nav-link:focus-visible {
   background: #39503d;
@@ -2166,6 +2174,34 @@ dialog p {
     font: 400 32px/1.1 var(--font-display);
   }
 
+  .mobile-feedback-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 16px 0 0;
+  }
+
+  .mobile-feedback-actions button {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: 8px;
+    min-height: 44px;
+    align-items: center;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--primary);
+    background: var(--surface-raised);
+    font: 600 14px var(--font-ui);
+    text-align: left;
+  }
+
+  .mobile-feedback-actions button:hover,
+  .mobile-feedback-actions button:focus-visible {
+    border-color: var(--primary);
+    background: var(--surface);
+  }
+
   .mobile-navigation-list {
     display: grid;
     gap: 24px;
@@ -2706,6 +2742,27 @@ a.summary-card.selected {
     font-weight: 700;
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+
+  .mobile-navigation-group button {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 12px;
+    width: 100%;
+    min-height: 48px;
+    align-items: center;
+    padding: 10px 8px;
+    border: 0;
+    border-radius: 8px;
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    text-align: left;
+  }
+
+  .mobile-navigation-group button:hover,
+  .mobile-navigation-group button:focus-visible {
+    background: var(--surface);
   }
 
   .mobile-route-overlay {
