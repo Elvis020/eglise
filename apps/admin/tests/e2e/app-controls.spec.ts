@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-for (const width of [320, 390, 960, 961, 1440]) {
+for (const width of [320, 390, 428, 960, 961, 1440]) {
   test(`uses in-app controls and ordered mobile navigation at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/welfare');
@@ -108,7 +108,8 @@ for (const width of [320, 390, 960, 961, 1440]) {
   });
 }
 
-test('opens a bottom-aligned phone drawer with a stable logout footer', async ({ page }) => {
+test('keeps the phone drawer compact, full-width, and scroll-safe', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 428, height: 844 });
   await page.goto('/people');
 
@@ -135,6 +136,55 @@ test('opens a bottom-aligned phone drawer with a stable logout footer', async ({
   ).toHaveAttribute('aria-current', 'page');
   await expect(drawer.getByRole('button', { name: 'Leave feedback' })).toBeVisible();
   await expect(drawer.getByRole('button', { name: 'Log out' })).toBeVisible();
+
+  const drawerBounds = await drawer.boundingBox();
+  const drawerHeader = drawer.locator('.mobile-navigation-header');
+  const title = drawer.locator('.mobile-navigation-title');
+  const churchName = title.locator('.dialog-context');
+  const navigateLabel = title.getByRole('heading', { name: 'Navigate' });
+
+  expect(drawerBounds!.x).toBeCloseTo(0, 0);
+  expect(drawerBounds!.width).toBeCloseTo(428, 0);
+  await expect(churchName).toBeVisible();
+  await expect(navigateLabel).toBeVisible();
+  const churchNameBounds = await churchName.boundingBox();
+  const navigateLabelBounds = await navigateLabel.boundingBox();
+
+  expect(
+    Math.abs(
+      churchNameBounds!.y +
+        churchNameBounds!.height / 2 -
+        (navigateLabelBounds!.y + navigateLabelBounds!.height / 2)
+    )
+  ).toBeLessThanOrEqual(4);
+  expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  const topbarHeight = (await page.locator('.mobile-topbar').boundingBox())!.height;
+
+  expect((await drawerHeader.boundingBox())!.height).toBeLessThanOrEqual(topbarHeight + 1);
+
+  const people = primaryNavigation.getByRole('link', { name: 'People & Membership' });
+  const attendance = primaryNavigation.getByRole('link', { name: 'Attendance', exact: true });
+  const reports = primaryNavigation.getByRole('link', { name: 'Reports', exact: true });
+  const essentialsGroup = primaryNavigation.locator('.mobile-navigation-group').first();
+  const peopleBounds = await people.boundingBox();
+  const attendanceBounds = await attendance.boundingBox();
+  const reportsBounds = await reports.boundingBox();
+
+  expect(peopleBounds!.width).toBeCloseTo((await essentialsGroup.boundingBox())!.width, 0);
+  expect(attendanceBounds!.width).toBeCloseTo(reportsBounds!.width, 0);
+  expect(attendanceBounds!.x).toBeLessThan(reportsBounds!.x);
+  expect(attendanceBounds!.y).toBeCloseTo(reportsBounds!.y, 0);
+  await page.screenshot({ path: 'test-results/mobile-nav-drawer-428.png' });
+
+  const longLabel = 'Rapports pastoraux et administratifs pour toute la communauté';
+
+  await reports.locator('span').evaluate((span, label) => (span.textContent = label), longLabel);
+  const expandedLink = primaryNavigation.getByRole('link', { name: longLabel });
+
+  expect((await expandedLink.boundingBox())!.width).toBeCloseTo(
+    (await essentialsGroup.boundingBox())!.width,
+    0
+  );
   await expect
     .poll(() =>
       drawer.locator('.mobile-navigation-sheet').evaluate((sheet) => {
@@ -142,7 +192,8 @@ test('opens a bottom-aligned phone drawer with a stable logout footer', async ({
       })
     )
     .toBeCloseTo(0, 0);
-  await page.screenshot({ path: 'test-results/mobile-nav-drawer-428.png' });
+  await page.setViewportSize({ width: 428, height: 480 });
+  await expect(scrollRegion).toBeVisible();
 
   const openedGeometry = await page.evaluate(() => {
     const dialog = document.querySelector<HTMLDialogElement>('.mobile-navigation-dialog');
@@ -208,6 +259,36 @@ test('opens a bottom-aligned phone drawer with a stable logout footer', async ({
   await page.mouse.click(8, 8);
   await expect(drawer).toBeHidden();
   await expect(menuButton).toBeFocused();
+});
+
+test('keeps every phone destination on its own row at 320px', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto('/people');
+  await page
+    .getByRole('navigation', { name: 'Mobile quick navigation' })
+    .getByRole('button', { name: 'Menu', exact: true })
+    .click();
+
+  const drawer = page.getByRole('dialog', { name: 'Navigate' });
+  const navigation = drawer.getByRole('navigation', { name: 'Primary mobile navigation' });
+  const people = navigation.getByRole('link', { name: 'People & Membership' });
+  const attendance = navigation.getByRole('link', { name: 'Attendance', exact: true });
+  const reports = navigation.getByRole('link', { name: 'Reports', exact: true });
+  const essentialsGroup = navigation.locator('.mobile-navigation-group').first();
+
+  await expect(drawer).toBeVisible();
+  const [peopleBounds, attendanceBounds, reportsBounds, groupBounds] = await Promise.all([
+    people.boundingBox(),
+    attendance.boundingBox(),
+    reports.boundingBox(),
+    essentialsGroup.boundingBox()
+  ]);
+
+  for (const bounds of [peopleBounds, attendanceBounds, reportsBounds]) {
+    expect(bounds!.x).toBeCloseTo(groupBounds!.x, 0);
+    expect(bounds!.width).toBeCloseTo(groupBounds!.width, 0);
+  }
 });
 
 test('keeps the dirty-form logout guard when it is opened from phone navigation', async ({

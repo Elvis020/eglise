@@ -14,6 +14,103 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test('keeps mobile feedback actions accurately labelled, focused, and persistent', async ({
+  page
+}) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      'eglise-prototype-session-v1',
+      JSON.stringify({
+        administrator: { email: 'admin@eglise.test', name: 'Akosua Nhyira Agyeman-Prempeh' },
+        churchName: 'Assemblée évangélique internationale de la communauté de Nhyira',
+        signedIn: true,
+        version: 1
+      })
+    );
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/people');
+
+  const header = page.locator('.mobile-topbar');
+  const compose = header.getByRole('button', { name: 'Leave feedback', exact: true });
+  const inbox = header.getByRole('button', { name: 'Feedback inbox', exact: true });
+  const workspace = page.getByRole('dialog', { name: 'Feedback' });
+
+  await expect(compose).toBeVisible();
+  await expect(inbox).toBeVisible();
+  await expect(header.locator('.mobile-church-name')).toHaveCSS('text-overflow', 'ellipsis');
+  await expect(inbox.locator('.mobile-feedback-dot')).toHaveCount(0);
+  await expect(inbox).not.toHaveAttribute('aria-describedby');
+  expect((await compose.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect((await inbox.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+
+  await inbox.click();
+  await expect(workspace).toBeVisible();
+  await expect(workspace.getByRole('button', { name: 'All', exact: true })).toHaveClass(/active/);
+  await workspace.getByRole('button', { name: 'Close feedback' }).click();
+  await expect(inbox).toBeFocused();
+
+  await compose.click();
+  await workspace.getByLabel('Subject').fill('Header feedback stays in progress');
+  await workspace.getByLabel('Message').fill('This draft must survive closing the workspace.');
+  await page.keyboard.press('Escape');
+  await expect(compose).toBeFocused();
+
+  await compose.click();
+  await expect(workspace.getByLabel('Subject')).toHaveValue('Header feedback stays in progress');
+  await workspace.getByRole('button', { name: 'Send feedback', exact: true }).click();
+  await expect(workspace).toBeHidden();
+  await expect(compose).toBeFocused();
+  await expect(inbox.locator('.mobile-feedback-dot')).toHaveCount(1);
+  await expect(inbox).toHaveAttribute('aria-describedby', 'mobile-feedback-presence');
+  await expect(page.locator('#mobile-feedback-presence')).toHaveText(
+    'Feedback is available in the inbox.'
+  );
+  await expect(page.locator('#mobile-feedback-presence')).not.toContainText(
+    /unread|new|notification/i
+  );
+
+  await page.reload();
+  await expect(header.getByRole('button', { name: 'Feedback inbox', exact: true })).toHaveClass(
+    /has-feedback/
+  );
+});
+
+test('keeps the mobile inbox indicator for resolved feedback', async ({ page }) => {
+  await page.setViewportSize({ width: 428, height: 844 });
+  await page.goto('/people');
+
+  const header = page.locator('.mobile-topbar');
+  const compose = header.getByRole('button', { name: 'Leave feedback', exact: true });
+  const inbox = header.getByRole('button', { name: 'Feedback inbox', exact: true });
+  const workspace = page.getByRole('dialog', { name: 'Feedback' });
+
+  await compose.click();
+  await workspace.getByLabel('Subject').fill('Resolved feedback still belongs in the inbox');
+  await workspace
+    .getByLabel('Message')
+    .fill('The mobile presence indicator is scoped to every thread.');
+  await workspace.getByRole('button', { name: 'Send feedback', exact: true }).click();
+  await expect(inbox.locator('.mobile-feedback-dot')).toHaveCount(1);
+
+  await inbox.click();
+  await workspace
+    .getByRole('button', { name: 'Resolved feedback still belongs in the inbox' })
+    .click();
+  await workspace.getByRole('button', { name: 'Mark resolved' }).click();
+  await workspace.getByRole('button', { name: 'Confirm resolved' }).click();
+  await workspace.getByRole('button', { name: 'Close feedback' }).click();
+
+  await expect(inbox.locator('.mobile-feedback-dot')).toHaveCount(1);
+  await page.setViewportSize({ width: 961, height: 844 });
+  await page.reload();
+  await expect(header).toBeHidden();
+  await page.setViewportSize({ width: 960, height: 844 });
+  await expect(header.getByRole('button', { name: 'Feedback inbox', exact: true })).toHaveClass(
+    /has-feedback/
+  );
+});
+
 test('keeps a contextual mobile draft, then returns focus after sending feedback', async ({
   page
 }) => {

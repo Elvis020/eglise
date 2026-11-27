@@ -157,7 +157,7 @@
 >
   <section class="mobile-navigation-sheet">
     <header class="mobile-navigation-header">
-      <div>
+      <div class="mobile-navigation-title">
         <p class="dialog-context">{churchName}</p>
         <h2 id="mobile-navigation-title">Navigate</h2>
       </div>
@@ -196,6 +196,7 @@
               <a
                 aria-current={item.active ? 'page' : undefined}
                 class:active={item.active}
+                class:mobile-navigation-person-link={item.href === '/people'}
                 href={item.href}
                 onclick={handleNavigation}
               >

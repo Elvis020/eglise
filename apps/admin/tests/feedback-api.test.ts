@@ -55,6 +55,23 @@ describe('feedback API list endpoint', () => {
 
     expect(response.status).toBe(401);
   });
+
+  it('returns only workspace feedback presence across open and resolved threads', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { items: [], page: 1, total: 1 }, error: null });
+    const response = await feedbackListGet({
+      locals: locals(rpc),
+      url: new URL('http://eglise.test/api/feedback?summary=presence')
+    } as never);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ hasFeedback: true });
+    expect(rpc).toHaveBeenCalledWith('list_workspace_feedback', {
+      candidate_workspace_id: workspaceId,
+      requested_page: 1,
+      requested_page_size: 1,
+      status_filter: 'all'
+    });
+  });
 });
 
 describe('feedback API write endpoints', () => {

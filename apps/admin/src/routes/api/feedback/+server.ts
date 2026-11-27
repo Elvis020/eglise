@@ -45,23 +45,31 @@ export const GET: RequestHandler = async ({ locals, url }) => {
   if (!context) return feedbackErrorResponse('Sign in to view feedback.', 401);
 
   const requestedStatus = url.searchParams.get('status') ?? 'open';
+  const summary = url.searchParams.get('summary');
 
   if (requestedStatus !== 'open' && requestedStatus !== 'all') {
     return feedbackErrorResponse('Choose open or all feedback.');
   }
+  if (summary !== null && summary !== 'presence') {
+    return feedbackErrorResponse('Choose a valid feedback summary.');
+  }
 
-  const status = requestedStatus;
-  const page = normalisePage(url.searchParams.get('page'));
+  const status = summary === 'presence' ? 'all' : requestedStatus;
+  const page = summary === 'presence' ? 1 : normalisePage(url.searchParams.get('page'));
   const { data, error } = await context.supabase.rpc('list_workspace_feedback', {
     candidate_workspace_id: context.workspaceId,
     requested_page: page,
-    requested_page_size: feedbackPageSize,
+    requested_page_size: summary === 'presence' ? 1 : feedbackPageSize,
     status_filter: status
   });
 
   if (error) return rpcErrorResponse(error, 'Unable to load feedback.');
 
   const result = data as FeedbackListResult | null;
+
+  if (summary === 'presence') {
+    return privateJson({ hasFeedback: Number(result?.total ?? 0) > 0 });
+  }
 
   return privateJson({
     items: result?.items ?? [],

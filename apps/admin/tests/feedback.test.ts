@@ -66,6 +66,27 @@ describe('feedback domain', () => {
 });
 
 describe('prototype feedback client', () => {
+  it('reports presence for every workspace thread, including resolved feedback', async () => {
+    const client = createFeedbackClient(context);
+
+    expect(await client.presence()).toBe(false);
+
+    const created = await client.create({
+      type: 'issue',
+      source: 'people',
+      subject: 'A visible thread',
+      body: 'The indicator must include resolved feedback.',
+      mutationId: 'presence-create'
+    });
+
+    await client.resolve(created.id, { resolved: true, mutationId: 'presence-resolve' });
+
+    expect(await client.presence()).toBe(true);
+    expect(
+      await createFeedbackClient({ ...context, workspaceId: 'another-workspace' }).presence()
+    ).toBe(false);
+  });
+
   it('shares workspace threads while keeping mutation receipts actor-specific', async () => {
     const ama = createFeedbackClient(context);
     const created = await ama.create({
@@ -158,6 +179,20 @@ describe('prototype feedback client', () => {
 });
 
 describe('production feedback client', () => {
+  it('requests the boolean-only presence summary', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ hasFeedback: true }), {
+        headers: { 'Content-Type': 'application/json' }
+      })
+    );
+
+    vi.stubGlobal('fetch', fetchMock);
+    const client = createFeedbackClient({ ...context, prototype: false });
+
+    await expect(client.presence()).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith('/api/feedback?summary=presence', expect.any(Object));
+  });
+
   it('uses same-origin JSON routes and reports a redirect as a session failure', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ items: [], total: 0, page: 1 }), {

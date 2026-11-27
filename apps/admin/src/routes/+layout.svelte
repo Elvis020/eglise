@@ -24,12 +24,18 @@
   import AppToaster from '$lib/components/AppToaster.svelte';
   import AdministratorAccount from '$lib/components/AdministratorAccount.svelte';
   import EgliseChurchMark from '$lib/components/EgliseChurchMark.svelte';
+  import MobileFeedbackActions from '$lib/components/MobileFeedbackActions.svelte';
   import FeedbackWorkspace from '$lib/components/FeedbackWorkspace.svelte';
   import MobileNavigationDrawer, {
     type MobileNavigationGroup
   } from '$lib/components/MobileNavigationDrawer.svelte';
   import { provideAppShellContext } from '$lib/app-shell-context';
-  import { clearFeedbackDrafts, feedbackSourceForPath, type FeedbackContext } from '$lib/feedback';
+  import {
+    clearFeedbackDrafts,
+    createFeedbackClient,
+    feedbackSourceForPath,
+    type FeedbackContext
+  } from '$lib/feedback';
   import { showErrorToast } from '$lib/toast';
   import {
     initialisePrototypeSession,
@@ -50,6 +56,9 @@
   let feedbackDialogOpen = $state(false);
   let feedbackDialogKey = $state(0);
   let feedbackStart = $state<'list' | 'new'>('list');
+  let feedbackInitialStatus = $state<'open' | 'all'>('open');
+  let feedbackPresence = $state(false);
+  let feedbackPresenceRequest = 0;
   let mobileLogoutFocusRoute: string | undefined;
 
   const isAuthenticationRoute = $derived(
@@ -227,9 +236,14 @@
     mobileNavigationOpen = false;
   }
 
-  async function openFeedback(start: 'list' | 'new', launcher: HTMLButtonElement): Promise<void> {
+  async function openFeedback(
+    start: 'list' | 'new',
+    launcher: HTMLButtonElement,
+    initialStatus: 'open' | 'all' = 'open'
+  ): Promise<void> {
     feedbackFocusTarget = mobileNavigationOpen ? mobileNavigationToggle : launcher;
     feedbackStart = start;
+    feedbackInitialStatus = initialStatus;
 
     if (mobileNavigationOpen) {
       closeMobileNavigation();
@@ -243,6 +257,54 @@
   function closeFeedback(): void {
     feedbackDialogOpen = false;
     feedbackFocusTarget?.focus();
+  }
+
+  function isMobileFeedbackViewport(): boolean {
+    return window.innerWidth <= 960;
+  }
+
+  async function refreshFeedbackPresence(): Promise<void> {
+    if (
+      !sessionReady ||
+      !signedIn ||
+      isAuthenticationRoute ||
+      isErrorRoute ||
+      document.visibilityState !== 'visible' ||
+      !isMobileFeedbackViewport()
+    ) {
+      return;
+    }
+
+    const request = ++feedbackPresenceRequest;
+    const context = feedbackContext;
+
+    try {
+      const hasFeedback = await createFeedbackClient(context).presence();
+
+      if (
+        request !== feedbackPresenceRequest ||
+        context.userId !== feedbackContext.userId ||
+        context.workspaceId !== feedbackContext.workspaceId
+      ) {
+        return;
+      }
+
+      feedbackPresence = hasFeedback;
+    } catch {
+      // Keep a confirmed state for this workspace when a foreground refresh is interrupted.
+    }
+  }
+
+  function markFeedbackPresent(context: Pick<FeedbackContext, 'userId' | 'workspaceId'>): void {
+    if (
+      context.userId !== feedbackContext.userId ||
+      context.workspaceId !== feedbackContext.workspaceId
+    ) {
+      return;
+    }
+
+    feedbackPresenceRequest += 1;
+    feedbackPresence = true;
   }
 
   function restoreMenuAfterMobileLogout(routeBeforeLogoutRequest: string): void {
@@ -357,6 +419,24 @@
     if ('serviceWorker' in navigator) {
       void navigator.serviceWorker.register('/service-worker.js');
     }
+
+    const refreshOnForeground = () => {
+      if (document.visibilityState === 'visible') void refreshFeedbackPresence();
+    };
+    const mobileViewport = window.matchMedia('(max-width: 960px)');
+    const refreshOnMobileEntry = (event: MediaQueryListEvent) => {
+      if (event.matches) void refreshFeedbackPresence();
+    };
+
+    document.addEventListener('visibilitychange', refreshOnForeground);
+    window.addEventListener('focus', refreshOnForeground);
+    mobileViewport.addEventListener('change', refreshOnMobileEntry);
+
+    return () => {
+      document.removeEventListener('visibilitychange', refreshOnForeground);
+      window.removeEventListener('focus', refreshOnForeground);
+      mobileViewport.removeEventListener('change', refreshOnMobileEntry);
+    };
   });
 
   $effect(() => {
@@ -377,6 +457,19 @@
 
     if (isAuthenticationRoute && signedIn && !allowsSignedInAccess) {
       void goto('/people', { replaceState: true });
+    }
+  });
+
+  $effect(() => {
+    const workspaceId = feedbackContext.workspaceId;
+    const userId = feedbackContext.userId;
+    const canRefresh = sessionReady && signedIn && !isAuthenticationRoute && !isErrorRoute;
+
+    feedbackPresenceRequest += 1;
+    feedbackPresence = false;
+
+    if (canRefresh && workspaceId && userId && isMobileFeedbackViewport()) {
+      void refreshFeedbackPresence();
     }
   });
 
@@ -423,6 +516,12 @@
         </a>
         <p class="mobile-workspace-name">{mobileWorkspaceLabel}</p>
       </div>
+      <MobileFeedbackActions
+        disabled={!sessionReady}
+        hasFeedback={feedbackPresence}
+        onInbox={(launcher) => openFeedback('list', launcher, 'all')}
+        onLeaveFeedback={(launcher) => openFeedback('new', launcher)}
+      />
     </header>
 
     <aside class="sidebar" id="application-sidebar" aria-label="Application navigation">
@@ -688,7 +787,9 @@
       {#key feedbackDialogKey}
         <FeedbackWorkspace
           context={feedbackContext}
+          initialStatus={feedbackInitialStatus}
           onclose={closeFeedback}
+          onpresenceconfirmed={markFeedbackPresent}
           source={feedbackSource}
           start={feedbackStart}
         />

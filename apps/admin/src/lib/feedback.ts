@@ -68,6 +68,7 @@ export type FeedbackContext = {
 
 type FeedbackDetail = { item: FeedbackItem; replies: FeedbackReply[] };
 type FeedbackList = { items: FeedbackItem[]; total: number; page: number };
+type FeedbackPresence = { hasFeedback: boolean };
 type CreateFeedback = {
   type: FeedbackType;
   source: FeedbackSource;
@@ -267,6 +268,12 @@ function rememberMutation(
 
 function prototypeClient(context: FeedbackContext) {
   return {
+    async presence(): Promise<boolean> {
+      const store = readPrototypeStore(context);
+
+      return Object.keys(store.details).length > 0;
+    },
+
     async list(status: 'open' | 'all', page: number): Promise<FeedbackList> {
       const store = readPrototypeStore(context);
       const items = Object.values(store.details)
@@ -382,6 +389,12 @@ export function createFeedbackClient(context: FeedbackContext) {
   if (context.prototype) return prototypeClient(context);
 
   return {
+    async presence(): Promise<boolean> {
+      const result = await apiRequest<FeedbackPresence>('/api/feedback?summary=presence');
+
+      return result.hasFeedback;
+    },
+
     list(status: 'open' | 'all', page: number): Promise<FeedbackList> {
       const search = new URLSearchParams({ status, page: String(page) });
 

@@ -38,11 +38,15 @@
 
   let {
     context,
+    initialStatus = 'open',
+    onpresenceconfirmed,
     start = 'list',
     source,
     onclose
   }: {
     context: FeedbackContext;
+    initialStatus?: Status;
+    onpresenceconfirmed?: (context: Pick<FeedbackContext, 'userId' | 'workspaceId'>) => void;
     start?: 'list' | 'new';
     source: FeedbackSource;
     onclose: () => void;
@@ -189,6 +193,7 @@
 
   async function loadList(nextPage = page, nextStatus = status): Promise<void> {
     const request = ++listRequest;
+    const presenceContext = { userId: context.userId, workspaceId: context.workspaceId };
 
     listPending = true;
     listError = '';
@@ -202,6 +207,8 @@
       total = result.total;
       page = result.page;
       status = nextStatus;
+
+      if (result.total > 0) onpresenceconfirmed?.(presenceContext);
     } catch (error) {
       if (!active || request !== listRequest) return;
 
@@ -283,6 +290,7 @@
     writePending = 'create';
     formError = '';
     const key = draftKey();
+    const presenceContext = { userId: context.userId, workspaceId: context.workspaceId };
 
     try {
       await client.create({
@@ -296,6 +304,7 @@
 
       clearDraft(key);
       draft = emptyDraft();
+      onpresenceconfirmed?.(presenceContext);
       showToast('Feedback sent. Thank you for helping improve Eglise.');
 
       if (isContextual) closeWorkspace();
@@ -404,6 +413,7 @@
 
   onMount(() => {
     view = start;
+    status = initialStatus;
     draft = readDraft(draftKey(), emptyDraft());
     if (isContextual) draft = { ...draft, source };
     void tick().then(() => {
