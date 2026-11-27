@@ -20,7 +20,10 @@ test('keeps a contextual mobile draft, then returns focus after sending feedback
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/welfare');
 
-  await page.getByRole('button', { name: 'Open application navigation' }).click();
+  await page
+    .getByRole('navigation', { name: 'Mobile quick navigation' })
+    .getByRole('button', { name: 'Menu', exact: true })
+    .click();
   const navigation = page.getByRole('dialog', { name: 'Navigate' });
 
   await navigation.getByRole('button', { name: 'Leave feedback' }).click();
@@ -41,7 +44,9 @@ test('keeps a contextual mobile draft, then returns focus after sending feedback
   await page.keyboard.press('Escape');
   await expect(workspace).toBeHidden();
 
-  const navigationToggle = page.getByRole('button', { name: 'Open application navigation' });
+  const navigationToggle = page
+    .getByRole('navigation', { name: 'Mobile quick navigation' })
+    .getByRole('button', { name: 'Menu', exact: true });
 
   await expect(navigationToggle).toBeFocused();
   await navigationToggle.click();
@@ -70,7 +75,10 @@ for (const width of [320, 960]) {
     const supportName = page.getByLabel('Support name');
 
     await supportName.fill('Immediate food support');
-    await page.getByRole('button', { name: 'Open application navigation' }).click();
+    await page
+      .getByRole('navigation', { name: 'Mobile quick navigation' })
+      .getByRole('button', { name: 'Menu', exact: true })
+      .click();
     await page
       .getByRole('dialog', { name: 'Navigate' })
       .getByRole('button', { name: 'Leave feedback' })

@@ -279,7 +279,10 @@ test('collapses desktop navigation while preserving active module semantics', as
 
   await page.setViewportSize({ width: 960, height: 844 });
   await expect(sidebar).toBeHidden();
-  await page.getByRole('button', { name: 'Open application navigation' }).click();
+  await page
+    .getByRole('navigation', { name: 'Mobile quick navigation' })
+    .getByRole('button', { name: 'Menu', exact: true })
+    .click();
   await expect(page.getByRole('navigation', { name: 'Primary mobile navigation' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'People & Membership' })).toHaveAttribute(
     'aria-current',
@@ -386,7 +389,10 @@ test('uses mobile quick navigation except while the full-screen menu is open', a
   await expect(sidebar).toBeHidden();
   await expect(navigation).not.toBeVisible();
   await expect(page.locator('.mobile-bottom-navigation')).toBeVisible();
-  await page.getByRole('button', { name: 'Open application navigation' }).click();
+  await page
+    .getByRole('navigation', { name: 'Mobile quick navigation' })
+    .getByRole('button', { name: 'Menu', exact: true })
+    .click();
   await expect(menu).toBeVisible();
 
   const peopleLink = navigation.getByRole('link', { name: 'People & Membership' });
@@ -452,7 +458,10 @@ test('logs out from the mobile navigation menu on the first tap', async ({ page 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/people');
 
-  await page.getByRole('button', { name: 'Open application navigation' }).click();
+  await page
+    .getByRole('navigation', { name: 'Mobile quick navigation' })
+    .getByRole('button', { name: 'Menu', exact: true })
+    .click();
   await page.getByRole('button', { name: 'Log out' }).click();
 
   await expect(page).toHaveURL(/\/login$/);

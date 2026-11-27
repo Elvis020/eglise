@@ -58,10 +58,12 @@ test('keeps quick navigation on forms and uses browser history', async ({ page }
   const quick = page.getByRole('navigation', { name: 'Mobile quick navigation' });
 
   await quick.getByRole('link', { name: 'Settings' }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   await quick.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page).toHaveURL(/\/people$/);
-  await page.getByRole('button', { name: 'Open application navigation' }).click();
-  await expect(quick).toHaveCount(0);
+  await quick.getByRole('button', { name: 'Menu', exact: true }).click();
+  await expect(quick).toBeHidden();
   await page.getByRole('button', { name: 'Close application navigation' }).click();
   await expect(quick).toBeVisible();
   await page.getByRole('link', { name: 'Add person', exact: true }).click();

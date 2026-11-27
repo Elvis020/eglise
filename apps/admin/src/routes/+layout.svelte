@@ -12,14 +12,12 @@
   import IconChartBar from '@tabler/icons-svelte-runes/icons/chart-bar';
   import IconFolder from '@tabler/icons-svelte-runes/icons/folder';
   import IconHeartHandshake from '@tabler/icons-svelte-runes/icons/heart-handshake';
-  import IconLogout from '@tabler/icons-svelte-runes/icons/logout';
   import IconMenu2 from '@tabler/icons-svelte-runes/icons/menu-2';
   import IconMessageCircle from '@tabler/icons-svelte-runes/icons/message-circle';
   import IconSchool from '@tabler/icons-svelte-runes/icons/school';
   import IconSettings from '@tabler/icons-svelte-runes/icons/settings';
   import IconSpeakerphone from '@tabler/icons-svelte-runes/icons/speakerphone';
   import IconUsersGroup from '@tabler/icons-svelte-runes/icons/users-group';
-  import IconX from '@tabler/icons-svelte-runes/icons/x';
 
   import '../app.css';
 
@@ -27,6 +25,9 @@
   import AdministratorAccount from '$lib/components/AdministratorAccount.svelte';
   import EgliseChurchMark from '$lib/components/EgliseChurchMark.svelte';
   import FeedbackWorkspace from '$lib/components/FeedbackWorkspace.svelte';
+  import MobileNavigationDrawer, {
+    type MobileNavigationGroup
+  } from '$lib/components/MobileNavigationDrawer.svelte';
   import { provideAppShellContext } from '$lib/app-shell-context';
   import { clearFeedbackDrafts, feedbackSourceForPath, type FeedbackContext } from '$lib/feedback';
   import { showErrorToast } from '$lib/toast';
@@ -43,13 +44,13 @@
   let logoutGuard: ((continueLogout: () => Promise<void>) => boolean) | undefined;
   let navigationFeedbackTimer: number | undefined;
   let routeProgressVisible = $state(false);
-  let mobileNavigation = $state<HTMLDialogElement>();
   let mobileNavigationToggle = $state<HTMLButtonElement>();
   let mobileNavigationOpen = $state(false);
   let feedbackFocusTarget = $state<HTMLButtonElement>();
   let feedbackDialogOpen = $state(false);
   let feedbackDialogKey = $state(0);
   let feedbackStart = $state<'list' | 'new'>('list');
+  let mobileLogoutFocusRoute: string | undefined;
 
   const isAuthenticationRoute = $derived(
     page.url.pathname === '/login' ||
@@ -156,15 +157,67 @@
     return page.url.pathname.startsWith(href);
   }
 
-  function openMobileNavigation(): void {
-    if (!mobileNavigation) return;
+  const mobileNavigationGroups = $derived.by<MobileNavigationGroup[]>(() => {
+    const groups: MobileNavigationGroup[] = [
+      {
+        label: 'Essentials',
+        items: [
+          {
+            active: page.url.pathname.startsWith('/people'),
+            href: '/people',
+            icon: IconUsersGroup,
+            label: 'People & Membership'
+          },
+          ...navigationGroups[0].modules.map((module) => {
+            const typedModule = module as keyof typeof moduleIcons;
 
-    mobileNavigation.showModal();
+            return {
+              active: isMobileRouteActive(moduleHref(typedModule)),
+              href: moduleHref(typedModule),
+              icon: moduleIcon(typedModule),
+              label: module
+            };
+          })
+        ]
+      },
+      ...navigationGroups.slice(1).map((group) => ({
+        label: group.label,
+        items: group.modules.map((module) => {
+          const typedModule = module as keyof typeof moduleIcons;
+
+          return {
+            active: isMobileRouteActive(moduleHref(typedModule)),
+            href: moduleHref(typedModule),
+            icon: moduleIcon(typedModule),
+            label: module
+          };
+        })
+      }))
+    ];
+
+    if (canAccessSettings) {
+      groups.push({
+        label: 'Workspace',
+        items: [
+          {
+            active: page.url.pathname === '/settings',
+            href: '/settings',
+            icon: IconSettings,
+            label: 'Settings'
+          }
+        ]
+      });
+    }
+
+    return groups;
+  });
+
+  function openMobileNavigation(): void {
     mobileNavigationOpen = true;
   }
 
   function closeMobileNavigation(): void {
-    if (mobileNavigation?.open) mobileNavigation.close();
+    mobileNavigationOpen = false;
   }
 
   async function openFeedback(start: 'list' | 'new', launcher: HTMLButtonElement): Promise<void> {
@@ -183,6 +236,25 @@
   function closeFeedback(): void {
     feedbackDialogOpen = false;
     feedbackFocusTarget?.focus();
+  }
+
+  function restoreMenuAfterMobileLogout(routeBeforeLogoutRequest: string): void {
+    requestAnimationFrame(() => {
+      const isStillOnSameRoute = page.url.href === routeBeforeLogoutRequest;
+      const hasOpenDialog = document.querySelector('dialog[open]') !== null;
+
+      if (
+        mobileLogoutFocusRoute === routeBeforeLogoutRequest &&
+        isStillOnSameRoute &&
+        !hasOpenDialog
+      ) {
+        mobileNavigationToggle?.focus();
+      }
+
+      if (mobileLogoutFocusRoute === routeBeforeLogoutRequest) {
+        mobileLogoutFocusRoute = undefined;
+      }
+    });
   }
 
   async function completeLogOut() {
@@ -207,6 +279,7 @@
         showErrorToast('We could not sign you out. Please check your connection and try again.');
       } finally {
         isLoggingOut = false;
+        if (mobileLogoutFocusRoute) restoreMenuAfterMobileLogout(mobileLogoutFocusRoute);
       }
 
       return;
@@ -219,18 +292,39 @@
       await goto('/login', { replaceState: true });
     } finally {
       isLoggingOut = false;
+      if (mobileLogoutFocusRoute) restoreMenuAfterMobileLogout(mobileLogoutFocusRoute);
     }
   }
 
-  function requestLogout() {
-    if (isLoggingOut || logoutGuard?.(completeLogOut)) return;
+  function requestLogout(): boolean {
+    if (isLoggingOut) return false;
+
+    if (logoutGuard?.(completeLogOut)) return true;
 
     void completeLogOut();
+
+    return false;
   }
 
   function requestMobileLogout(): void {
-    closeMobileNavigation();
-    requestLogout();
+    const routeBeforeLogoutRequest = page.url.href;
+
+    mobileLogoutFocusRoute = routeBeforeLogoutRequest;
+    const logoutWasGuarded = requestLogout();
+
+    if (!logoutWasGuarded) return;
+
+    const guardDialog = document.querySelector<HTMLDialogElement>('dialog[open]');
+
+    if (!guardDialog) return;
+
+    guardDialog.addEventListener(
+      'close',
+      () => {
+        if (!isLoggingOut) restoreMenuAfterMobileLogout(routeBeforeLogoutRequest);
+      },
+      { once: true }
+    );
   }
 
   function registerLogoutGuard(guard: (continueLogout: () => Promise<void>) => boolean) {
@@ -322,17 +416,6 @@
         </a>
         <p class="mobile-workspace-name">{mobileWorkspaceLabel}</p>
       </div>
-      <button
-        bind:this={mobileNavigationToggle}
-        aria-controls="mobile-navigation"
-        aria-expanded={mobileNavigationOpen}
-        aria-label="Open application navigation"
-        class="mobile-navigation-toggle"
-        onclick={openMobileNavigation}
-        type="button"
-      >
-        <IconMenu2 aria-hidden="true" size={24} stroke={1.8} />
-      </button>
     </header>
 
     <aside class="sidebar" id="application-sidebar" aria-label="Application navigation">
@@ -531,27 +614,47 @@
       />
     </aside>
 
-    {#if !mobileNavigationOpen}
-      <nav class="mobile-bottom-navigation" aria-label="Mobile quick navigation">
-        <button class="mobile-quick-back" type="button" onclick={() => window.history.back()}
-          ><IconArrowLeft aria-hidden="true" size={22} />Back</button
-        >
+    <nav
+      aria-hidden={mobileNavigationOpen}
+      class:mobile-bottom-navigation-hidden={mobileNavigationOpen}
+      class="mobile-bottom-navigation"
+      aria-label="Mobile quick navigation"
+    >
+      <button class="mobile-quick-back" type="button" onclick={() => window.history.back()}>
+        <IconArrowLeft aria-hidden="true" size={22} />
+        <span>Back</span>
+      </button>
+      <a
+        class="mobile-quick-home"
+        href="/people"
+        aria-current={page.url.pathname === '/people' ? 'page' : undefined}
+      >
+        <IconHome aria-hidden="true" size={22} />
+        <span>Home</span>
+      </a>
+      {#if canAccessSettings}
         <a
-          class="mobile-quick-home"
-          href="/people"
-          aria-current={page.url.pathname === '/people' ? 'page' : undefined}
-          ><IconHome aria-hidden="true" size={22} />Home</a
+          class="mobile-quick-settings"
+          href="/settings"
+          aria-current={page.url.pathname === '/settings' ? 'page' : undefined}
         >
-        {#if canAccessSettings}
-          <a
-            class="mobile-quick-settings"
-            href="/settings"
-            aria-current={page.url.pathname === '/settings' ? 'page' : undefined}
-            ><IconSettings aria-hidden="true" size={22} />Settings</a
-          >
-        {/if}
-      </nav>
-    {/if}
+          <IconSettings aria-hidden="true" size={22} />
+          <span>Settings</span>
+        </a>
+      {/if}
+      <button
+        bind:this={mobileNavigationToggle}
+        aria-controls="mobile-navigation"
+        aria-expanded={mobileNavigationOpen}
+        class="mobile-quick-menu"
+        disabled={!sessionReady}
+        onclick={openMobileNavigation}
+        type="button"
+      >
+        <IconMenu2 aria-hidden="true" size={22} />
+        <span>Menu</span>
+      </button>
+    </nav>
     {#if navigating.to}
       <div class="mobile-route-overlay" role="status" aria-live="polite">
         <span>Loading page…</span>
@@ -563,115 +666,16 @@
       {@render children()}
     </main>
 
-    <dialog
-      bind:this={mobileNavigation}
-      aria-labelledby="mobile-navigation-title"
-      class="mobile-navigation-dialog"
-      id="mobile-navigation"
-      onclose={() => (mobileNavigationOpen = false)}
-    >
-      <header class="mobile-navigation-header">
-        <div>
-          <p class="dialog-context">{churchName}</p>
-          <h2 id="mobile-navigation-title">Navigate</h2>
-        </div>
-        <button
-          aria-label="Close application navigation"
-          class="mobile-navigation-close"
-          onclick={closeMobileNavigation}
-          type="button"
-        >
-          <IconX aria-hidden="true" size={24} stroke={1.8} />
-        </button>
-      </header>
-
-      <div class="mobile-feedback-actions">
-        <button onclick={(event) => openFeedback('new', event.currentTarget)} type="button">
-          <IconMessageCircle aria-hidden="true" size={20} stroke={1.8} />
-          <span>Leave feedback</span>
-        </button>
-        <button onclick={(event) => openFeedback('list', event.currentTarget)} type="button">
-          <IconMessageCircle aria-hidden="true" size={20} stroke={1.8} />
-          <span>Feedback inbox</span>
-        </button>
-      </div>
-
-      <nav aria-label="Primary mobile navigation" class="mobile-navigation-list">
-        <section class="mobile-navigation-group" aria-labelledby="mobile-navigation-people">
-          <p id="mobile-navigation-people">Essentials</p>
-          <a
-            aria-current={page.url.pathname.startsWith('/people') ? 'page' : undefined}
-            class:active={page.url.pathname.startsWith('/people')}
-            href="/people"
-            onclick={closeMobileNavigation}
-          >
-            <IconUsersGroup aria-hidden="true" size={21} stroke={1.8} />
-            <span>People &amp; Membership</span>
-          </a>
-          {#each navigationGroups[0].modules as module}
-            {@const ModuleIcon = moduleIcon(module as keyof typeof moduleIcons)}
-            {@const href = moduleHref(module as keyof typeof moduleIcons)}
-            <a
-              aria-current={isMobileRouteActive(href) ? 'page' : undefined}
-              class:active={isMobileRouteActive(href)}
-              {href}
-              onclick={closeMobileNavigation}
-            >
-              <ModuleIcon aria-hidden="true" size={21} stroke={1.8} />
-              <span>{module}</span>
-            </a>
-          {/each}
-        </section>
-
-        {#each navigationGroups.slice(1) as group, groupIndex}
-          <section
-            class="mobile-navigation-group"
-            aria-labelledby={`mobile-navigation-group-${groupIndex}`}
-          >
-            <p id={`mobile-navigation-group-${groupIndex}`}>{group.label}</p>
-            {#each group.modules as module}
-              {@const ModuleIcon = moduleIcon(module as keyof typeof moduleIcons)}
-              {@const href = moduleHref(module as keyof typeof moduleIcons)}
-              <a
-                aria-current={isMobileRouteActive(href) ? 'page' : undefined}
-                class:active={isMobileRouteActive(href)}
-                {href}
-                onclick={closeMobileNavigation}
-              >
-                <ModuleIcon aria-hidden="true" size={21} stroke={1.8} />
-                <span>{module}</span>
-              </a>
-            {/each}
-          </section>
-        {/each}
-
-        {#if canAccessSettings}
-          <section class="mobile-navigation-group" aria-labelledby="mobile-navigation-workspace">
-            <p id="mobile-navigation-workspace">Workspace</p>
-            <a
-              aria-current={page.url.pathname === '/settings' ? 'page' : undefined}
-              class:active={page.url.pathname === '/settings'}
-              href="/settings"
-              onclick={closeMobileNavigation}
-            >
-              <IconSettings aria-hidden="true" size={21} stroke={1.8} />
-              <span>Settings</span>
-            </a>
-          </section>
-        {/if}
-      </nav>
-
-      <button
-        aria-busy={isLoggingOut || undefined}
-        class="mobile-navigation-logout"
-        disabled={isLoggingOut}
-        onclick={requestMobileLogout}
-        type="button"
-      >
-        <IconLogout aria-hidden="true" size={20} stroke={1.8} />
-        {isLoggingOut ? 'Logging out…' : 'Log out'}
-      </button>
-    </dialog>
+    <MobileNavigationDrawer
+      {churchName}
+      groups={mobileNavigationGroups}
+      {isLoggingOut}
+      open={mobileNavigationOpen}
+      onFeedback={openFeedback}
+      onLogout={requestMobileLogout}
+      onReturnFocus={() => mobileNavigationToggle?.focus()}
+      onStateChange={(open) => (mobileNavigationOpen = open)}
+    />
 
     {#if feedbackDialogOpen}
       {#key feedbackDialogKey}

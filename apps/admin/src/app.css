@@ -2043,7 +2043,6 @@ dialog p {
     background: var(--surface-raised);
   }
 
-  .mobile-navigation-toggle,
   .mobile-navigation-close {
     display: grid;
     width: 44px;
@@ -2057,20 +2056,17 @@ dialog p {
     background: transparent;
   }
 
-  .mobile-navigation-toggle:active,
   .mobile-navigation-close:active {
     background: var(--surface);
     transform: translateY(1px);
   }
 
-  .mobile-navigation-toggle:focus-visible,
   .mobile-navigation-close:focus-visible {
     outline: 0;
     box-shadow: inset 0 0 0 2px var(--info);
   }
 
   @media (forced-colors: active) {
-    .mobile-navigation-toggle:focus-visible,
     .mobile-navigation-close:focus-visible {
       outline: 2px solid Highlight;
       outline-offset: -4px;
@@ -2144,28 +2140,49 @@ dialog p {
     justify-content: center;
   }
   .mobile-navigation-dialog {
-    width: 100%;
+    position: fixed;
+    inset: auto 8px 0;
+    width: min(640px, calc(100% - 16px));
     max-width: none;
-    height: 100dvh;
-    max-height: none;
-    margin: 0;
-    overflow-y: auto;
-    padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
-    border: 0;
-    border-radius: 0;
+    height: min(82dvh, 760px);
+    max-height: calc(100dvh - 48px);
+    margin: 0 auto;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-bottom: 0;
+    border-radius: 12px 12px 0 0;
     color: var(--text-primary);
-    background: var(--canvas);
+    background: var(--surface-raised);
+    box-shadow: 0 -12px 36px rgb(36 39 31 / 18%);
+    animation: mobile-drawer-enter 180ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .mobile-navigation-dialog::backdrop {
-    background: var(--canvas);
+    background: rgb(36 39 31 / 42%);
+  }
+
+  .mobile-navigation-sheet {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    flex-direction: column;
+  }
+
+  .mobile-navigation-scroll {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 16px;
   }
 
   .mobile-navigation-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-bottom: 20px;
+    flex: 0 0 auto;
+    padding: 16px 16px 12px;
     border-bottom: 1px solid var(--border);
   }
 
@@ -2247,10 +2264,33 @@ dialog p {
 
   .mobile-navigation-logout {
     width: 100%;
-    margin-top: 8px;
     border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
     color: var(--danger);
     background: transparent;
+  }
+
+  .mobile-navigation-footer {
+    flex: 0 0 auto;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--border);
+    background: var(--surface-raised);
+  }
+
+  @media (min-width: 380px) {
+    .mobile-navigation-group {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 8px;
+    }
+
+    .mobile-navigation-group > p {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mobile-navigation-dialog {
+      animation: none;
+    }
   }
   .content-motif {
     display: none;
@@ -2689,6 +2729,18 @@ a.summary-card.selected {
   display: none;
 }
 
+@keyframes mobile-drawer-enter {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (max-width: 960px) {
   .app-shell .content {
     padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
@@ -2703,10 +2755,16 @@ a.summary-card.selected {
     inset: auto 0 0;
     z-index: 35;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
     padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px));
     border-top: 1px solid var(--border);
     background: var(--surface-raised);
+  }
+
+  .mobile-bottom-navigation-hidden {
+    opacity: 0;
+    pointer-events: none;
   }
 
   .mobile-bottom-navigation a,
@@ -2715,23 +2773,13 @@ a.summary-card.selected {
     justify-items: center;
     gap: 4px;
     min-height: 48px;
-    min-width: 64px;
+    min-width: 0;
     color: var(--text-primary);
     font: inherit;
     font-size: 14px;
     text-decoration: none;
     background: transparent;
     border: 0;
-  }
-
-  .mobile-quick-back {
-    grid-column: 1;
-  }
-  .mobile-quick-home {
-    grid-column: 2;
-  }
-  .mobile-quick-settings {
-    grid-column: 3;
   }
 
   .eglise-select-listbox li {
@@ -2742,6 +2790,11 @@ a.summary-card.selected {
     font-weight: 700;
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+
+  .mobile-bottom-navigation button:focus-visible,
+  .mobile-bottom-navigation a:focus-visible {
+    outline-offset: -3px;
   }
 
   .mobile-navigation-group button {

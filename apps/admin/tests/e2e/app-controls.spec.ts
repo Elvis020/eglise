@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-for (const width of [390, 960, 1440]) {
+for (const width of [320, 390, 960, 961, 1440]) {
   test(`uses in-app controls and ordered mobile navigation at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/welfare');
@@ -22,30 +22,61 @@ for (const width of [390, 960, 1440]) {
     const navigation = page.getByRole('navigation', { name: 'Mobile quick navigation' });
 
     if (width <= 960) {
-      await expect(navigation.locator('button, a')).toHaveText(['Back', 'Home', 'Settings']);
+      await expect(navigation.locator('button, a')).toHaveText([
+        'Back',
+        'Home',
+        'Settings',
+        'Menu'
+      ]);
       const home = await navigation.getByRole('link', { name: 'Home', exact: true }).boundingBox();
       const back = await navigation
         .getByRole('button', { name: 'Back', exact: true })
         .boundingBox();
-      const settings = await navigation
-        .getByRole('link', { name: 'Settings', exact: true })
+      const settingsLink = navigation.getByRole('link', { name: 'Settings', exact: true });
+      const settings = await settingsLink.boundingBox();
+      const menu = await navigation
+        .getByRole('button', { name: 'Menu', exact: true })
         .boundingBox();
 
-      expect(home!.x + home!.width / 2).toBeCloseTo(width / 2, 0);
+      expect(home!.x).toBeGreaterThan(back!.x);
       expect(back!.x).toBeLessThan(home!.x);
       expect(settings!.x).toBeGreaterThan(home!.x);
-      // Exercise the layout with the role-conditional Settings slot absent.
-      await navigation.getByRole('link', { name: 'Settings', exact: true }).evaluate((link) => {
+      expect(menu!.x).toBeGreaterThan(settings!.x);
+
+      for (const control of [back, home, settings, menu]) {
+        expect(control!.height).toBeGreaterThanOrEqual(44);
+        expect(control!.width).toBeGreaterThanOrEqual(44);
+        expect(control!.width).toBeCloseTo(home!.width, 0);
+      }
+
+      // Prototype access includes Settings. Hiding only that rendered slot verifies that
+      // the production three-item permission state still distributes its actual controls evenly.
+      await settingsLink.evaluate((link) => {
         link.style.display = 'none';
       });
-      const centeredHome = await navigation
-        .getByRole('link', { name: 'Home', exact: true })
-        .boundingBox();
+      const threeItemBounds = await navigation.locator('button, a').evaluateAll((controls) =>
+        controls
+          .filter((control) => getComputedStyle(control).display !== 'none')
+          .map((control) => {
+            const bounds = control.getBoundingClientRect();
 
-      expect(centeredHome!.x + centeredHome!.width / 2).toBeCloseTo(width / 2, 0);
+            return { width: bounds.width, x: bounds.x };
+          })
+      );
+
+      expect(threeItemBounds).toHaveLength(3);
+      expect(threeItemBounds[0].x).toBeLessThan(threeItemBounds[1].x);
+      expect(threeItemBounds[1].x).toBeLessThan(threeItemBounds[2].x);
+      expect(threeItemBounds[0].width).toBeCloseTo(threeItemBounds[1].width, 0);
+      expect(threeItemBounds[1].width).toBeCloseTo(threeItemBounds[2].width, 0);
+
       await navigation.locator('.mobile-quick-settings').evaluate((link) => {
-        (link as HTMLElement).style.removeProperty('display');
+        link.style.removeProperty('display');
       });
+
+      await expect(page.getByRole('button', { name: 'Open application navigation' })).toHaveCount(
+        0
+      );
     } else {
       await expect(navigation).not.toBeVisible();
     }
@@ -76,6 +107,136 @@ for (const width of [390, 960, 1440]) {
     await expect(page.getByRole('dialog', { name: 'Calendar', exact: true })).toBeVisible();
   });
 }
+
+test('opens a bottom-aligned phone drawer with a stable logout footer', async ({ page }) => {
+  await page.setViewportSize({ width: 428, height: 844 });
+  await page.goto('/people');
+
+  const quickNavigation = page.getByRole('navigation', { name: 'Mobile quick navigation' });
+  const menuButton = quickNavigation.getByRole('button', { name: 'Menu', exact: true });
+
+  await expect(quickNavigation).toBeVisible();
+  await page.screenshot({ path: 'test-results/mobile-nav-closed-428.png' });
+  await menuButton.click();
+
+  const drawer = page.getByRole('dialog', { name: 'Navigate' });
+  const primaryNavigation = drawer.getByRole('navigation', { name: 'Primary mobile navigation' });
+  const close = drawer.getByRole('button', { name: 'Close application navigation' });
+  const footer = drawer.locator('.mobile-navigation-footer');
+  const scrollRegion = drawer.locator('[data-mobile-navigation-scroll]');
+
+  await expect(drawer).toBeVisible();
+  await expect(quickNavigation).toBeHidden();
+  await expect(page.locator('.mobile-bottom-navigation')).toHaveAttribute('aria-hidden', 'true');
+  await expect(page.locator('.mobile-bottom-navigation')).toHaveCSS('opacity', '0');
+  await expect(close).toBeFocused();
+  await expect(
+    primaryNavigation.getByRole('link', { name: 'People & Membership' })
+  ).toHaveAttribute('aria-current', 'page');
+  await expect(drawer.getByRole('button', { name: 'Leave feedback' })).toBeVisible();
+  await expect(drawer.getByRole('button', { name: 'Log out' })).toBeVisible();
+  await expect
+    .poll(() =>
+      drawer.locator('.mobile-navigation-sheet').evaluate((sheet) => {
+        return sheet.getBoundingClientRect().bottom - window.innerHeight;
+      })
+    )
+    .toBeCloseTo(0, 0);
+  await page.screenshot({ path: 'test-results/mobile-nav-drawer-428.png' });
+
+  const openedGeometry = await page.evaluate(() => {
+    const dialog = document.querySelector<HTMLDialogElement>('.mobile-navigation-dialog');
+    const sheet = document.querySelector<HTMLElement>('.mobile-navigation-sheet');
+    const backdrop = dialog ? getComputedStyle(dialog, '::backdrop') : undefined;
+    const sheetBounds = sheet?.getBoundingClientRect();
+
+    return {
+      backdropColor: backdrop?.backgroundColor ?? '',
+      sheetBottom: sheetBounds?.bottom ?? 0,
+      viewportHeight: window.innerHeight
+    };
+  });
+
+  expect(openedGeometry.backdropColor).not.toBe('rgba(0, 0, 0, 0)');
+  expect(openedGeometry.sheetBottom).toBeCloseTo(openedGeometry.viewportHeight, 0);
+
+  const footerBeforeScroll = await footer.boundingBox();
+
+  const scrollPosition = await scrollRegion.evaluate((region) => {
+    region.scrollTop = region.scrollHeight;
+
+    return region.scrollTop;
+  });
+
+  expect(scrollPosition).toBeGreaterThan(0);
+  await expect(
+    primaryNavigation.getByRole('link', { name: 'Settings', exact: true })
+  ).toBeVisible();
+
+  const footerAfterScroll = await footer.boundingBox();
+  const finalLink = await primaryNavigation
+    .getByRole('link', { name: 'Settings', exact: true })
+    .boundingBox();
+
+  expect(footerAfterScroll!.y).toBeCloseTo(footerBeforeScroll!.y, 0);
+  expect(footerAfterScroll!.height).toBeCloseTo(footerBeforeScroll!.height, 0);
+  expect(finalLink!.y + finalLink!.height).toBeLessThanOrEqual(footerAfterScroll!.y);
+
+  const targetSizes = await drawer.locator('a, button').evaluateAll((elements) =>
+    elements.map((element) => {
+      const bounds = element.getBoundingClientRect();
+
+      return { height: bounds.height, width: bounds.width };
+    })
+  );
+
+  for (const target of targetSizes) {
+    expect(target.height).toBeGreaterThanOrEqual(44);
+    expect(target.width).toBeGreaterThanOrEqual(44);
+  }
+
+  await close.click();
+  await expect(drawer).toBeHidden();
+  await expect(menuButton).toBeFocused();
+
+  await menuButton.click();
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+  await expect(menuButton).toBeFocused();
+
+  await menuButton.click();
+  await page.mouse.click(8, 8);
+  await expect(drawer).toBeHidden();
+  await expect(menuButton).toBeFocused();
+});
+
+test('keeps the dirty-form logout guard when it is opened from phone navigation', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/welfare/new');
+  await page.getByLabel('Support name').fill('Keep this draft');
+  await page
+    .getByRole('navigation', { name: 'Mobile quick navigation' })
+    .getByRole('button', { name: 'Menu', exact: true })
+    .click();
+  await page
+    .getByRole('dialog', { name: 'Navigate' })
+    .getByRole('button', { name: 'Log out' })
+    .click();
+
+  const confirmation = page.getByRole('dialog', { name: 'Leave without saving?' });
+
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(page).toHaveURL(/\/welfare\/new$/);
+  await expect(page.getByLabel('Support name')).toHaveValue('Keep this draft');
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Mobile quick navigation' })
+      .getByRole('button', { name: 'Menu', exact: true })
+  ).toBeFocused();
+});
 
 test('calendar period selection updates the report URL through the in-app menu', async ({
   page
