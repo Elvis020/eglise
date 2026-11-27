@@ -1,9 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+const sessionKey = 'eglise-prototype-session-v1';
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    window.localStorage.setItem(
-      'eglise-prototype-session-v1',
+  await page.addInitScript((key) => {
+    if (localStorage.getItem(key)) return;
+
+    localStorage.setItem(
+      key,
       JSON.stringify({
         administrator: { email: 'admin@eglise.test', name: 'Ama Owusu' },
         churchName: 'Eglise',
@@ -11,226 +15,164 @@ test.beforeEach(async ({ page }) => {
         version: 1
       })
     );
-  });
+  }, sessionKey);
 });
 
-test('keeps mobile feedback actions accurately labelled, focused, and persistent', async ({
-  page
-}) => {
-  await page.addInitScript(() => {
-    window.localStorage.setItem(
-      'eglise-prototype-session-v1',
-      JSON.stringify({
-        administrator: { email: 'admin@eglise.test', name: 'Akosua Nhyira Agyeman-Prempeh' },
-        churchName: 'Assemblée évangélique internationale de la communauté de Nhyira',
-        signedIn: true,
-        version: 1
-      })
-    );
-  });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/people');
+async function changeAdministrator(page: Page, email: string, name: string) {
+  await page.evaluate(
+    ({ key, email, name }) => {
+      const session = JSON.parse(localStorage.getItem(key)!);
 
-  const header = page.locator('.mobile-topbar');
-  const compose = header.getByRole('button', { name: 'Leave feedback', exact: true });
-  const inbox = header.getByRole('button', { name: 'Feedback inbox', exact: true });
-  const workspace = page.getByRole('dialog', { name: 'Feedback' });
-
-  await expect(compose).toBeVisible();
-  await expect(inbox).toBeVisible();
-  await expect(header.locator('.mobile-church-name')).toHaveCSS('text-overflow', 'ellipsis');
-  await expect(inbox.locator('.mobile-feedback-dot')).toHaveCount(0);
-  await expect(inbox).not.toHaveAttribute('aria-describedby');
-  expect((await compose.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  expect((await inbox.boundingBox())!.width).toBeGreaterThanOrEqual(44);
-
-  await inbox.click();
-  await expect(workspace).toBeVisible();
-  await expect(workspace.getByRole('button', { name: 'All', exact: true })).toHaveClass(/active/);
-  await workspace.getByRole('button', { name: 'Close feedback' }).click();
-  await expect(inbox).toBeFocused();
-
-  await compose.click();
-  await workspace.getByLabel('Subject').fill('Header feedback stays in progress');
-  await workspace.getByLabel('Message').fill('This draft must survive closing the workspace.');
-  await page.keyboard.press('Escape');
-  await expect(compose).toBeFocused();
-
-  await compose.click();
-  await expect(workspace.getByLabel('Subject')).toHaveValue('Header feedback stays in progress');
-  await workspace.getByRole('button', { name: 'Send feedback', exact: true }).click();
-  await expect(workspace).toBeHidden();
-  await expect(compose).toBeFocused();
-  await expect(inbox.locator('.mobile-feedback-dot')).toHaveCount(1);
-  await expect(inbox).toHaveAttribute('aria-describedby', 'mobile-feedback-presence');
-  await expect(page.locator('#mobile-feedback-presence')).toHaveText(
-    'Feedback is available in the inbox.'
+      localStorage.setItem(key, JSON.stringify({ ...session, administrator: { email, name } }));
+    },
+    { key: sessionKey, email, name }
   );
-  await expect(page.locator('#mobile-feedback-presence')).not.toContainText(
-    /unread|new|notification/i
-  );
-
   await page.reload();
-  await expect(header.getByRole('button', { name: 'Feedback inbox', exact: true })).toHaveClass(
-    /has-feedback/
-  );
-});
+}
 
-test('keeps the mobile inbox indicator for resolved feedback', async ({ page }) => {
-  await page.setViewportSize({ width: 428, height: 844 });
-  await page.goto('/people');
+async function createCase(dialog: Locator, subject: string, message: string) {
+  await dialog.getByRole('button', { name: 'New feedback', exact: true }).click();
+  await dialog.getByLabel('Subject').fill(subject);
+  await dialog.getByLabel('Message').fill(message);
+  await dialog.getByRole('button', { name: 'Send feedback', exact: true }).click();
+}
 
-  const header = page.locator('.mobile-topbar');
-  const compose = header.getByRole('button', { name: 'Leave feedback', exact: true });
-  const inbox = header.getByRole('button', { name: 'Feedback inbox', exact: true });
-  const workspace = page.getByRole('dialog', { name: 'Feedback' });
-
-  await compose.click();
-  await workspace.getByLabel('Subject').fill('Resolved feedback still belongs in the inbox');
-  await workspace
-    .getByLabel('Message')
-    .fill('The mobile presence indicator is scoped to every thread.');
-  await workspace.getByRole('button', { name: 'Send feedback', exact: true }).click();
-  await expect(inbox.locator('.mobile-feedback-dot')).toHaveCount(1);
-
-  await inbox.click();
-  await workspace
-    .getByRole('button', { name: 'Resolved feedback still belongs in the inbox' })
-    .click();
-  await workspace.getByRole('button', { name: 'Mark resolved' }).click();
-  await workspace.getByRole('button', { name: 'Confirm resolved' }).click();
-  await workspace.getByRole('button', { name: 'Close feedback' }).click();
-
-  await expect(inbox.locator('.mobile-feedback-dot')).toHaveCount(1);
-  await page.setViewportSize({ width: 961, height: 844 });
-  await page.reload();
-  await expect(header).toBeHidden();
-  await page.setViewportSize({ width: 960, height: 844 });
-  await expect(header.getByRole('button', { name: 'Feedback inbox', exact: true })).toHaveClass(
-    /has-feedback/
-  );
-});
-
-test('keeps a contextual mobile draft, then returns focus after sending feedback', async ({
+test('uses one mobile shortcut, keeps a contextual draft, and returns focus to its launcher', async ({
   page
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/welfare');
+  const header = page.locator('.mobile-topbar');
+  const launcher = header.getByRole('button', { name: 'Feedback', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Feedback', exact: true });
 
-  await page
-    .getByRole('navigation', { name: 'Mobile quick navigation' })
-    .getByRole('button', { name: 'Menu', exact: true })
-    .click();
-  const navigation = page.getByRole('dialog', { name: 'Navigate' });
-
-  await navigation.getByRole('button', { name: 'Leave feedback' }).click();
-
-  const workspace = page.getByRole('dialog', { name: 'Feedback' });
-
-  await expect(workspace).toBeVisible();
-  await expect(workspace.getByText('Feedback about Welfare')).toBeVisible();
-  await workspace.getByLabel('Subject').fill('Phone layout needs a little more space');
-  await workspace
-    .getByLabel('Message')
-    .fill('The amount list is difficult to scan on a narrow screen.');
-  const sendFeedback = workspace.getByRole('button', { name: 'Send feedback', exact: true });
-  const sendBounds = await sendFeedback.boundingBox();
-
-  expect(sendBounds!.y + sendBounds!.height).toBeLessThanOrEqual(844);
-  await page.screenshot({ path: 'test-results/feedback-compose-390.png' });
+  await expect(launcher).toBeVisible();
+  expect((await launcher.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await expect(header.getByRole('button', { name: 'Leave feedback' })).toHaveCount(0);
+  await launcher.click();
+  await dialog.getByRole('button', { name: 'New feedback' }).click();
+  await dialog.getByLabel('Subject').fill('Suggestions for the welfare form');
+  await dialog.getByLabel('Message').fill('The amount list could be easier to scan.');
   await page.keyboard.press('Escape');
-  await expect(workspace).toBeHidden();
+  await expect(launcher).toBeFocused();
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
 
-  const navigationToggle = page
-    .getByRole('navigation', { name: 'Mobile quick navigation' })
-    .getByRole('button', { name: 'Menu', exact: true });
-
-  await expect(navigationToggle).toBeFocused();
-  await navigationToggle.click();
+  await menu.click();
   await page
     .getByRole('dialog', { name: 'Navigate' })
-    .getByRole('button', { name: 'Leave feedback' })
+    .getByRole('button', { name: 'Feedback', exact: true })
     .click();
-  await expect(workspace.getByLabel('Subject')).toHaveValue(
-    'Phone layout needs a little more space'
+  await dialog.getByRole('button', { name: 'New feedback' }).click();
+  await expect(dialog.getByLabel('Subject')).toHaveValue('Suggestions for the welfare form');
+  await expect(dialog.getByLabel('Message')).toHaveValue(
+    'The amount list could be easier to scan.'
   );
-  await expect(workspace.getByLabel('Message')).toHaveValue(
-    'The amount list is difficult to scan on a narrow screen.'
-  );
-  await sendFeedback.click();
-  await expect(workspace).toBeHidden();
-  await expect(navigationToggle).toBeFocused();
+  await page.screenshot({ path: 'test-results/feedback-compose-390.png' });
+  await dialog.getByRole('button', { name: 'Send feedback', exact: true }).click();
+  await expect(
+    dialog.getByRole('button', { name: /Suggestions for the welfare form/ })
+  ).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close feedback' }).click();
+  await expect(menu).toBeFocused();
 });
 
 for (const width of [320, 960]) {
-  test(`preserves the dirty welfare task and route behind feedback at ${width}px`, async ({
+  test(`keeps the active form and URL when using Feedback from the drawer at ${width}px`, async ({
     page
   }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/welfare/new?from=pilot#entry');
+    const name = page.getByLabel('Support name');
 
-    const supportName = page.getByLabel('Support name');
-
-    await supportName.fill('Immediate food support');
-    await page
-      .getByRole('navigation', { name: 'Mobile quick navigation' })
-      .getByRole('button', { name: 'Menu', exact: true })
-      .click();
+    await name.fill('Immediate food support');
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await page
       .getByRole('dialog', { name: 'Navigate' })
-      .getByRole('button', { name: 'Leave feedback' })
+      .getByRole('button', { name: 'Feedback', exact: true })
       .click();
+    const dialog = page.getByRole('dialog', { name: 'Feedback', exact: true });
 
-    const workspace = page.getByRole('dialog', { name: 'Feedback' });
-
-    await expect(workspace).toBeVisible();
-    await workspace.getByRole('button', { name: 'Close feedback' }).click();
-    await expect(workspace).toBeHidden();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close feedback' }).click();
     await expect(page).toHaveURL(/\/welfare\/new\?from=pilot#entry$/);
-    await expect(supportName).toHaveValue('Immediate food support');
+    await expect(name).toHaveValue('Immediate food support');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width
     );
-
-    if (width === 320) await page.screenshot({ path: 'test-results/feedback-task-320.png' });
   });
 }
 
-test('supports inbox reply, resolution and status navigation on desktop', async ({ page }) => {
+test('counts unseen cases per reader and preserves the conversation across desktop and mobile', async ({
+  page
+}) => {
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto('/people');
+  const sidebar = page.locator('.sidebar');
+  const feedback = sidebar.getByRole('button', { name: 'Feedback', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Feedback', exact: true });
 
-  await page.getByRole('button', { name: 'Leave feedback' }).click();
-  const workspace = page.getByRole('dialog', { name: 'Feedback' });
+  await feedback.click();
+  await createCase(dialog, 'Directory feedback', 'Please clarify the membership filter.');
+  await createCase(dialog, 'Mobile attendance', 'Please keep the check-in list on one screen.');
+  await dialog.getByRole('button', { name: 'Close feedback' }).click();
+  await expect(feedback).not.toContainText(/[1-9]/);
 
-  await workspace.getByLabel('Subject').fill('Directory feedback');
-  await workspace
-    .getByLabel('Message')
-    .fill('The people directory needs a clearer filter explanation.');
-  await workspace.getByRole('button', { name: 'Send feedback', exact: true }).click();
-  await expect(workspace).toBeHidden();
-
-  await page.getByRole('button', { name: 'Feedback inbox' }).click();
-  await expect(workspace).toBeVisible();
-  await workspace.getByRole('button', { name: 'Directory feedback' }).click();
-  await expect(workspace.getByRole('heading', { name: 'Directory feedback' })).toBeVisible();
-  await workspace.getByLabel('Reply').fill('Thanks — we will make that guidance easier to find.');
-  await workspace.getByRole('button', { name: 'Send reply', exact: true }).click();
+  await changeAdministrator(page, 'reader@eglise.test', 'Kojo Boateng');
+  await expect(feedback).toContainText('2');
+  await feedback.click();
+  await dialog.getByRole('button', { name: /Directory feedback/i }).click();
   await expect(
-    workspace.getByText('Thanks — we will make that guidance easier to find.')
+    dialog.getByText('Please clarify the membership filter.', { exact: true })
   ).toBeVisible();
-  await workspace.getByRole('button', { name: 'Mark resolved' }).click();
-  await workspace.getByRole('button', { name: 'Confirm resolved' }).click();
-  await expect(workspace.getByText('Resolved', { exact: true })).toBeVisible();
+  await dialog.getByLabel('Reply', { exact: true }).fill('I agree. The filter is hard to find.');
+  await dialog.getByRole('button', { name: 'Send reply', exact: true }).click();
+  await expect(
+    dialog.getByText('I agree. The filter is hard to find.', { exact: true })
+  ).toBeVisible();
+  await dialog.getByLabel('Reply', { exact: true }).fill('The same happens on the People summary.');
+  await dialog.getByRole('button', { name: 'Send reply', exact: true }).click();
+  await expect(
+    dialog.getByText('The same happens on the People summary.', { exact: true })
+  ).toBeVisible();
   await page.screenshot({ path: 'test-results/feedback-thread-1440.png' });
+  await dialog.getByRole('button', { name: 'Close feedback' }).click();
+  await expect(feedback).toContainText('1');
 
-  await workspace.getByRole('button', { name: 'All feedback' }).click();
-  await workspace.getByRole('button', { name: 'All', exact: true }).click();
-  await expect(workspace.getByRole('button', { name: 'Directory feedback' })).toBeVisible();
+  await changeAdministrator(page, 'admin@eglise.test', 'Ama Owusu');
+  await expect(feedback).toContainText('1');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  const drawerEntry = page
+    .getByRole('dialog', { name: 'Navigate' })
+    .getByRole('button', { name: 'Feedback', exact: true });
 
-  await workspace.getByRole('button', { name: 'New feedback' }).click();
-  await workspace.getByLabel('Subject').fill('Inbox feedback');
-  await workspace.getByLabel('Message').fill('This was composed from the shared inbox.');
-  await workspace.getByRole('button', { name: 'Send feedback', exact: true }).click();
-  await expect(workspace.getByRole('button', { name: 'Inbox feedback' })).toBeVisible();
+  await expect(drawerEntry).toContainText('1');
+  await drawerEntry.click();
+  await dialog.getByRole('button', { name: /Directory feedback/i }).click();
+  await expect(
+    dialog.getByText('I agree. The filter is hard to find.', { exact: true })
+  ).toBeVisible();
+  await page.screenshot({ path: 'test-results/feedback-thread-390.png' });
+  await dialog.getByRole('button', { name: 'Mark resolved' }).click();
+  await dialog.getByRole('button', { name: 'Confirm resolved' }).click();
+  await expect(dialog.getByText('Resolved', { exact: true }).first()).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close feedback' }).click();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await expect(drawerEntry).not.toContainText(/[1-9]/);
+
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await changeAdministrator(page, 'reader@eglise.test', 'Kojo Boateng');
+  await feedback.click();
+  await dialog.getByRole('button', { name: /Directory feedback/i }).click();
+  await dialog.getByLabel('Reply', { exact: true }).fill('Confirmed after the update.');
+  await dialog.getByRole('button', { name: 'Send reply', exact: true }).click();
+  await expect(dialog.getByText('Confirmed after the update.', { exact: true })).toBeVisible();
+
+  await changeAdministrator(page, 'admin@eglise.test', 'Ama Owusu');
+  await page.getByRole('button', { name: 'Collapse application navigation' }).click();
+  await expect(feedback).toContainText('1');
+  await expect(feedback).toHaveAccessibleDescription(/1 unread feedback thread/);
+  await feedback.click();
+  await dialog.getByRole('button', { name: /Directory feedback/i }).click();
+  await expect(dialog.getByText('Confirmed after the update.', { exact: true })).toBeVisible();
 });

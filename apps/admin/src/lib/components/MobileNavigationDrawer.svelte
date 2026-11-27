@@ -23,6 +23,7 @@
     groups,
     isLoggingOut = false,
     onFeedback,
+    unreadCount = 0,
     onLogout,
     onReturnFocus,
     onStateChange,
@@ -31,7 +32,8 @@
     churchName: string;
     groups: MobileNavigationGroup[];
     isLoggingOut?: boolean;
-    onFeedback: (start: 'list' | 'new', launcher: HTMLButtonElement) => void;
+    onFeedback: (launcher: HTMLButtonElement) => void;
+    unreadCount?: number;
     onLogout: () => void;
     onReturnFocus: () => void;
     onStateChange: (open: boolean) => void;
@@ -104,9 +106,9 @@
     backdropPointerStarted = false;
   }
 
-  function handleFeedback(start: 'list' | 'new', event: MouseEvent): void {
+  function handleFeedback(event: MouseEvent): void {
     shouldRestoreFocus = false;
-    onFeedback(start, event.currentTarget as HTMLButtonElement);
+    onFeedback(event.currentTarget as HTMLButtonElement);
   }
 
   function handleLogout(): void {
@@ -174,15 +176,26 @@
 
     <div class="mobile-navigation-scroll" data-mobile-navigation-scroll>
       <div class="mobile-feedback-actions">
-        <button onclick={(event) => handleFeedback('new', event)} type="button">
+        <button
+          aria-describedby={unreadCount ? 'drawer-feedback-unread' : undefined}
+          aria-label="Feedback"
+          onclick={handleFeedback}
+          type="button"
+        >
           <IconMessageCircle aria-hidden={true} size={20} stroke={1.8} />
-          <span>Leave feedback</span>
-        </button>
-        <button onclick={(event) => handleFeedback('list', event)} type="button">
-          <IconMessageCircle aria-hidden={true} size={20} stroke={1.8} />
-          <span>Feedback inbox</span>
+          <span>Feedback</span>
+          {#if unreadCount}
+            <span aria-hidden="true" class="drawer-feedback-badge"
+              >{unreadCount > 9 ? '9+' : unreadCount}</span
+            >
+          {/if}
         </button>
       </div>
+      {#if unreadCount}
+        <span class="sr-only" id="drawer-feedback-unread">
+          {unreadCount} unread feedback {unreadCount === 1 ? 'thread' : 'threads'}
+        </span>
+      {/if}
 
       <nav aria-label="Primary mobile navigation" class="mobile-navigation-list">
         {#each groups as group, groupIndex}

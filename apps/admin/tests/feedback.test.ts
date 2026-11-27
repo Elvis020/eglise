@@ -66,6 +66,108 @@ describe('feedback domain', () => {
 });
 
 describe('prototype feedback client', () => {
+  it('migrates legacy session threads without creating unread history', async () => {
+    const storageKey = 'eglise-feedback-prototype-v1:test-workspace';
+
+    sessionValues.set(
+      storageKey,
+      JSON.stringify({
+        version: 2,
+        details: {
+          'legacy-thread': {
+            item: {
+              id: 'legacy-thread',
+              type: 'question',
+              source: 'workspace',
+              subject: 'Legacy question',
+              body: 'A saved prototype conversation.',
+              authorName: 'Historic member',
+              createdAt: '2026-11-01T09:00:00.000Z',
+              updatedAt: '2026-11-01T10:00:00.000Z',
+              resolvedAt: null
+            },
+            replies: [
+              {
+                id: 'legacy-reply',
+                body: 'A historic reply.',
+                authorName: 'Another historic member',
+                createdAt: '2026-11-01T10:00:00.000Z'
+              }
+            ]
+          }
+        },
+        mutationsByUser: {}
+      })
+    );
+
+    const ama = createFeedbackClient(context);
+    const legacy = await ama.detail('legacy-thread');
+
+    expect(legacy).toMatchObject({
+      activityVersion: 2,
+      item: { isOwn: false, isUnread: false },
+      replies: [{ isOwn: false }]
+    });
+    expect(await ama.unreadCount()).toBe(0);
+    expect(JSON.parse(sessionValues.get(storageKey) ?? '{}').version).toBe(3);
+
+    const kojo = createFeedbackClient({ ...context, userId: 'kojo', authorName: 'Kojo' });
+
+    await kojo.reply('legacy-thread', { body: 'A new reply.', mutationId: 'legacy-new-reply' });
+
+    expect(await ama.unreadCount()).toBe(1);
+    expect(await ama.markRead('legacy-thread', legacy.activityVersion)).toBe(1);
+    expect(
+      await ama.markRead('legacy-thread', (await ama.detail('legacy-thread')).activityVersion)
+    ).toBe(0);
+  });
+
+  it('keeps read receipts per user and never lets a stale read hide a newer reply', async () => {
+    const ama = createFeedbackClient(context);
+    const created = await ama.create({
+      type: 'question',
+      source: 'workspace',
+      subject: 'Unread receipt',
+      body: 'Can someone confirm this?',
+      mutationId: 'receipt-create'
+    });
+    const kojo = createFeedbackClient({ ...context, userId: 'kojo', authorName: 'Kojo' });
+    const firstDetail = await kojo.detail(created.id);
+
+    expect(await kojo.unreadCount()).toBe(1);
+    expect(await kojo.markRead(created.id, firstDetail.activityVersion)).toBe(0);
+
+    await ama.reply(created.id, { body: 'Here is the confirmation.', mutationId: 'receipt-reply' });
+
+    expect((await kojo.list('all', 1)).items[0]?.isUnread).toBe(true);
+    expect(await kojo.markRead(created.id, firstDetail.activityVersion)).toBe(1);
+    expect(await kojo.markRead(created.id, (await kojo.detail(created.id)).activityVersion)).toBe(
+      0
+    );
+    expect(await ama.unreadCount()).toBe(0);
+  });
+
+  it('counts a thread once when another member adds multiple replies', async () => {
+    const ama = createFeedbackClient(context);
+    const created = await ama.create({
+      type: 'issue',
+      source: 'people',
+      subject: 'Multiple updates',
+      body: 'The first report.',
+      mutationId: 'multi-create'
+    });
+    const kojo = createFeedbackClient({ ...context, userId: 'kojo', authorName: 'Kojo' });
+
+    await kojo.markRead(created.id, (await kojo.detail(created.id)).activityVersion);
+    await ama.reply(created.id, { body: 'First update.', mutationId: 'multi-reply-1' });
+    await ama.reply(created.id, { body: 'Second update.', mutationId: 'multi-reply-2' });
+
+    expect(await kojo.unreadCount()).toBe(1);
+    expect((await kojo.detail(created.id)).replies.every((reply) => reply.isOwn === false)).toBe(
+      true
+    );
+  });
+
   it('reports presence for every workspace thread, including resolved feedback', async () => {
     const client = createFeedbackClient(context);
 
@@ -179,6 +281,37 @@ describe('prototype feedback client', () => {
 });
 
 describe('production feedback client', () => {
+  it('uses the unread summary and detail read acknowledgement routes', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ unreadCount: 2 }), {
+          headers: { 'Content-Type': 'application/json' }
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ unreadCount: 1 }), {
+          headers: { 'Content-Type': 'application/json' }
+        })
+      );
+
+    vi.stubGlobal('fetch', fetchMock);
+    const client = createFeedbackClient({ ...context, prototype: false });
+
+    await expect(client.unreadCount()).resolves.toBe(2);
+    await expect(client.markRead('feedback-id', 4)).resolves.toBe(1);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/feedback?summary=unread',
+      expect.any(Object)
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      '/api/feedback/feedback-id',
+      expect.objectContaining({ body: JSON.stringify({ action: 'read', activityVersion: 4 }) })
+    );
+  });
+
   it('requests the boolean-only presence summary', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ hasFeedback: true }), {

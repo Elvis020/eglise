@@ -422,6 +422,23 @@ a:focus-visible {
 .nav-link:not(.nav-future):active {
   transform: scale(0.985);
 }
+.feedback-nav-link {
+  position: relative;
+}
+.sidebar-feedback-badge {
+  display: inline-grid;
+  min-width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  padding: 0 5px;
+  border: 1px solid #eef2e9;
+  border-radius: 999px;
+  color: #24271f;
+  background: #f4c4a4;
+  font: 700 11px/1 var(--font-ui);
+}
 @keyframes sidebar-active-indicator {
   from {
     opacity: 0;
@@ -479,6 +496,15 @@ a:focus-visible {
   .nav-link.active .nav-copy {
     animation: none;
     transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .sidebar-feedback-badge,
+  .drawer-feedback-badge {
+    border: 1px solid ButtonText;
+    color: ButtonText;
+    background: Highlight;
   }
 }
 .nav-copy {
@@ -568,6 +594,15 @@ a:focus-visible {
   position: absolute;
   top: calc(50% - 3px);
   left: -5px;
+}
+.sidebar-collapsed .sidebar-feedback-badge {
+  position: absolute;
+  top: 3px;
+  right: 0;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 3px;
+  font-size: 10px;
 }
 .sidebar-collapsed .navigation {
   gap: 4px;
@@ -2224,16 +2259,15 @@ dialog p {
 
   .mobile-feedback-actions {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    grid-template-columns: minmax(0, 1fr);
     padding: 16px 0 0;
   }
 
   .mobile-feedback-actions button {
     display: grid;
-    grid-template-columns: 20px minmax(0, 1fr);
+    grid-template-columns: 20px minmax(0, 1fr) auto;
     gap: 8px;
-    min-height: 44px;
+    min-height: 48px;
     align-items: center;
     padding: 8px;
     border: 1px solid var(--border);
@@ -2248,6 +2282,17 @@ dialog p {
   .mobile-feedback-actions button:focus-visible {
     border-color: var(--primary);
     background: var(--surface);
+  }
+  .drawer-feedback-badge {
+    display: grid;
+    min-width: 22px;
+    height: 22px;
+    place-items: center;
+    padding: 0 5px;
+    border-radius: 999px;
+    color: white;
+    background: var(--danger);
+    font: 700 12px/1 var(--font-ui);
   }
 
   .mobile-navigation-list {

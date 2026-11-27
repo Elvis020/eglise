@@ -72,6 +72,19 @@ describe('feedback API list endpoint', () => {
       status_filter: 'all'
     });
   });
+
+  it('returns the authenticated member unread thread count', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: 3, error: null });
+    const response = await feedbackListGet({
+      locals: locals(rpc),
+      url: new URL('http://eglise.test/api/feedback?summary=unread')
+    } as never);
+
+    expect(await response.json()).toEqual({ unreadCount: 3 });
+    expect(rpc).toHaveBeenCalledWith('count_unread_workspace_feedback', {
+      candidate_workspace_id: workspaceId
+    });
+  });
 });
 
 describe('feedback API write endpoints', () => {
@@ -152,6 +165,22 @@ describe('feedback API write endpoints', () => {
       candidate_workspace_id: workspaceId,
       reply_body: 'I can reproduce this.',
       requested_mutation_id: mutationId
+    });
+  });
+
+  it('acknowledges only the detail snapshot activity version without a mutation ID', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
+    const response = await feedbackDetailPost({
+      locals: locals(rpc),
+      params: { id: feedbackId },
+      request: jsonRequest({ action: 'read', activityVersion: 4 })
+    } as never);
+
+    expect(await response.json()).toEqual({ unreadCount: 1 });
+    expect(rpc).toHaveBeenCalledWith('mark_workspace_feedback_read', {
+      candidate_feedback_id: feedbackId,
+      candidate_workspace_id: workspaceId,
+      requested_activity_version: 4
     });
   });
 });

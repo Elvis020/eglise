@@ -39,14 +39,17 @@
   let {
     context,
     initialStatus = 'open',
-    onpresenceconfirmed,
+    onunreadchange,
     start = 'list',
     source,
     onclose
   }: {
     context: FeedbackContext;
     initialStatus?: Status;
-    onpresenceconfirmed?: (context: Pick<FeedbackContext, 'userId' | 'workspaceId'>) => void;
+    onunreadchange?: (
+      context: Pick<FeedbackContext, 'userId' | 'workspaceId'>,
+      count: number
+    ) => void;
     start?: 'list' | 'new';
     source: FeedbackSource;
     onclose: () => void;
@@ -183,6 +186,24 @@
     );
   }
 
+  function formatDateTime(value: string): string {
+    return new Intl.DateTimeFormat(undefined, {
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      month: 'short'
+    }).format(new Date(value));
+  }
+
+  function initials(name: string): string {
+    return name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join('');
+  }
+
   function typeLabel(type: FeedbackType): string {
     return feedbackTypes.find((entry) => entry.value === type)?.label ?? 'Feedback';
   }
@@ -193,7 +214,6 @@
 
   async function loadList(nextPage = page, nextStatus = status): Promise<void> {
     const request = ++listRequest;
-    const presenceContext = { userId: context.userId, workspaceId: context.workspaceId };
 
     listPending = true;
     listError = '';
@@ -207,8 +227,6 @@
       total = result.total;
       page = result.page;
       status = nextStatus;
-
-      if (result.total > 0) onpresenceconfirmed?.(presenceContext);
     } catch (error) {
       if (!active || request !== listRequest) return;
 
@@ -248,12 +266,61 @@
       selected = result.item;
       replies = result.replies;
       replyDraft = readDraft(replyKey(id), emptyReplyDraft());
+      detailPending = false;
+      void acknowledgeDisplayedThread(id, result.activityVersion, request);
     } catch (error) {
       if (!active || request !== detailRequest) return;
 
       detailError = errorMessage(error, 'This feedback thread could not be loaded.');
     } finally {
       if (active && request === detailRequest) detailPending = false;
+    }
+  }
+
+  async function acknowledgeDisplayedThread(
+    id: string,
+    activityVersion: number,
+    request: number
+  ): Promise<void> {
+    const unreadContext = { userId: context.userId, workspaceId: context.workspaceId };
+    const receiptClient = client;
+
+    await tick();
+
+    if (
+      !active ||
+      request !== detailRequest ||
+      view !== 'thread' ||
+      selectedId !== id ||
+      !selected ||
+      detailPending ||
+      !dialog?.open ||
+      document.visibilityState !== 'visible'
+    ) {
+      return;
+    }
+
+    try {
+      const count = await receiptClient.markRead(id, activityVersion);
+
+      if (
+        !active ||
+        request !== detailRequest ||
+        view !== 'thread' ||
+        selectedId !== id ||
+        !dialog?.open ||
+        document.visibilityState !== 'visible' ||
+        unreadContext.userId !== context.userId ||
+        unreadContext.workspaceId !== context.workspaceId
+      ) {
+        return;
+      }
+
+      selected = { ...selected, isUnread: false };
+      items = items.map((item) => (item.id === id ? { ...item, isUnread: false } : item));
+      onunreadchange?.(unreadContext, count);
+    } catch {
+      // The thread is already visible. A read-receipt failure must not hide it or its reply composer.
     }
   }
 
@@ -290,7 +357,6 @@
     writePending = 'create';
     formError = '';
     const key = draftKey();
-    const presenceContext = { userId: context.userId, workspaceId: context.workspaceId };
 
     try {
       await client.create({
@@ -304,7 +370,6 @@
 
       clearDraft(key);
       draft = emptyDraft();
-      onpresenceconfirmed?.(presenceContext);
       showToast('Feedback sent. Thank you for helping improve Eglise.');
 
       if (isContextual) closeWorkspace();
@@ -379,6 +444,7 @@
       resolveConfirmation = false;
       writePending = null;
       await openThread(feedbackId);
+      if (active && selectedId === feedbackId) void loadList(page, status);
       showToast(resolved ? 'Feedback marked resolved.' : 'Feedback reopened.');
     } catch (error) {
       if (active && selectedId === feedbackId) {
@@ -504,10 +570,17 @@
         {:else}
           <div class="feedback-list" aria-label="Feedback threads">
             {#each items as item (item.id)}
-              <button class="feedback-list-item" onclick={() => openThread(item.id)} type="button">
+              <button
+                aria-label={`${item.isUnread ? 'Unread feedback: ' : ''}${item.subject}, ${item.authorName}, updated ${formatDate(item.updatedAt)}`}
+                class="feedback-list-item"
+                onclick={() => openThread(item.id)}
+                type="button"
+              >
                 <span class="feedback-list-copy">
                   <span class="feedback-list-topline"
-                    ><span class="feedback-type">{typeLabel(item.type)}</span
+                    >{#if item.isUnread}<span class="feedback-unread" aria-label="Unread feedback"
+                        >New</span
+                      >{/if}<span class="feedback-type">{typeLabel(item.type)}</span
                     >{#if item.resolvedAt}<span class="feedback-resolved"
                         ><IconCheck aria-hidden="true" size={14} />Resolved</span
                       >{/if}</span
@@ -625,97 +698,208 @@
         </div>
       </form>
     {:else}
-      <div class="feedback-content feedback-thread">
-        <button class="feedback-back" onclick={showList} type="button"
-          ><IconArrowLeft aria-hidden="true" size={18} />All feedback</button
-        >
-        {#if detailPending}
-          <p class="feedback-state" aria-live="polite">Loading feedback thread…</p>
-        {:else if detailError}
-          <div class="feedback-state" role="alert">
-            <p>{detailError}</p>
-            <button class="button secondary" onclick={() => openThread(selectedId)} type="button"
-              >Try again</button
+      <div class="feedback-thread-layout">
+        <aside class="feedback-thread-inbox" aria-label="Feedback inbox">
+          <div class="feedback-inbox-heading">
+            <div>
+              <p class="feedback-context">Inbox</p>
+              <p class="feedback-guidance">Choose a conversation to read or reply.</p>
+            </div>
+            <button
+              aria-label="Write new feedback"
+              class="feedback-icon-button"
+              onclick={showNew}
+              type="button"
+            >
+              <IconPlus aria-hidden="true" size={20} stroke={1.8} />
+            </button>
+          </div>
+          <div class="feedback-status-tabs compact" aria-label="Feedback status">
+            <button
+              aria-pressed={status === 'open'}
+              class:active={status === 'open'}
+              onclick={() => loadList(1, 'open')}
+              type="button">Open</button
+            >
+            <button
+              aria-pressed={status === 'all'}
+              class:active={status === 'all'}
+              onclick={() => loadList(1, 'all')}
+              type="button">All</button
             >
           </div>
-        {:else if selected}
-          <article class="feedback-original">
-            <div class="feedback-list-topline">
-              <span class="feedback-type">{typeLabel(selected.type)}</span
-              >{#if selected.resolvedAt}<span class="feedback-resolved"
-                  ><IconCheck aria-hidden="true" size={14} />Resolved</span
-                >{:else}<span class="feedback-open">Open</span>{/if}
+          {#if listPending}
+            <p class="feedback-sidebar-state" aria-live="polite">Loading inbox…</p>
+          {:else if listError}
+            <div class="feedback-sidebar-state" role="alert">
+              <p>{listError}</p>
+              <button class="button secondary" onclick={() => loadList()} type="button"
+                >Try again</button
+              >
             </div>
-            <h3>{selected.subject}</h3>
-            <p class="feedback-meta">{selected.authorName} · {formatDate(selected.createdAt)}</p>
-            <p class="feedback-body">{selected.body}</p>
-          </article>
-          <section aria-label="Replies" class="feedback-replies">
-            {#each replies as reply (reply.id)}
-              <article class="feedback-reply">
-                <p>{reply.body}</p>
-                <span>{reply.authorName} · {formatDate(reply.createdAt)}</span>
-              </article>
-            {/each}
-          </section>
-          {#if canResolve}
-            <section class="feedback-resolution" aria-label="Feedback resolution">
-              {#if resolveConfirmation}
-                <p>Mark this feedback as resolved? It will remain visible in the full inbox.</p>
-                <div>
+          {:else if items.length === 0}
+            <p class="feedback-sidebar-state">No feedback here yet.</p>
+          {:else}
+            <div class="feedback-list feedback-list-compact" aria-label="Feedback threads">
+              {#each items as item (item.id)}
+                <button
+                  aria-current={selectedId === item.id ? 'page' : undefined}
+                  aria-label={`${item.isUnread ? 'Unread feedback: ' : ''}${item.subject}, ${item.authorName}, updated ${formatDate(item.updatedAt)}`}
+                  class:active={selectedId === item.id}
+                  class="feedback-list-item"
+                  onclick={() => openThread(item.id)}
+                  type="button"
+                >
+                  <span class="feedback-list-copy">
+                    <span class="feedback-list-topline">
+                      {#if item.isUnread}<span class="feedback-unread" aria-label="Unread feedback"
+                          >New</span
+                        >{/if}
+                      <span class="feedback-type">{typeLabel(item.type)}</span>
+                    </span>
+                    <strong>{item.subject}</strong>
+                    <span>{item.authorName} · {formatDate(item.updatedAt)}</span>
+                  </span>
+                </button>
+              {/each}
+            </div>
+            {#if totalPages > 1}
+              <nav
+                aria-label="Feedback pages"
+                class="feedback-pagination feedback-sidebar-pagination"
+              >
+                <button
+                  aria-label="Previous page"
+                  class="feedback-icon-button"
+                  disabled={page <= 1}
+                  onclick={() => loadList(page - 1)}
+                  type="button"><IconChevronLeft aria-hidden="true" size={20} /></button
+                >
+                <span>Page {page} of {totalPages}</span>
+                <button
+                  aria-label="Next page"
+                  class="feedback-icon-button"
+                  disabled={page >= totalPages}
+                  onclick={() => loadList(page + 1)}
+                  type="button"><IconChevronRight aria-hidden="true" size={20} /></button
+                >
+              </nav>
+            {/if}
+          {/if}
+        </aside>
+        <div class="feedback-content feedback-thread">
+          <button class="feedback-back" onclick={showList} type="button"
+            ><IconArrowLeft aria-hidden="true" size={18} />All feedback</button
+          >
+          {#if detailPending}
+            <p class="feedback-state" aria-live="polite">Loading feedback thread…</p>
+          {:else if detailError}
+            <div class="feedback-state" role="alert">
+              <p>{detailError}</p>
+              <button class="button secondary" onclick={() => openThread(selectedId)} type="button"
+                >Try again</button
+              >
+            </div>
+          {:else if selected}
+            <article
+              aria-label={`Feedback from ${selected.isOwn ? 'you' : selected.authorName}`}
+              class="feedback-original feedback-thread-entry"
+              class:own={selected.isOwn}
+            >
+              <div class="feedback-avatar" aria-hidden="true">{initials(selected.authorName)}</div>
+              <div class="feedback-entry-content">
+                <div class="feedback-list-topline">
+                  <span class="feedback-type">{typeLabel(selected.type)}</span
+                  >{#if selected.resolvedAt}<span class="feedback-resolved"
+                      ><IconCheck aria-hidden="true" size={14} />Resolved</span
+                    >{:else}<span class="feedback-open">Open</span>{/if}
+                </div>
+                <h3>{selected.subject}</h3>
+                <p class="feedback-meta">
+                  <span class="feedback-author">{selected.isOwn ? 'You' : selected.authorName}</span
+                  >
+                  · {formatDateTime(selected.createdAt)}
+                </p>
+                <p class="feedback-body">{selected.body}</p>
+              </div>
+            </article>
+            {#if canResolve}
+              <section class="feedback-resolution" aria-label="Feedback resolution">
+                {#if resolveConfirmation}
+                  <p>Mark this feedback as resolved? It will remain visible in the full inbox.</p>
+                  <div>
+                    <button
+                      class="button secondary"
+                      onclick={() => (resolveConfirmation = false)}
+                      type="button">Keep open</button
+                    ><PendingButton
+                      pending={writePending === 'resolve'}
+                      pendingLabel="Resolving"
+                      onclick={() => void setResolved(true)}>Confirm resolved</PendingButton
+                    >
+                  </div>
+                {:else if selected.resolvedAt}
                   <button
                     class="button secondary"
-                    onclick={() => (resolveConfirmation = false)}
-                    type="button">Keep open</button
-                  ><PendingButton
-                    pending={writePending === 'resolve'}
-                    pendingLabel="Resolving"
-                    onclick={() => void setResolved(true)}>Confirm resolved</PendingButton
+                    disabled={writePending !== null}
+                    onclick={() => void setResolved(false)}
+                    type="button">Reopen feedback</button
                   >
-                </div>
-              {:else if selected.resolvedAt}
-                <button
-                  class="button secondary"
-                  disabled={writePending !== null}
-                  onclick={() => void setResolved(false)}
-                  type="button">Reopen feedback</button
+                {:else}
+                  <button
+                    class="button secondary"
+                    disabled={writePending !== null}
+                    onclick={() => (resolveConfirmation = true)}
+                    type="button">Mark resolved</button
+                  >
+                {/if}
+              </section>
+            {/if}
+            <section aria-label="Replies" class="feedback-replies">
+              {#each replies as reply (reply.id)}
+                <article
+                  aria-label={`Reply from ${reply.isOwn ? 'you' : reply.authorName}`}
+                  class="feedback-reply feedback-thread-entry"
+                  class:own={reply.isOwn}
                 >
-              {:else}
-                <button
-                  class="button secondary"
-                  disabled={writePending !== null}
-                  onclick={() => (resolveConfirmation = true)}
-                  type="button">Mark resolved</button
-                >
-              {/if}
+                  <div class="feedback-avatar" aria-hidden="true">{initials(reply.authorName)}</div>
+                  <div class="feedback-entry-content">
+                    <p>{reply.body}</p>
+                    <span
+                      ><span class="feedback-author">{reply.isOwn ? 'You' : reply.authorName}</span>
+                      · {formatDateTime(reply.createdAt)}</span
+                    >
+                  </div>
+                </article>
+              {/each}
             </section>
-          {/if}
-          <form
-            class="feedback-reply-form"
-            novalidate
-            onsubmit={(event) => {
-              event.preventDefault();
-              void sendReply();
-            }}
-          >
-            <label for="feedback-reply">Reply</label>
-            {#if formError}<p class="error" role="alert">{formError}</p>{/if}
-            <textarea
-              disabled={writePending !== null}
-              maxlength="2000"
-              oninput={(event) => updateReplyDraft(event.currentTarget.value)}
-              rows="4"
-              value={replyDraft.body}
-              id="feedback-reply"
-            ></textarea>
-            <p class="field-help">{replyDraft.body.length}/2000 characters · Plain text only</p>
-            <PendingButton
-              pending={writePending === 'reply'}
-              pendingLabel="Sending reply"
-              type="submit">Send reply</PendingButton
+            <form
+              class="feedback-reply-form"
+              novalidate
+              onsubmit={(event) => {
+                event.preventDefault();
+                void sendReply();
+              }}
             >
-          </form>
-        {/if}
+              <label for="feedback-reply">Reply</label>
+              {#if formError}<p class="error" role="alert">{formError}</p>{/if}
+              <textarea
+                disabled={writePending !== null}
+                maxlength="2000"
+                oninput={(event) => updateReplyDraft(event.currentTarget.value)}
+                rows="4"
+                value={replyDraft.body}
+                id="feedback-reply"
+              ></textarea>
+              <p class="field-help">{replyDraft.body.length}/2000 characters · Plain text only</p>
+              <PendingButton
+                pending={writePending === 'reply'}
+                pendingLabel="Sending reply"
+                type="submit">Send reply</PendingButton
+              >
+            </form>
+          {/if}
+        </div>
       </div>
     {/if}
   </section>
@@ -723,8 +907,8 @@
 
 <style>
   .feedback-workspace {
-    width: min(760px, calc(100vw - 32px));
-    max-width: 760px;
+    width: min(1040px, calc(100vw - 32px));
+    max-width: 1040px;
     max-height: min(780px, calc(100dvh - 32px));
   }
   .feedback-panel {
@@ -895,6 +1079,9 @@
     background: transparent;
     font-weight: 650;
   }
+  .feedback-thread .feedback-back {
+    display: none;
+  }
   .feedback-form {
     display: grid;
     gap: 18px;
@@ -910,9 +1097,88 @@
     display: grid;
     gap: 20px;
   }
+  .feedback-thread-layout {
+    display: grid;
+    min-height: 0;
+    grid-template-columns: minmax(260px, 34%) minmax(0, 1fr);
+  }
+  .feedback-thread-inbox {
+    min-height: 0;
+    overflow-y: auto;
+    padding: 20px 16px;
+    border-right: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 65%, var(--surface-raised));
+  }
+  .feedback-thread-layout .feedback-content {
+    min-height: 0;
+  }
+  .feedback-inbox-heading {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+  .feedback-inbox-heading .feedback-icon-button {
+    width: 40px;
+    height: 40px;
+  }
+  .feedback-status-tabs.compact {
+    margin-top: 12px;
+  }
+  .feedback-sidebar-state {
+    margin: 20px 0;
+    color: var(--text-secondary);
+    font-size: 14px;
+  }
+  .feedback-list-compact .feedback-list-item {
+    padding: 12px 8px;
+  }
+  .feedback-list-compact .feedback-list-item.active {
+    background: var(--surface-raised);
+    box-shadow: inset 3px 0 0 var(--primary);
+  }
+  .feedback-sidebar-pagination {
+    justify-content: space-between;
+  }
+  .feedback-thread-entry {
+    position: relative;
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    gap: 12px;
+  }
+  .feedback-thread-entry::before {
+    position: absolute;
+    top: 44px;
+    bottom: -20px;
+    left: 17px;
+    width: 1px;
+    background: var(--border);
+    content: '';
+  }
+  .feedback-thread-entry:last-child::before {
+    display: none;
+  }
+  .feedback-avatar {
+    display: grid;
+    width: 36px;
+    height: 36px;
+    place-items: center;
+    border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--border));
+    border-radius: 50%;
+    color: var(--primary);
+    background: var(--surface-raised);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .feedback-thread-entry.own .feedback-avatar {
+    color: var(--surface-raised);
+    background: var(--primary);
+  }
+  .feedback-entry-content {
+    min-width: 0;
+  }
   .feedback-original {
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--border);
+    padding-bottom: 4px;
   }
   .feedback-original h3 {
     margin: 8px 0 4px;
@@ -925,25 +1191,44 @@
   }
   .feedback-replies {
     display: grid;
-    gap: 12px;
+    gap: 20px;
   }
   .feedback-reply {
-    padding: 14px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface);
+    padding: 0;
   }
   .feedback-reply p {
     margin: 0 0 8px;
   }
+  .feedback-unread {
+    display: inline-flex;
+    align-items: center;
+    min-height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    color: var(--surface-raised);
+    background: var(--accent-warm);
+    font-size: 11px;
+    font-weight: 700;
+  }
   .feedback-resolution {
-    padding: 16px;
-    border: 1px solid color-mix(in srgb, var(--success) 35%, var(--border));
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--success) 8%, var(--surface-raised));
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 44px;
   }
   .feedback-resolution p {
-    margin-top: 0;
+    flex: 1 1 260px;
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 14px;
+  }
+  .feedback-resolution > div {
+    justify-content: flex-end;
+  }
+  .feedback-author {
+    color: var(--text-primary);
+    font-weight: 650;
   }
   .feedback-reply-form {
     display: grid;
@@ -1002,6 +1287,15 @@
     .feedback-content {
       padding: 20px 16px;
     }
+    .feedback-thread-layout {
+      display: block;
+    }
+    .feedback-thread-inbox {
+      display: none;
+    }
+    .feedback-thread .feedback-back {
+      display: inline-flex;
+    }
     .feedback-list-toolbar {
       align-items: flex-start;
       flex-direction: column;
@@ -1023,6 +1317,11 @@
     .feedback-resolution > div {
       align-items: stretch;
       flex-direction: column;
+    }
+    .feedback-resolution {
+      align-items: stretch;
+      flex-direction: column;
+      padding: 8px 0;
     }
     .feedback-resolution > div :global(.pending-button),
     .feedback-resolution > div button {

@@ -49,6 +49,8 @@ export type FeedbackItem = {
   createdAt: string;
   updatedAt: string;
   resolvedAt: string | null;
+  isUnread: boolean;
+  isOwn?: boolean;
 };
 
 export type FeedbackReply = {
@@ -56,6 +58,7 @@ export type FeedbackReply = {
   body: string;
   authorName: string;
   createdAt: string;
+  isOwn: boolean;
 };
 
 export type FeedbackContext = {
@@ -66,7 +69,11 @@ export type FeedbackContext = {
   canResolve: boolean;
 };
 
-type FeedbackDetail = { item: FeedbackItem; replies: FeedbackReply[] };
+export type FeedbackDetail = {
+  activityVersion: number;
+  item: FeedbackItem;
+  replies: FeedbackReply[];
+};
 type FeedbackList = { items: FeedbackItem[]; total: number; page: number };
 type FeedbackPresence = { hasFeedback: boolean };
 type CreateFeedback = {
@@ -80,9 +87,16 @@ type ReplyFeedback = { body: string; mutationId: string };
 type ResolveFeedback = { resolved: boolean; mutationId: string };
 
 type PrototypeFeedbackStore = {
-  details: Record<string, FeedbackDetail>;
+  details: Record<string, PrototypeFeedbackDetail>;
   mutationsByUser: Record<string, Record<string, { fingerprint: string; id: string }>>;
-  version: 2;
+  readReceiptsByUser: Record<string, Record<string, number>>;
+  version: 3;
+};
+
+type PrototypeFeedbackDetail = FeedbackDetail & {
+  authorUserId?: string;
+  baselineActivityVersion: number;
+  replyAuthorUserIds?: Record<string, string>;
 };
 
 const feedbackTypeValues = new Set<FeedbackType>(feedbackTypes.map(({ value }) => value));
@@ -190,7 +204,54 @@ function prototypeStoreKey(context: FeedbackContext): string {
 }
 
 function emptyPrototypeStore(): PrototypeFeedbackStore {
-  return { details: {}, mutationsByUser: {}, version: 2 };
+  return { details: {}, mutationsByUser: {}, readReceiptsByUser: {}, version: 3 };
+}
+
+function normalisePrototypeStore(
+  parsed: Partial<PrototypeFeedbackStore>
+): PrototypeFeedbackStore | null {
+  if (!parsed.details || !parsed.mutationsByUser) return null;
+
+  if (parsed.version === 3) return parsed as PrototypeFeedbackStore;
+  if (parsed.version !== 2) return null;
+
+  const legacyDetails = parsed.details as Record<string, Partial<PrototypeFeedbackDetail>>;
+  const details = Object.fromEntries(
+    Object.entries(legacyDetails).flatMap(([id, detail]) => {
+      const item = detail.item;
+      const replies = detail.replies;
+
+      if (!item || !Array.isArray(replies)) return [];
+
+      const activityVersion =
+        typeof detail.activityVersion === 'number' && detail.activityVersion > 0
+          ? detail.activityVersion
+          : replies.length + 1;
+      const isLegacyThread = typeof detail.activityVersion !== 'number';
+
+      return [
+        [
+          id,
+          {
+            item,
+            replies,
+            activityVersion,
+            baselineActivityVersion: isLegacyThread
+              ? activityVersion
+              : (detail.baselineActivityVersion ?? 0),
+            replyAuthorUserIds: detail.replyAuthorUserIds ?? {}
+          } satisfies PrototypeFeedbackDetail
+        ]
+      ];
+    })
+  ) as Record<string, PrototypeFeedbackDetail>;
+
+  return {
+    details,
+    mutationsByUser: parsed.mutationsByUser,
+    readReceiptsByUser: parsed.readReceiptsByUser ?? {},
+    version: 3
+  };
 }
 
 function readPrototypeStore(context: FeedbackContext): PrototypeFeedbackStore {
@@ -206,9 +267,14 @@ function readPrototypeStore(context: FeedbackContext): PrototypeFeedbackStore {
     if (!value) return emptyPrototypeStore();
 
     const parsed = JSON.parse(value) as Partial<PrototypeFeedbackStore>;
+    const store = normalisePrototypeStore(parsed);
 
-    if (parsed.version === 2 && parsed.details && parsed.mutationsByUser) {
-      return parsed as PrototypeFeedbackStore;
+    if (store) {
+      if (store.version !== parsed.version) {
+        window.sessionStorage.setItem(key, JSON.stringify(store));
+      }
+
+      return store;
     }
   } catch {
     // A missing or malformed demo store should behave as a fresh session.
@@ -267,6 +333,52 @@ function rememberMutation(
 }
 
 function prototypeClient(context: FeedbackContext) {
+  function readVersion(store: PrototypeFeedbackStore, id: string): number {
+    const detail = store.details[id];
+
+    return Math.max(
+      store.readReceiptsByUser[context.userId]?.[id] ?? 0,
+      detail?.baselineActivityVersion ?? 0
+    );
+  }
+
+  function unread(store: PrototypeFeedbackStore, detail: PrototypeFeedbackDetail): boolean {
+    const seen = readVersion(store, detail.item.id);
+    const itemVersion = detail.activityVersion - detail.replies.length;
+
+    if (detail.authorUserId !== context.userId && itemVersion > seen) return true;
+
+    return detail.replies.some(
+      (reply, index) =>
+        detail.replyAuthorUserIds?.[reply.id] !== context.userId && itemVersion + index + 1 > seen
+    );
+  }
+
+  function publicItem(
+    store: PrototypeFeedbackStore,
+    detail: PrototypeFeedbackDetail
+  ): FeedbackItem {
+    return {
+      ...detail.item,
+      isOwn: detail.authorUserId === context.userId,
+      isUnread: unread(store, detail)
+    };
+  }
+
+  function publicDetail(
+    store: PrototypeFeedbackStore,
+    detail: PrototypeFeedbackDetail
+  ): FeedbackDetail {
+    return {
+      ...detail,
+      item: publicItem(store, detail),
+      replies: detail.replies.map((reply) => ({
+        ...reply,
+        isOwn: detail.replyAuthorUserIds?.[reply.id] === context.userId
+      }))
+    };
+  }
+
   return {
     async presence(): Promise<boolean> {
       const store = readPrototypeStore(context);
@@ -277,7 +389,7 @@ function prototypeClient(context: FeedbackContext) {
     async list(status: 'open' | 'all', page: number): Promise<FeedbackList> {
       const store = readPrototypeStore(context);
       const items = Object.values(store.details)
-        .map(({ item }) => item)
+        .map((detail) => publicItem(store, detail))
         .filter((item) => status === 'all' || item.resolvedAt === null)
         .sort(
           (left, right) =>
@@ -300,7 +412,29 @@ function prototypeClient(context: FeedbackContext) {
 
       if (!detail) throw feedbackError('This feedback item is no longer available.');
 
-      return structuredClone(detail);
+      return structuredClone(publicDetail(readPrototypeStore(context), detail));
+    },
+
+    async unreadCount(): Promise<number> {
+      const store = readPrototypeStore(context);
+
+      return Object.values(store.details).filter((detail) => unread(store, detail)).length;
+    },
+
+    async markRead(id: string, activityVersion: number): Promise<number> {
+      const store = readPrototypeStore(context);
+      const detail = store.details[id];
+
+      if (!detail) throw feedbackError('This feedback item is no longer available.');
+
+      const receipts = (store.readReceiptsByUser ??= {});
+      const userReceipts = (receipts[context.userId] ??= {});
+      const requested = Math.min(Math.max(0, activityVersion), detail.activityVersion);
+
+      userReceipts[id] = Math.max(userReceipts[id] ?? 0, requested);
+      savePrototypeStore(context, store);
+
+      return Object.values(store.details).filter((candidate) => unread(store, candidate)).length;
     },
 
     async create(input: CreateFeedback): Promise<{ id: string }> {
@@ -323,9 +457,15 @@ function prototypeClient(context: FeedbackContext) {
           authorName: context.authorName,
           createdAt: now,
           updatedAt: now,
-          resolvedAt: null
+          resolvedAt: null,
+          isUnread: false,
+          isOwn: true
         },
-        replies: []
+        replies: [],
+        activityVersion: 1,
+        baselineActivityVersion: 0,
+        authorUserId: context.userId,
+        replyAuthorUserIds: {}
       };
       rememberMutation(store, context.userId, input.mutationId, fingerprint, id);
       savePrototypeStore(context, store);
@@ -351,9 +491,12 @@ function prototypeClient(context: FeedbackContext) {
         id: replyId,
         body: input.body,
         authorName: context.authorName,
-        createdAt: now
+        createdAt: now,
+        isOwn: true
       });
+      (detail.replyAuthorUserIds ??= {})[replyId] = context.userId;
       detail.item.updatedAt = now;
+      detail.activityVersion += 1;
       rememberMutation(store, context.userId, input.mutationId, fingerprint, replyId);
       savePrototypeStore(context, store);
 
@@ -403,6 +546,25 @@ export function createFeedbackClient(context: FeedbackContext) {
 
     detail(id: string): Promise<FeedbackDetail> {
       return apiRequest<FeedbackDetail>(`/api/feedback/${encodeURIComponent(id)}`);
+    },
+
+    async unreadCount(): Promise<number> {
+      const result = await apiRequest<{ unreadCount: number }>('/api/feedback?summary=unread');
+
+      return result.unreadCount;
+    },
+
+    async markRead(id: string, activityVersion: number): Promise<number> {
+      const result = await apiRequest<{ unreadCount: number }>(
+        `/api/feedback/${encodeURIComponent(id)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'read', activityVersion })
+        }
+      );
+
+      return result.unreadCount;
     },
 
     create(input: CreateFeedback): Promise<{ id: string }> {

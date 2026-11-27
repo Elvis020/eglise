@@ -1,60 +1,45 @@
 <script lang="ts">
-  import IconBell from '@tabler/icons-svelte-runes/icons/bell';
-  import IconMessagePlus from '@tabler/icons-svelte-runes/icons/message-plus';
+  import IconMessageCircle from '@tabler/icons-svelte-runes/icons/message-circle';
 
   let {
     disabled = false,
-    hasFeedback = false,
-    onInbox,
-    onLeaveFeedback
+    unreadCount = 0,
+    onopen
   }: {
     disabled?: boolean;
-    hasFeedback?: boolean;
-    onInbox: (launcher: HTMLButtonElement) => void;
-    onLeaveFeedback: (launcher: HTMLButtonElement) => void;
+    unreadCount?: number;
+    onopen: (launcher: HTMLButtonElement) => void;
   } = $props();
 
-  function openInbox(event: MouseEvent): void {
-    onInbox(event.currentTarget as HTMLButtonElement);
-  }
-
-  function openComposer(event: MouseEvent): void {
-    onLeaveFeedback(event.currentTarget as HTMLButtonElement);
+  function open(event: MouseEvent): void {
+    onopen(event.currentTarget as HTMLButtonElement);
   }
 </script>
 
-<div aria-label="Feedback actions" class="mobile-feedback-shortcuts" role="group">
-  <button aria-label="Leave feedback" {disabled} onclick={openComposer} type="button">
-    <IconMessagePlus aria-hidden="true" size={22} stroke={1.8} />
-  </button>
-  <button
-    aria-describedby={hasFeedback ? 'mobile-feedback-presence' : undefined}
-    aria-label="Feedback inbox"
-    class:has-feedback={hasFeedback}
-    {disabled}
-    onclick={openInbox}
-    type="button"
-  >
-    <IconBell aria-hidden="true" size={22} stroke={1.8} />
-    {#if hasFeedback}<span aria-hidden="true" class="mobile-feedback-dot"></span>{/if}
-  </button>
-  {#if hasFeedback}
-    <span class="sr-only" id="mobile-feedback-presence">Feedback is available in the inbox.</span>
+<button
+  aria-describedby={unreadCount ? 'mobile-feedback-unread' : undefined}
+  aria-label="Feedback"
+  class="mobile-feedback-trigger"
+  {disabled}
+  onclick={open}
+  type="button"
+>
+  <IconMessageCircle aria-hidden="true" size={22} stroke={1.8} />
+  {#if unreadCount}
+    <span aria-hidden="true" class="feedback-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>
   {/if}
-</div>
+</button>
+{#if unreadCount}
+  <span class="sr-only" id="mobile-feedback-unread">
+    {unreadCount} unread feedback {unreadCount === 1 ? 'thread' : 'threads'}
+  </span>
+{/if}
 
 <style>
-  .mobile-feedback-shortcuts {
-    display: flex;
-    gap: 4px;
-    flex: 0 0 auto;
-  }
-
-  button {
+  .mobile-feedback-trigger {
     position: relative;
     display: grid;
     width: 44px;
-    min-width: 44px;
     min-height: 44px;
     place-items: center;
     padding: 0;
@@ -63,41 +48,26 @@
     color: var(--primary);
     background: transparent;
   }
-
-  button:hover,
-  button:active {
+  .mobile-feedback-trigger:hover,
+  .mobile-feedback-trigger:active {
     background: var(--surface);
   }
-
-  button:active {
-    transform: translateY(1px);
+  .mobile-feedback-trigger:focus-visible {
+    outline: 2px solid var(--info);
+    outline-offset: -2px;
   }
-
-  button:focus-visible {
-    outline: 0;
-    box-shadow: inset 0 0 0 2px var(--info);
-  }
-
-  .mobile-feedback-dot {
+  .feedback-badge {
     position: absolute;
-    top: 8px;
-    right: 8px;
-    width: 8px;
-    height: 8px;
+    top: 3px;
+    right: 1px;
+    min-width: 17px;
+    padding: 1px 4px;
     border: 1px solid var(--surface-raised);
-    border-radius: 50%;
-    background: var(--accent-warm);
-  }
-
-  @media (forced-colors: active) {
-    button:focus-visible {
-      outline: 2px solid Highlight;
-      outline-offset: -4px;
-      box-shadow: none;
-    }
-
-    .mobile-feedback-dot {
-      background: Highlight;
-    }
+    border-radius: 999px;
+    color: white;
+    background: var(--danger);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 14px;
   }
 </style>

@@ -10,6 +10,21 @@ export const load: LayoutServerLoad = async ({ locals }) => {
     return { authMode: 'supabase' as const, user: null, workspace: null };
   }
 
+  let feedbackUnreadCount = 0;
+
+  if (locals.supabase) {
+    try {
+      const { data, error } = await locals.supabase.rpc('count_unread_workspace_feedback', {
+        candidate_workspace_id: locals.workspace.id
+      });
+
+      if (!error && Number.isSafeInteger(data) && Number(data) >= 0)
+        feedbackUnreadCount = Number(data);
+    } catch {
+      // Read receipts may not be deployed yet; client refresh remains the fallback.
+    }
+  }
+
   return {
     authMode: 'supabase' as const,
     user: {
@@ -20,6 +35,7 @@ export const load: LayoutServerLoad = async ({ locals }) => {
           ? locals.user.user_metadata.full_name
           : ''
     },
-    workspace: locals.workspace
+    workspace: locals.workspace,
+    feedbackUnreadCount
   };
 };

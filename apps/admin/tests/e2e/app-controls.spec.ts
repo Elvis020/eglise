@@ -122,7 +122,7 @@ test('keeps the phone drawer compact, full-width, and scroll-safe', async ({ pag
   await expect(
     primaryNavigation.getByRole('link', { name: 'People & Membership' })
   ).toHaveAttribute('aria-current', 'page');
-  await expect(drawer.getByRole('button', { name: 'Leave feedback' })).toBeVisible();
+  await expect(drawer.getByRole('button', { name: 'Feedback' })).toBeVisible();
   await expect(drawer.getByRole('button', { name: 'Log out' })).toBeVisible();
 
   const drawerBounds = await drawer.boundingBox();

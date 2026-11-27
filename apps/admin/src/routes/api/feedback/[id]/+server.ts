@@ -28,6 +28,11 @@ type ResolveFeedbackBody = {
   mutationId?: unknown;
 };
 
+type ReadFeedbackBody = {
+  action?: unknown;
+  activityVersion?: unknown;
+};
+
 const maxBodyLength = 2_000;
 
 export const GET: RequestHandler = async ({ locals, params }) => {
@@ -55,7 +60,33 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 
   const input = await readJsonBody(request);
 
-  if (!input || !isUuid(input.mutationId)) {
+  if (!input) {
+    return feedbackErrorResponse('Enter a valid feedback action.');
+  }
+
+  const activityVersion = (input as ReadFeedbackBody).activityVersion;
+
+  if (
+    input.action === 'read' &&
+    typeof activityVersion === 'number' &&
+    Number.isSafeInteger(activityVersion) &&
+    activityVersion >= 0
+  ) {
+    const { data: unreadCount, error } = await context.supabase.rpc(
+      'mark_workspace_feedback_read',
+      {
+        candidate_feedback_id: params.id,
+        candidate_workspace_id: context.workspaceId,
+        requested_activity_version: activityVersion
+      }
+    );
+
+    if (error) return rpcErrorResponse(error, 'Unable to update feedback.');
+
+    return privateJson({ unreadCount: Number(unreadCount ?? 0) });
+  }
+
+  if (!isUuid(input.mutationId)) {
     return feedbackErrorResponse('A valid mutation ID is required.');
   }
 

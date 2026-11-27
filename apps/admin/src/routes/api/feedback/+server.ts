@@ -50,8 +50,18 @@ export const GET: RequestHandler = async ({ locals, url }) => {
   if (requestedStatus !== 'open' && requestedStatus !== 'all') {
     return feedbackErrorResponse('Choose open or all feedback.');
   }
-  if (summary !== null && summary !== 'presence') {
+  if (summary !== null && summary !== 'presence' && summary !== 'unread') {
     return feedbackErrorResponse('Choose a valid feedback summary.');
+  }
+
+  if (summary === 'unread') {
+    const { data, error } = await context.supabase.rpc('count_unread_workspace_feedback', {
+      candidate_workspace_id: context.workspaceId
+    });
+
+    if (error) return rpcErrorResponse(error, 'Unable to load feedback.');
+
+    return privateJson({ unreadCount: Number(data ?? 0) });
   }
 
   const status = summary === 'presence' ? 'all' : requestedStatus;

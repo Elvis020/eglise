@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
 
   import { navigating, page } from '$app/state';
   import IconHome from '@tabler/icons-svelte-runes/icons/home';
@@ -58,8 +58,9 @@
   let feedbackDialogKey = $state(0);
   let feedbackStart = $state<'list' | 'new'>('list');
   let feedbackInitialStatus = $state<'open' | 'all'>('open');
-  let feedbackPresence = $state(false);
+  let feedbackUnreadCount = $state(untrack(() => data.feedbackUnreadCount ?? 0));
   let feedbackPresenceRequest = 0;
+  let feedbackUnreadScope = '';
   let mobileLogoutFocusRoute: string | undefined;
   let loadedStudyScope: string | undefined;
   let loadedPeopleScope: string | undefined;
@@ -245,6 +246,7 @@
 
   function openMobileNavigation(): void {
     mobileNavigationOpen = true;
+    void refreshFeedbackPresence();
   }
 
   function closeMobileNavigation(): void {
@@ -271,11 +273,8 @@
 
   function closeFeedback(): void {
     feedbackDialogOpen = false;
+    void refreshFeedbackPresence();
     feedbackFocusTarget?.focus();
-  }
-
-  function isMobileFeedbackViewport(): boolean {
-    return window.innerWidth <= 960;
   }
 
   async function refreshFeedbackPresence(): Promise<void> {
@@ -284,8 +283,7 @@
       !signedIn ||
       isAuthenticationRoute ||
       isErrorRoute ||
-      document.visibilityState !== 'visible' ||
-      !isMobileFeedbackViewport()
+      document.visibilityState !== 'visible'
     ) {
       return;
     }
@@ -294,7 +292,7 @@
     const context = feedbackContext;
 
     try {
-      const hasFeedback = await createFeedbackClient(context).presence();
+      const unreadCount = await createFeedbackClient(context).unreadCount();
 
       if (
         request !== feedbackPresenceRequest ||
@@ -304,13 +302,16 @@
         return;
       }
 
-      feedbackPresence = hasFeedback;
+      feedbackUnreadCount = unreadCount;
     } catch {
       // Keep a confirmed state for this workspace when a foreground refresh is interrupted.
     }
   }
 
-  function markFeedbackPresent(context: Pick<FeedbackContext, 'userId' | 'workspaceId'>): void {
+  function updateFeedbackUnread(
+    context: Pick<FeedbackContext, 'userId' | 'workspaceId'>,
+    count: number
+  ): void {
     if (
       context.userId !== feedbackContext.userId ||
       context.workspaceId !== feedbackContext.workspaceId
@@ -319,7 +320,7 @@
     }
 
     feedbackPresenceRequest += 1;
-    feedbackPresence = true;
+    feedbackUnreadCount = count;
   }
 
   function restoreMenuAfterMobileLogout(routeBeforeLogoutRequest: string): void {
@@ -449,19 +450,15 @@
     const refreshOnForeground = () => {
       if (document.visibilityState === 'visible') void refreshFeedbackPresence();
     };
-    const mobileViewport = window.matchMedia('(max-width: 960px)');
-    const refreshOnMobileEntry = (event: MediaQueryListEvent) => {
-      if (event.matches) void refreshFeedbackPresence();
-    };
+    const refreshInterval = window.setInterval(refreshOnForeground, 60_000);
 
     document.addEventListener('visibilitychange', refreshOnForeground);
     window.addEventListener('focus', refreshOnForeground);
-    mobileViewport.addEventListener('change', refreshOnMobileEntry);
 
     return () => {
       document.removeEventListener('visibilitychange', refreshOnForeground);
       window.removeEventListener('focus', refreshOnForeground);
-      mobileViewport.removeEventListener('change', refreshOnMobileEntry);
+      clearInterval(refreshInterval);
     };
   });
 
@@ -525,11 +522,18 @@
     const workspaceId = feedbackContext.workspaceId;
     const userId = feedbackContext.userId;
     const canRefresh = sessionReady && signedIn && !isAuthenticationRoute && !isErrorRoute;
+    const scope = `${workspaceId}:${userId}`;
+    const seedMatches =
+      usesSupabaseAuth && data.user?.id === userId && data.workspace?.id === workspaceId;
 
     feedbackPresenceRequest += 1;
-    feedbackPresence = false;
 
-    if (canRefresh && workspaceId && userId && isMobileFeedbackViewport()) {
+    if (scope !== feedbackUnreadScope) {
+      feedbackUnreadScope = scope;
+      feedbackUnreadCount = seedMatches ? (data.feedbackUnreadCount ?? 0) : 0;
+    }
+
+    if (canRefresh && workspaceId && userId) {
       void refreshFeedbackPresence();
     }
   });
@@ -579,9 +583,8 @@
       </div>
       <MobileFeedbackActions
         disabled={!sessionReady}
-        hasFeedback={feedbackPresence}
-        onInbox={(launcher) => openFeedback('list', launcher, 'all')}
-        onLeaveFeedback={(launcher) => openFeedback('new', launcher)}
+        unreadCount={feedbackUnreadCount}
+        onopen={(launcher) => openFeedback('list', launcher, 'all')}
       />
     </header>
 
@@ -752,23 +755,26 @@
           {/if}
 
           <button
+            aria-describedby={feedbackUnreadCount ? 'sidebar-feedback-unread' : undefined}
+            aria-label="Feedback"
             class="feedback-nav-link nav-link"
-            onclick={(event) => openFeedback('list', event.currentTarget)}
+            onclick={(event) => openFeedback('list', event.currentTarget, 'all')}
             type="button"
           >
             <IconMessageCircle aria-hidden="true" size={21} stroke={1.8} />
-            <span class="nav-copy">Feedback inbox</span>
-            <span aria-hidden="true" class="nav-tooltip">Feedback inbox</span>
+            <span class="nav-copy">Feedback</span>
+            {#if feedbackUnreadCount}<span aria-hidden="true" class="sidebar-feedback-badge"
+                >{feedbackUnreadCount > 9 ? '9+' : feedbackUnreadCount}</span
+              >{/if}
+            <span aria-hidden="true" class="nav-tooltip">Feedback</span>
           </button>
-          <button
-            class="feedback-nav-link nav-link"
-            onclick={(event) => openFeedback('new', event.currentTarget)}
-            type="button"
-          >
-            <IconMessageCircle aria-hidden="true" size={21} stroke={1.8} />
-            <span class="nav-copy">Leave feedback</span>
-            <span aria-hidden="true" class="nav-tooltip">Leave feedback</span>
-          </button>
+          {#if feedbackUnreadCount}
+            <span class="sr-only" id="sidebar-feedback-unread">
+              {feedbackUnreadCount} unread feedback {feedbackUnreadCount === 1
+                ? 'thread'
+                : 'threads'}
+            </span>
+          {/if}
         </section>
       </nav>
 
@@ -834,7 +840,8 @@
       groups={mobileNavigationGroups}
       {isLoggingOut}
       open={mobileNavigationOpen}
-      onFeedback={openFeedback}
+      unreadCount={feedbackUnreadCount}
+      onFeedback={(launcher) => openFeedback('list', launcher, 'all')}
       onLogout={requestMobileLogout}
       onReturnFocus={() => mobileNavigationToggle?.focus()}
       onStateChange={(open) => (mobileNavigationOpen = open)}
@@ -846,7 +853,7 @@
           context={feedbackContext}
           initialStatus={feedbackInitialStatus}
           onclose={closeFeedback}
-          onpresenceconfirmed={markFeedbackPresent}
+          onunreadchange={updateFeedbackUnread}
           source={feedbackSource}
           start={feedbackStart}
         />
