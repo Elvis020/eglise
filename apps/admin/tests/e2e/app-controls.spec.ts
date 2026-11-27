@@ -215,11 +215,14 @@ test('keeps the dirty-form logout guard when it is opened from phone navigation'
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/welfare/new');
-  await page.getByLabel('Support name').fill('Keep this draft');
-  await page
+
+  const menu = page
     .getByRole('navigation', { name: 'Mobile quick navigation' })
-    .getByRole('button', { name: 'Menu', exact: true })
-    .click();
+    .getByRole('button', { name: 'Menu', exact: true });
+
+  await expect(menu).toBeEnabled();
+  await page.getByLabel('Support name').fill('Keep this draft');
+  await menu.click();
   await page
     .getByRole('dialog', { name: 'Navigate' })
     .getByRole('button', { name: 'Log out' })
@@ -231,11 +234,7 @@ test('keeps the dirty-form logout guard when it is opened from phone navigation'
   await confirmation.getByRole('button', { name: 'Keep editing' }).click();
   await expect(page).toHaveURL(/\/welfare\/new$/);
   await expect(page.getByLabel('Support name')).toHaveValue('Keep this draft');
-  await expect(
-    page
-      .getByRole('navigation', { name: 'Mobile quick navigation' })
-      .getByRole('button', { name: 'Menu', exact: true })
-  ).toBeFocused();
+  await expect(menu).toBeFocused();
 });
 
 test('calendar period selection updates the report URL through the in-app menu', async ({

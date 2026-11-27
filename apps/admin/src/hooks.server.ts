@@ -10,6 +10,7 @@ import { cacheWorkspaceAccess, readWorkspaceAccess } from '$lib/server/workspace
 function isPublicAuthRoute(pathname: string): boolean {
   return (
     pathname === '/login' ||
+    pathname === '/forgot-password' ||
     pathname === '/signup' ||
     pathname.startsWith('/accept-invite') ||
     pathname.startsWith('/auth/')

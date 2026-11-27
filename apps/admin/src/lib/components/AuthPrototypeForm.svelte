@@ -1,7 +1,7 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { goto } from '$app/navigation';
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import type { SubmitFunction } from '@sveltejs/kit';
   import IconArrowLeft from '@tabler/icons-svelte-runes/icons/arrow-left';
   import IconArrowRight from '@tabler/icons-svelte-runes/icons/arrow-right';
@@ -23,12 +23,14 @@
     authMode = 'prototype',
     form,
     mode,
-    next = '/people'
+    next = '/people',
+    resetSuccess = false
   }: {
     authMode?: 'prototype' | 'supabase';
     form?: { error?: string; errorKind?: 'credentials' } | null;
     mode: AuthMode;
     next?: string;
+    resetSuccess?: boolean;
   } = $props();
   let nameError = $state('');
   let emailError = $state('');
@@ -36,6 +38,7 @@
   let formError = $state('');
   let dismissedCredentialError = $state(false);
   let isSubmitting = $state(false);
+  let prototypeReady = $state(false);
   let signupStep = $state(1);
   let name = $state('');
   let email = $state('');
@@ -72,6 +75,10 @@
   const visibleFormError = $derived(
     formError || (form?.errorKind === 'credentials' && dismissedCredentialError ? '' : serverError)
   );
+
+  onMount(() => {
+    prototypeReady = true;
+  });
 
   const trackSupabaseSubmission: SubmitFunction = ({ cancel }) => {
     if (authMode !== 'supabase') {
@@ -342,6 +349,7 @@
                 </button>
                 <PendingButton
                   class="auth-submit"
+                  disabled={authMode === 'prototype' && !prototypeReady}
                   pending={isSubmitting}
                   pendingLabel="Opening workspace…"
                   type="submit"
@@ -374,7 +382,12 @@
         </div>
 
         <div class="auth-field">
-          <label for="auth-password">Password</label>
+          <div class="auth-field-label-row">
+            <label for="auth-password">Password</label>
+            {#if authMode === 'supabase'}
+              <a class="auth-forgot-password" href="/forgot-password">Forgot password?</a>
+            {/if}
+          </div>
           <PasswordField
             autocomplete="current-password"
             bind:value={password}
@@ -395,6 +408,7 @@
 
         <PendingButton
           class="auth-submit"
+          disabled={authMode === 'prototype' && !prototypeReady}
           pending={isSubmitting}
           pendingLabel="Opening workspace…"
           type="submit"
@@ -403,6 +417,12 @@
           <span>{submitLabel}</span>
           <IconArrowRight aria-hidden="true" size={18} stroke={1.8} />
         </PendingButton>
+      {/if}
+
+      {#if resetSuccess}
+        <p class="auth-reset-success" role="status">
+          Your password has been reset. Sign in with your new password.
+        </p>
       {/if}
 
       {#if visibleFormError}
@@ -604,8 +624,23 @@
     display: grid;
     gap: 6px;
   }
+  .auth-field-label-row {
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+    justify-content: space-between;
+  }
   .auth-field label {
     font-weight: 600;
+  }
+  .auth-forgot-password {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    color: var(--primary);
+    font-size: 14px;
+    font-weight: 600;
+    text-underline-offset: 3px;
   }
   .auth-field input {
     width: 100%;
@@ -675,6 +710,15 @@
     border-radius: 8px;
     color: #7a2f25;
     background: #fbefec;
+    font-size: 14px;
+  }
+  .auth-reset-success {
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, var(--success) 60%, var(--border));
+    border-radius: 8px;
+    color: #38502c;
+    background: #edf3e9;
     font-size: 14px;
   }
   .auth-alternate {
