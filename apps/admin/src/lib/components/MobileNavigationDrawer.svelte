@@ -1,6 +1,8 @@
 <script lang="ts">
   import { flushSync, tick, onMount } from 'svelte';
   import type { Component } from 'svelte';
+  import { page } from '$app/state';
+  import { lockPageScroll } from '$lib/page-scroll';
 
   import IconLogout from '@tabler/icons-svelte-runes/icons/logout';
   import IconMessageCircle from '@tabler/icons-svelte-runes/icons/message-circle';
@@ -20,9 +22,9 @@
 
   let {
     churchName,
+    feedbackHref = '/feedback',
     groups,
     isLoggingOut = false,
-    onFeedback,
     unreadCount = 0,
     onLogout,
     onReturnFocus,
@@ -30,9 +32,9 @@
     open: requestedOpen = false
   }: {
     churchName: string;
+    feedbackHref?: string;
     groups: MobileNavigationGroup[];
     isLoggingOut?: boolean;
-    onFeedback: (launcher: HTMLButtonElement) => void;
     unreadCount?: number;
     onLogout: () => void;
     onReturnFocus: () => void;
@@ -43,25 +45,9 @@
   let dialog = $state<HTMLDialogElement>();
   let closeButton = $state<HTMLButtonElement>();
   let backdropPointerStarted = false;
-  let ownsBodyScrollLock = false;
-  let previousBodyOverflow = '';
+  let releaseScroll: (() => void) | undefined;
   let shouldRestoreFocus = true;
   let focusRestoreFrame: number | undefined;
-
-  function preventBackgroundScroll(open: boolean): void {
-    if (open) {
-      previousBodyOverflow = document.body.style.overflow;
-      document.body.style.overflow = 'hidden';
-      ownsBodyScrollLock = true;
-
-      return;
-    }
-
-    if (!ownsBodyScrollLock) return;
-
-    document.body.style.overflow = previousBodyOverflow;
-    ownsBodyScrollLock = false;
-  }
 
   async function show(): Promise<void> {
     if (!dialog || dialog.open) return;
@@ -69,7 +55,7 @@
     backdropPointerStarted = false;
     dialog.showModal();
     onStateChange(true);
-    preventBackgroundScroll(true);
+    releaseScroll = lockPageScroll();
     await tick();
     closeButton?.focus();
   }
@@ -80,7 +66,8 @@
 
   function handleClose(): void {
     onStateChange(false);
-    preventBackgroundScroll(false);
+    releaseScroll?.();
+    releaseScroll = undefined;
     flushSync();
 
     if (shouldRestoreFocus && window.innerWidth <= 960) {
@@ -106,11 +93,6 @@
     backdropPointerStarted = false;
   }
 
-  function handleFeedback(event: MouseEvent): void {
-    shouldRestoreFocus = false;
-    onFeedback(event.currentTarget as HTMLButtonElement);
-  }
-
   function handleLogout(): void {
     shouldRestoreFocus = false;
     onStateChange(false);
@@ -125,6 +107,14 @@
     dismiss();
   }
 
+  function handleFeedbackNavigation(): void {
+    shouldRestoreFocus = false;
+    onStateChange(false);
+    flushSync();
+    dismiss();
+    onReturnFocus();
+  }
+
   function handleResize(): void {
     if (window.innerWidth > 960) onStateChange(false);
   }
@@ -135,7 +125,7 @@
     return () => {
       window.removeEventListener('resize', handleResize);
       if (focusRestoreFrame !== undefined) cancelAnimationFrame(focusRestoreFrame);
-      preventBackgroundScroll(false);
+      releaseScroll?.();
     };
   });
 
@@ -176,11 +166,12 @@
 
     <div class="mobile-navigation-scroll" data-mobile-navigation-scroll>
       <div class="mobile-feedback-actions">
-        <button
+        <a
           aria-describedby={unreadCount ? 'drawer-feedback-unread' : undefined}
+          aria-current={page.url.pathname === '/feedback' ? 'page' : undefined}
           aria-label="Feedback"
-          onclick={handleFeedback}
-          type="button"
+          href={feedbackHref}
+          onclick={handleFeedbackNavigation}
         >
           <IconMessageCircle aria-hidden={true} size={20} stroke={1.8} />
           <span>Feedback</span>
@@ -189,7 +180,7 @@
               >{unreadCount > 9 ? '9+' : unreadCount}</span
             >
           {/if}
-        </button>
+        </a>
       </div>
       {#if unreadCount}
         <span class="sr-only" id="drawer-feedback-unread">

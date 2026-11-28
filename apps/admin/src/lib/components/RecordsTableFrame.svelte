@@ -1,0 +1,151 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+
+  let {
+    children,
+    compact = false,
+    scrollLabel,
+    scrollKey,
+    toolbar,
+    footer
+  }: {
+    children?: Snippet;
+    compact?: boolean;
+    scrollLabel?: string;
+    scrollKey?: string;
+    toolbar?: Snippet;
+    footer?: Snippet;
+  } = $props();
+
+  let scrollBody = $state<HTMLDivElement>();
+
+  $effect(() => {
+    if (scrollKey !== undefined && scrollBody) scrollBody.scrollTop = 0;
+  });
+</script>
+
+<section class="records-table-frame" class:compact class:contained={Boolean(scrollLabel)}>
+  {@render toolbar?.()}
+  {#if scrollLabel}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div
+      bind:this={scrollBody}
+      class="records-table-scroll"
+      role="region"
+      aria-label={scrollLabel}
+      tabindex="0"
+    >
+      {@render children?.()}
+    </div>
+  {:else}
+    {@render children?.()}
+  {/if}
+  {@render footer?.()}
+</section>
+
+<style>
+  .records-table-frame {
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-raised);
+  }
+
+  .records-table-frame :global(.responsive-table) {
+    margin: 0;
+  }
+
+  .records-table-frame :global(.responsive-table thead) {
+    background: var(--surface);
+  }
+
+  .records-table-frame :global(.responsive-table th),
+  .records-table-frame :global(.responsive-table td) {
+    padding: 14px 16px;
+  }
+
+  .records-table-frame :global(.responsive-table tbody tr:last-child th),
+  .records-table-frame :global(.responsive-table tbody tr:last-child td) {
+    border-bottom: 0;
+  }
+
+  .compact :global(.responsive-table th),
+  .compact :global(.responsive-table td) {
+    padding: 8px 12px;
+    vertical-align: middle;
+  }
+
+  .records-table-frame :global(.records-table-pagination) {
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 12px 16px;
+    border-top: 1px solid var(--border);
+  }
+
+  .records-table-frame :global(.records-table-pagination .directory-pagination) {
+    border-top: 0;
+  }
+
+  @media (min-width: 961px) {
+    .records-table-frame :global(.records-table-pagination .directory-pagination) {
+      padding-top: 0;
+    }
+  }
+
+  @media (min-width: 961px) and (min-height: 620px) {
+    .contained {
+      display: flex;
+      min-height: 0;
+      flex-direction: column;
+    }
+
+    .contained > :global(:not(.records-table-scroll)) {
+      flex: none;
+    }
+
+    .records-table-scroll {
+      min-height: 0;
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+
+    .records-table-scroll:focus-visible {
+      outline: 2px solid var(--info);
+      outline-offset: -2px;
+    }
+
+    .records-table-scroll :global(.responsive-table) {
+      border-collapse: separate;
+      border-spacing: 0;
+    }
+
+    .records-table-scroll :global(.responsive-table thead th) {
+      position: sticky;
+      z-index: 3;
+      top: 0;
+      background: var(--surface);
+    }
+  }
+
+  @media (max-width: 960px) {
+    .records-table-frame {
+      border-right: 0;
+      border-left: 0;
+      border-radius: 0;
+    }
+
+    .records-table-frame :global(.responsive-table tr:last-child) {
+      border-bottom: 0;
+    }
+
+    .records-table-frame :global(.responsive-table td),
+    .records-table-frame :global(.responsive-table tbody th) {
+      padding: 6px 16px;
+    }
+
+    .records-table-frame :global(.records-table-pagination) {
+      padding: 0;
+    }
+  }
+</style>

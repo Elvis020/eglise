@@ -3,7 +3,9 @@
   import { page } from '$app/state';
   import { beforeNavigate } from '$app/navigation';
   import { useAppShellContext } from '$lib/app-shell-context';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
+  import IconEdit from '@tabler/icons-svelte-runes/icons/edit';
+  import IconTrash from '@tabler/icons-svelte-runes/icons/trash';
   import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
   import EgliseSelect, { type EgliseSelectOption } from '$lib/components/EgliseSelect.svelte';
   import EgliseDatePicker from '$lib/components/EgliseDatePicker.svelte';
@@ -12,6 +14,7 @@
   import {
     addWelfareRecord,
     parseAmount,
+    welfareCategories,
     type WelfareCategory,
     type Recurrence
   } from '$lib/welfare';
@@ -27,8 +30,8 @@
   ];
 
   let category = $state<WelfareCategory>(
-    page.url.searchParams.get('category') === 'contributions'
-      ? 'contributions'
+    welfareCategories.some((item) => item.value === page.url.searchParams.get('category'))
+      ? (page.url.searchParams.get('category') as WelfareCategory)
       : 'recurring-support'
   );
   let personId = $state('');
@@ -42,7 +45,13 @@
   let dirty = $state(false);
 
   let leaveDialog: HTMLDialogElement;
+  let keepEditingButton: HTMLButtonElement;
   let pendingNavigation: (() => void) | undefined;
+
+  $effect(() => {
+    if (personId) dirty = true;
+  });
+
   const appShell = useAppShellContext();
   const unregister = appShell.registerLogoutGuard((continueLogout) => {
     if (!dirty) return false;
@@ -50,20 +59,32 @@
     pendingNavigation = () => {
       void continueLogout();
     };
-    leaveDialog.showModal();
+    openLeaveConfirmation();
 
     return true;
   });
 
   onDestroy(unregister);
 
+  onMount(() => {
+    const unload = (event: BeforeUnloadEvent) => {
+      if (!dirty) return;
+
+      event.preventDefault();
+      event.returnValue = '';
+    };
+
+    window.addEventListener('beforeunload', unload);
+
+    return () => {
+      window.removeEventListener('beforeunload', unload);
+    };
+  });
+
   beforeNavigate((navigation) => {
     if (!dirty) return;
-    if (navigation.type === 'leave') {
-      navigation.cancel();
+    if (navigation.type === 'leave') return;
 
-      return;
-    }
     navigation.cancel();
     const destination = navigation.to?.url;
 
@@ -72,13 +93,25 @@
       else if (destination)
         void goto(`${destination.pathname}${destination.search}${destination.hash}`);
     };
-    leaveDialog.showModal();
+    openLeaveConfirmation();
   });
 
   function discard(): void {
     dirty = false;
     leaveDialog.close();
     pendingNavigation?.();
+  }
+
+  function stay(): void {
+    pendingNavigation = undefined;
+    leaveDialog.close();
+  }
+
+  function openLeaveConfirmation(): void {
+    if (leaveDialog.open) return;
+
+    leaveDialog.showModal();
+    keepEditingButton.focus({ preventScroll: true });
   }
 
   function save(): void {
@@ -123,7 +156,13 @@
   <form
     class="panel workflow-form"
     novalidate
-    oninput={() => (dirty = true)}
+    oninput={(event) => {
+      if (event.target instanceof HTMLInputElement && event.target.id === 'person-picker-search') {
+        return;
+      }
+
+      dirty = true;
+    }}
     onsubmit={(event) => {
       event.preventDefault();
       save();
@@ -143,7 +182,7 @@
       </div>
     {/if}
     <PersonPicker bind:value={personId} />
-    <div class="workflow-fields">
+    <div class="workflow-fields welfare-fields">
       <div class="field">
         <label for="welfare-title"
           >{category === 'contributions' ? 'Contribution description' : 'Support name'}</label
@@ -195,7 +234,7 @@
           </p>
         </div>
       {/if}
-      <div class="field">
+      <div class="field notes-field">
         <label for="welfare-note">Notes (optional)</label><textarea
           id="welfare-note"
           bind:value={note}
@@ -205,7 +244,7 @@
       </div>
     </div>
     <div class="form-actions">
-      <a class="button secondary" href="/welfare">Cancel</a><button
+      <a class="button secondary" href={`/welfare?category=${category}`}>Cancel</a><button
         class="button primary"
         type="submit">{category === 'contributions' ? 'Save contribution' : 'Save welfare'}</button
       >
@@ -213,13 +252,79 @@
   </form>
 </section>
 
-<dialog bind:this={leaveDialog} aria-labelledby="welfare-leave-title" class="confirm-dialog">
-  <h2 id="welfare-leave-title">Leave without saving?</h2>
-  <p>Your unsaved welfare record will be discarded.</p>
-  <div class="dialog-actions">
-    <button class="button secondary" type="button" onclick={() => leaveDialog.close()}
-      >Keep editing</button
-    >
-    <button class="button danger" type="button" onclick={discard}>Discard changes</button>
-  </div>
+<dialog
+  bind:this={leaveDialog}
+  class="welfare-leave-dialog"
+  aria-labelledby="welfare-leave-title"
+  aria-describedby="welfare-leave-description"
+  oncancel={(event) => {
+    event.preventDefault();
+    stay();
+  }}
+>
+  <form method="dialog">
+    <p class="dialog-context">Welfare · New record</p>
+    <h2 id="welfare-leave-title">Leave without saving?</h2>
+    <p id="welfare-leave-description">
+      Your changes to this welfare record will be lost if you leave.
+    </p>
+    <div class="dialog-actions">
+      <button bind:this={keepEditingButton} class="button secondary" type="button" onclick={stay}>
+        <IconEdit aria-hidden="true" size={18} stroke={1.8} />
+        Keep editing
+      </button>
+      <button class="button danger-button" type="button" onclick={discard}>
+        <IconTrash aria-hidden="true" size={18} stroke={1.8} />
+        Discard changes
+      </button>
+    </div>
+  </form>
 </dialog>
+
+<style>
+  .welfare-leave-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+  }
+
+  .welfare-leave-dialog::backdrop {
+    background: rgb(36 39 31 / 25%);
+  }
+
+  .welfare-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .notes-field {
+    grid-column: 1 / -1;
+  }
+
+  .notes-field textarea {
+    min-height: 128px;
+    resize: none;
+  }
+
+  @media (min-width: 961px) {
+    .welfare-fields > .field:nth-child(-n + 3) {
+      align-self: end;
+    }
+  }
+
+  @media (max-width: 960px) {
+    .welfare-fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .notes-field {
+      grid-column: auto;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .welfare-leave-dialog {
+      inset: auto 0 0;
+      margin: 0;
+    }
+  }
+</style>

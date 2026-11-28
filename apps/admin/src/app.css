@@ -21,6 +21,8 @@
 }
 body {
   margin: 0;
+  /* Keep the system scrollbar in place. Overlay scrollbars use no page width. */
+  overflow-y: scroll;
   color: var(--text-primary);
   background: var(--canvas);
   font: 16px/1.5 var(--font-ui);
@@ -382,11 +384,6 @@ a:focus-visible {
 }
 .feedback-nav-link {
   width: 100%;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
 }
 .nav-link:hover,
 .nav-link:focus-visible {
@@ -688,6 +685,19 @@ a:focus-visible {
   padding-bottom: 0;
 }
 
+@media (min-width: 961px) and (min-height: 620px) {
+  .content:has(.records-viewport-page) {
+    height: 100dvh;
+    min-height: 0;
+    padding-bottom: 24px;
+  }
+
+  .records-viewport-page {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+}
+
 .content:has(.settings-page) .content-motif {
   display: none;
 }
@@ -742,7 +752,7 @@ a:focus-visible {
 }
 .breadcrumb ol {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
   min-width: 0;
   margin: 0;
@@ -753,28 +763,51 @@ a:focus-visible {
   white-space: nowrap;
 }
 .breadcrumb li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .breadcrumb-separator {
-  display: grid;
   flex: 0 0 auto;
-  width: 7px;
-  height: 7px;
-  margin: 0 2px;
-  border-top: 1px solid var(--text-secondary);
-  border-right: 1px solid var(--text-secondary);
-  transform: rotate(45deg);
+  color: var(--text-secondary);
 }
 .breadcrumb a {
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
+  gap: 6px;
+  min-width: 0;
+  min-height: 36px;
+  padding-inline: 4px;
+  border-radius: 8px;
   color: var(--primary);
   cursor: pointer;
+  font-weight: 600;
+  text-decoration-line: none;
   text-decoration-thickness: 1px;
-  text-underline-offset: 2px;
+  text-underline-offset: 3px;
+}
+.breadcrumb a span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.breadcrumb a svg {
+  flex: 0 0 auto;
+}
+.breadcrumb a.breadcrumb-back {
+  padding-inline: 10px 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+@media (hover: hover) {
+  .breadcrumb a:hover {
+    color: var(--primary-hover);
+    background: var(--surface);
+    text-decoration-line: underline;
+  }
+}
+.breadcrumb a:focus-visible {
+  outline-offset: -2px;
 }
 .page {
   width: min(1120px, 100%);
@@ -997,9 +1030,6 @@ a:focus-visible {
   font-size: 14px;
   font-weight: 600;
 }
-.directory tbody tr:hover {
-  background: #f4f1e8;
-}
 .people-directory {
   table-layout: fixed;
 }
@@ -1026,19 +1056,17 @@ a:focus-visible {
   z-index: 1;
   background: var(--surface-raised);
 }
-.people-directory tbody tr {
-  transition: background-color 120ms ease-out;
-}
-.people-directory tbody tr:hover,
-.people-directory tbody tr:focus-within {
-  background: #f4f1e8;
+.people-directory .person-row:hover .person-name,
+.people-directory .person-identity:focus-visible .person-name {
+  color: var(--primary-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .people-directory .person-row {
+  position: relative;
   cursor: pointer;
 }
-.people-directory .person-row:focus-visible {
-  position: relative;
-  z-index: 2;
+.people-directory .person-row:has(.person-identity:focus-visible) {
   outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
@@ -1061,6 +1089,15 @@ a:focus-visible {
   gap: 8px;
   align-items: center;
   min-width: 0;
+  text-decoration: none;
+}
+.person-identity::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.person-identity:focus-visible {
+  outline: none;
 }
 .membership-label {
   color: var(--text-secondary);
@@ -1105,33 +1142,6 @@ a:focus-visible {
 }
 .import-prompt h2 {
   margin: 0 0 4px;
-}
-.directory-pagination {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-.directory-pagination-summary {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 14px;
-}
-.directory-page-actions,
-.directory-pagination-controls {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.directory-page-actions span {
-  color: var(--text-secondary);
-  font-size: 14px;
-  white-space: nowrap;
-}
-.directory-page-action-icon {
-  display: none;
 }
 .directory-page .controls .field label,
 .directory-page .controls .field input,
@@ -2074,7 +2084,8 @@ dialog p {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: max(10px, env(safe-area-inset-top)) 16px 10px;
+    padding: calc(10px + env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 10px
+      max(16px, env(safe-area-inset-left));
     border-bottom: 1px solid var(--border);
     background: var(--surface-raised);
   }
@@ -2112,11 +2123,12 @@ dialog p {
 
   .mobile-brand {
     display: flex;
-    flex: 0 1 55%;
+    flex: 0 1 auto;
     gap: 8px;
     align-items: center;
     min-width: 0;
-    max-width: 55%;
+    min-height: 44px;
+    max-width: 48%;
     color: var(--text-primary);
     font: 600 21px var(--font-display);
     text-decoration: none;
@@ -2127,14 +2139,13 @@ dialog p {
     flex: 1 1 auto;
     min-height: 32px;
     min-width: 0;
-    overflow: hidden;
-    gap: 10px;
+    gap: 12px;
     align-items: center;
   }
 
   .mobile-brand .church-mark {
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
     flex: 0 0 auto;
     color: var(--primary);
   }
@@ -2148,17 +2159,19 @@ dialog p {
   }
 
   .mobile-workspace-name {
-    display: block;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     flex: 1 1 auto;
     min-width: 0;
-    align-self: center;
-    align-items: center;
     margin: 0;
+    padding-inline-start: 12px;
+    border-inline-start: 1px solid var(--border);
     overflow: hidden;
+    overflow-wrap: anywhere;
     color: var(--text-secondary);
     font: 600 14px/1.2 var(--font-ui);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .sidebar {
@@ -2263,7 +2276,7 @@ dialog p {
     padding: 16px 0 0;
   }
 
-  .mobile-feedback-actions button {
+  .mobile-feedback-actions a {
     display: grid;
     grid-template-columns: 20px minmax(0, 1fr) auto;
     gap: 8px;
@@ -2276,10 +2289,12 @@ dialog p {
     background: var(--surface-raised);
     font: 600 14px var(--font-ui);
     text-align: left;
+    text-decoration: none;
   }
 
-  .mobile-feedback-actions button:hover,
-  .mobile-feedback-actions button:focus-visible {
+  .mobile-feedback-actions a:hover,
+  .mobile-feedback-actions a:focus-visible,
+  .mobile-feedback-actions a[aria-current='page'] {
     border-color: var(--primary);
     background: var(--surface);
   }
@@ -2486,14 +2501,8 @@ dialog p {
     min-height: 44px;
     padding: 9px 11px;
   }
-  .breadcrumb ol {
-    overflow: hidden;
-  }
-  .breadcrumb li:first-child {
-    flex: 0 1 auto;
-  }
-  .breadcrumb li:last-child {
-    flex: 0 0 auto;
+  .breadcrumb a {
+    min-height: 44px;
   }
   .panel {
     padding: 16px;
@@ -2548,7 +2557,6 @@ dialog p {
   }
   .people-directory .person-name {
     font-size: 16px;
-    font-weight: 600;
   }
   .people-directory .person-identity {
     gap: 10px;
@@ -2589,47 +2597,6 @@ dialog p {
   .dialog-actions {
     display: grid;
     grid-template-columns: 1fr;
-  }
-  .directory-pagination,
-  .directory-page-actions {
-    align-items: stretch;
-    flex-wrap: wrap;
-  }
-  .directory-pagination {
-    display: grid;
-    gap: 12px;
-    justify-items: start;
-  }
-  .directory-pagination-summary {
-    font-size: 14px;
-  }
-  .directory-page-actions {
-    display: grid;
-    width: 100%;
-    grid-template-columns: 44px minmax(0, 1fr) 44px;
-    gap: 12px;
-    align-items: center;
-    justify-items: center;
-  }
-  .directory-page-actions .compact-button {
-    display: grid;
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
-    min-height: 44px;
-    place-items: center;
-    padding: 0;
-  }
-  .directory-page-actions .directory-page-action-label {
-    display: none;
-  }
-  .directory-page-actions .directory-page-action-icon {
-    display: block;
-  }
-  .directory-page-actions span[aria-current='page'] {
-    color: var(--text-secondary);
-    font-size: 14px;
-    font-weight: 600;
   }
   .form-actions .button,
   .dialog-actions .button {
@@ -2813,6 +2780,24 @@ a.summary-card.selected {
   font-weight: 400;
 }
 
+.responsive-table tbody th {
+  font-weight: 400;
+}
+
+.responsive-table .record-row-title {
+  color: var(--primary);
+  font-weight: 400;
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+
+.responsive-table .record-row:hover .record-row-title,
+.responsive-table .record-row :focus-visible .record-row-title,
+.responsive-table .record-row-title:focus-visible {
+  color: var(--primary-hover);
+  text-decoration: underline;
+}
+
 .responsive-table td .button {
   margin: 8px 0 0;
 }
@@ -2822,8 +2807,7 @@ a.summary-card.selected {
   cursor: pointer;
 }
 
-.mobile-bottom-navigation,
-.mobile-route-overlay {
+.mobile-bottom-navigation {
   display: none;
 }
 
@@ -2842,6 +2826,18 @@ a.summary-card.selected {
 @media (max-width: 960px) {
   .app-shell .content {
     padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app-shell:has(.feedback-empty-page) {
+    display: flex;
+    min-height: 100dvh;
+    flex-direction: column;
+  }
+
+  .app-shell:has(.feedback-empty-page) .content {
+    min-height: 0;
+    flex: 1 0 auto;
+    transition: none;
   }
 
   html {
@@ -2885,9 +2881,14 @@ a.summary-card.selected {
   }
 
   .mobile-bottom-navigation [aria-current='page'] {
+    color: var(--primary);
     font-weight: 700;
-    text-decoration: underline;
-    text-underline-offset: 3px;
+  }
+
+  .mobile-bottom-navigation [aria-current='page'] svg {
+    background: var(--surface);
+    border-radius: 6px;
+    outline: 4px solid var(--surface);
   }
 
   .mobile-bottom-navigation button:focus-visible,
@@ -2914,17 +2915,6 @@ a.summary-card.selected {
   .mobile-navigation-group button:hover,
   .mobile-navigation-group button:focus-visible {
     background: var(--surface);
-  }
-
-  .mobile-route-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 90;
-    display: grid;
-    place-items: center;
-    background: rgb(255 255 255 / 85%);
-    color: var(--text-primary);
-    cursor: progress;
   }
 
   .workflow-fields,

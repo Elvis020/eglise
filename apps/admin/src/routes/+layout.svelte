@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { goto } from '$app/navigation';
-  import { onMount, tick, untrack } from 'svelte';
+  import { afterNavigate, goto } from '$app/navigation';
+  import { onMount, untrack } from 'svelte';
 
   import { navigating, page } from '$app/state';
   import IconHome from '@tabler/icons-svelte-runes/icons/home';
@@ -24,11 +24,11 @@
   import AdministratorAccount from '$lib/components/AdministratorAccount.svelte';
   import EgliseChurchMark from '$lib/components/EgliseChurchMark.svelte';
   import MobileFeedbackActions from '$lib/components/MobileFeedbackActions.svelte';
-  import FeedbackWorkspace from '$lib/components/FeedbackWorkspace.svelte';
   import MobileNavigationDrawer, {
     type MobileNavigationGroup
   } from '$lib/components/MobileNavigationDrawer.svelte';
   import { provideAppShellContext } from '$lib/app-shell-context';
+  import { provideFeedbackWorkspaceContext } from '$lib/feedback-context';
   import { createPeopleWorkspace, providePeopleWorkspace } from '$lib/people-workspace';
   import { createStudyWorkspace, provideStudyWorkspace } from '$lib/study-workspace';
   import {
@@ -51,13 +51,9 @@
   let logoutGuard: ((continueLogout: () => Promise<void>) => boolean) | undefined;
   let navigationFeedbackTimer: number | undefined;
   let routeProgressVisible = $state(false);
+  let routeAnimation: Animation | undefined;
   let mobileNavigationToggle = $state<HTMLButtonElement>();
   let mobileNavigationOpen = $state(false);
-  let feedbackFocusTarget = $state<HTMLButtonElement>();
-  let feedbackDialogOpen = $state(false);
-  let feedbackDialogKey = $state(0);
-  let feedbackStart = $state<'list' | 'new'>('list');
-  let feedbackInitialStatus = $state<'open' | 'all'>('open');
   let feedbackUnreadCount = $state(untrack(() => data.feedbackUnreadCount ?? 0));
   let feedbackPresenceRequest = 0;
   let feedbackUnreadScope = '';
@@ -145,7 +141,9 @@
                     ? 'Settings'
                     : page.url.pathname.startsWith('/workspace')
                       ? 'Workspace'
-                      : 'People & Membership'
+                      : page.url.pathname.startsWith('/feedback')
+                        ? 'Feedback'
+                        : 'People & Membership'
   );
   const navigationGroups = [
     { label: 'Essentials', modules: ['Attendance', 'Reports'] },
@@ -249,34 +247,6 @@
     void refreshFeedbackPresence();
   }
 
-  function closeMobileNavigation(): void {
-    mobileNavigationOpen = false;
-  }
-
-  async function openFeedback(
-    start: 'list' | 'new',
-    launcher: HTMLButtonElement,
-    initialStatus: 'open' | 'all' = 'open'
-  ): Promise<void> {
-    feedbackFocusTarget = mobileNavigationOpen ? mobileNavigationToggle : launcher;
-    feedbackStart = start;
-    feedbackInitialStatus = initialStatus;
-
-    if (mobileNavigationOpen) {
-      closeMobileNavigation();
-      await tick();
-    }
-
-    feedbackDialogKey += 1;
-    feedbackDialogOpen = true;
-  }
-
-  function closeFeedback(): void {
-    feedbackDialogOpen = false;
-    void refreshFeedbackPresence();
-    feedbackFocusTarget?.focus();
-  }
-
   async function refreshFeedbackPresence(): Promise<void> {
     if (
       !sessionReady ||
@@ -310,12 +280,18 @@
 
   function updateFeedbackUnread(
     context: Pick<FeedbackContext, 'userId' | 'workspaceId'>,
-    count: number
+    count?: number
   ): void {
     if (
       context.userId !== feedbackContext.userId ||
       context.workspaceId !== feedbackContext.workspaceId
     ) {
+      return;
+    }
+
+    if (count === undefined) {
+      void refreshFeedbackPresence();
+
       return;
     }
 
@@ -346,8 +322,6 @@
     if (isLoggingOut) return;
 
     isLoggingOut = true;
-    feedbackDialogOpen = false;
-
     if (usesSupabaseAuth) {
       try {
         const response = await fetch('/auth/logout', { method: 'POST' });
@@ -425,6 +399,11 @@
     registerLogoutGuard,
     requestLogout
   });
+  provideFeedbackWorkspaceContext({
+    feedbackContext: () => feedbackContext,
+    isReady: () => sessionReady,
+    updateUnread: updateFeedbackUnread
+  });
   const studyWorkspace = createStudyWorkspace({
     canManage: () => canManageStudy,
     isPilot: () => !usesSupabaseAuth
@@ -436,6 +415,21 @@
   });
 
   providePeopleWorkspace(peopleWorkspace);
+
+  afterNavigate(({ from, to }) => {
+    if (!from || !to || from.url.pathname === to.url.pathname) return;
+
+    routeAnimation?.cancel();
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const content = document.getElementById('main-content');
+
+    routeAnimation = content?.animate?.([{ opacity: 0.86 }, { opacity: 1 }], {
+      id: 'route-enter',
+      duration: 160,
+      easing: 'cubic-bezier(0.16, 1, 0.3, 1)'
+    });
+  });
 
   onMount(() => {
     if (!usesSupabaseAuth) {
@@ -451,11 +445,18 @@
       if (document.visibilityState === 'visible') void refreshFeedbackPresence();
     };
     const refreshInterval = window.setInterval(refreshOnForeground, 60_000);
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const reduceRouteMotion = () => {
+      if (reducedMotion.matches) routeAnimation?.cancel();
+    };
 
+    reducedMotion.addEventListener('change', reduceRouteMotion);
     document.addEventListener('visibilitychange', refreshOnForeground);
     window.addEventListener('focus', refreshOnForeground);
 
     return () => {
+      reducedMotion.removeEventListener('change', reduceRouteMotion);
+      routeAnimation?.cancel();
       document.removeEventListener('visibilitychange', refreshOnForeground);
       window.removeEventListener('focus', refreshOnForeground);
       clearInterval(refreshInterval);
@@ -582,9 +583,8 @@
         <p class="mobile-workspace-name">{mobileWorkspaceLabel}</p>
       </div>
       <MobileFeedbackActions
-        disabled={!sessionReady}
+        href={`/feedback?source=${feedbackSource}`}
         unreadCount={feedbackUnreadCount}
-        onopen={(launcher) => openFeedback('list', launcher, 'all')}
       />
     </header>
 
@@ -754,12 +754,13 @@
             </a>
           {/if}
 
-          <button
+          <a
             aria-describedby={feedbackUnreadCount ? 'sidebar-feedback-unread' : undefined}
+            aria-current={page.url.pathname === '/feedback' ? 'page' : undefined}
             aria-label="Feedback"
             class="feedback-nav-link nav-link"
-            onclick={(event) => openFeedback('list', event.currentTarget, 'all')}
-            type="button"
+            class:active={page.url.pathname === '/feedback'}
+            href={`/feedback?source=${feedbackSource}`}
           >
             <IconMessageCircle aria-hidden="true" size={21} stroke={1.8} />
             <span class="nav-copy">Feedback</span>
@@ -767,7 +768,7 @@
                 >{feedbackUnreadCount > 9 ? '9+' : feedbackUnreadCount}</span
               >{/if}
             <span aria-hidden="true" class="nav-tooltip">Feedback</span>
-          </button>
+          </a>
           {#if feedbackUnreadCount}
             <span class="sr-only" id="sidebar-feedback-unread">
               {feedbackUnreadCount} unread feedback {feedbackUnreadCount === 1
@@ -824,11 +825,6 @@
         <span>Menu</span>
       </button>
     </nav>
-    {#if navigating.to}
-      <div class="mobile-route-overlay" role="status" aria-live="polite">
-        <span>Loading page…</span>
-      </div>
-    {/if}
     <main aria-busy={Boolean(navigating.to)} id="main-content" class="content" tabindex="-1">
       <div class="content-motif" aria-hidden="true"></div>
 
@@ -837,28 +833,15 @@
 
     <MobileNavigationDrawer
       {churchName}
+      feedbackHref={`/feedback?source=${feedbackSource}`}
       groups={mobileNavigationGroups}
       {isLoggingOut}
       open={mobileNavigationOpen}
       unreadCount={feedbackUnreadCount}
-      onFeedback={(launcher) => openFeedback('list', launcher, 'all')}
       onLogout={requestMobileLogout}
       onReturnFocus={() => mobileNavigationToggle?.focus()}
       onStateChange={(open) => (mobileNavigationOpen = open)}
     />
-
-    {#if feedbackDialogOpen}
-      {#key feedbackDialogKey}
-        <FeedbackWorkspace
-          context={feedbackContext}
-          initialStatus={feedbackInitialStatus}
-          onclose={closeFeedback}
-          onunreadchange={updateFeedbackUnread}
-          source={feedbackSource}
-          start={feedbackStart}
-        />
-      {/key}
-    {/if}
   </div>
 {/if}
 

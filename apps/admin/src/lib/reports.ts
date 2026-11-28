@@ -1,6 +1,12 @@
 import type { AttendanceEvent } from './attendance';
 import { calendarBounds, todayIso, type CalendarPeriod } from './calendar-period';
 
+export function reportPageNumber(params: URLSearchParams): number {
+  const page = Number(params.get('page'));
+
+  return Number.isSafeInteger(page) && page > 0 ? page : 1;
+}
+
 export function buildAttendanceReport(
   events: AttendanceEvent[],
   period: CalendarPeriod,

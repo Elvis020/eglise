@@ -58,6 +58,7 @@ Use the existing system-first type stack so the prototype does not depend on rem
 ### Layout, shape, and motion
 
 - Use an 8px spacing rhythm. Common gaps: 8, 16, 24, 32, and 48px.
+- Reserve the document’s vertical scrollbar space so headings, forms, and tables stay aligned when a page grows or shrinks.
 - Use 8px radius for controls and 12px for panels/dialogs. Avoid oversized rounded cards.
 - Prefer borders and restrained surface changes over heavy shadows. If a shadow is needed, keep it soft and reserved for menus and dialogs.
 - Keep desktop administration dense enough to scan; keep touch targets at least 44px tall or wide on phone/tablet interfaces.
@@ -115,7 +116,11 @@ The admin shell is a Phase 1 deliverable.
 - On desktop, the People directory may use approximately 8px vertical table-cell padding and a
   document-scrolling sticky table header. Do not create a nested directory scroll area for this.
 - Keep the People directory practical rather than card-heavy. On narrow screens, change to a labelled stacked list instead of forcing a horizontally cramped table.
-- Show empty, loading, no-results, and error states with one plain explanation and a relevant next action.
+- Give the Welfare register, completed Attendance events, Reports event list, and desktop Feedback inbox one bordered surface per table. Put pagination inside the surface with a single divider above it. For a row that opens an event or conversation, use a keyboard-focusable subject link. Its hit area can cover the row when the row has no other controls.
+- Use normal weight for row titles. For rows that open a detail view, hover deepens and underlines the title while the row surface stays steady. Keep a visible keyboard focus indicator and give independent row actions their own accessible icon buttons.
+- Fit the desktop Welfare, Reports, and Feedback registers to the viewport when there is room. Keep period filters, controls and pagination outside the scrolling table body. Use opaque column headings inside the scroll container and let the full page scroll on phones and short windows.
+- Show empty, loading, no-results, and error states with one plain explanation and a relevant next action. Let the empty Feedback inbox fill the remaining workspace space.
+- On phones, give pagination the full register width. Keep 44px controls and group the page number and record range in a compact summary.
 - Possible duplicates are a review state, not an automatic merge. Shared phone numbers are valid and must not be represented as errors.
 
 ### Status, badges, and validation
@@ -149,13 +154,13 @@ The admin shell is a Phase 1 deliverable.
 - Navigation must show the current workspace and make the active state clear without colour alone.
 - In the sidebar, use a small `accent-warm` dot plus modest type weight for the active item; do not turn ordinary navigation into a card or filled row.
 - At desktop widths, the sidebar is 248px expanded and 72px collapsed. At 960px and below, remove the desktop rail completely; never leave it beside a narrow workspace.
-- Feedback is one shell action everywhere: a button labelled “Feedback” that opens All conversations, with composing available inside. Show its numeric unread-thread badge only above zero, visually cap it at 9+, and expose the full count to assistive technology.
-- At 960px and below, the top bar identifies the church and workspace. Put the single Feedback button at the top right. Give the bottom bar equal slots for Home, Settings (when permitted), and Menu in that order. Do not add a shell-level Back action: forms keep their step-specific Back controls and explicit Cancel destination, breadcrumbs retain in-workspace context, and browser history remains browser-controlled.
+- Feedback has its own page at `/feedback`. Link to its inbox from the desktop sidebar, mobile top bar, and drawer. Selecting a desktop inbox row opens its conversation in a right-hand drawer. Return readers to the same inbox filter and page when they close it. On phones, give the conversation the full workspace width. Keep new feedback on a dedicated compose view. Show the unread-thread count above zero, cap the visible badge at 9+, and expose the full count to assistive technology.
+- At 960px and below, the top bar identifies the church and workspace. Put the single Feedback link at the top right. Give the bottom bar equal slots for Home, Settings (when permitted), and Menu in that order. Do not add a shell-level Back action: forms keep their step-specific Back controls and explicit Cancel destination, breadcrumbs retain in-workspace context, and browser history remains browser-controlled.
 - Menu opens a full-width bottom drawer with the church name, Navigate, and close control on one line. Keep the grouped destinations and one labelled Feedback row in the scrollable area, with Log out pinned above the safe area. Drawer links need a 48px touch target. At 380px and wider, short links can share a row. People & Membership and links whose text would wrap in half a row span the full row.
 - Support backdrop click, Escape, reduced motion, focus return, scroll locking, and closing above 960px. Keep quick navigation mounted for focus return and reserve its safe-area height so forms remain unobscured.
 - Treat 960px as the responsive composition breakpoint. When the shell becomes mobile, route layouts, tables, forms, and actions must also change into their mobile composition rather than waiting for a narrower viewport.
 - On phone widths, use flat, divider-led record lists and locally grouped form sections before introducing stacked card grids. Primary actions span the available width when they conclude a task; keep safe-area insets clear for sticky chrome and sheets.
-- Use breadcrumbs for in-workspace navigation beyond the primary sidebar. Place one compact, single-line breadcrumb row above the page title; use the UI font at 14px, muted separators, and linked ancestor segments only. The page title is the single current-location label, so do not repeat it as a final breadcrumb segment. Do not render breadcrumbs on top-level sidebar destinations. On narrow screens, truncate earlier ancestor segments rather than wrapping the trail.
+- Use breadcrumbs for in-workspace navigation beyond the primary sidebar. Place a compact single-line trail above the page title with linked ancestors and muted separators. Show a left arrow when there is a single parent. Underline links on hover and give keyboard focus a visible outline. Give breadcrumb links 44px touch targets on phones and truncate long labels without wrapping. Use the page title for the current location.
 - The People workflow is desktop-friendly and must remain usable on smaller screens. Prioritise readable forms, review states, and search over trying to reproduce a full desktop table on a phone.
 - Keep primary actions reachable on small screens without covering content. Do not rely on hover for essential actions.
 
@@ -184,8 +189,11 @@ Treat this document as the source of truth for in-app UI. Update it before intro
 ## Attendance and welfare workflow additions
 
 - Attendance calendar filters use Monday-start weeks, calendar months, and calendar years. Summary attendance means distinct people, including open events; label event status and keep manual headcounts separate.
-- Welfare amount cards select a labelled records table. Desktop uses columns; mobile uses flat labelled rows. Recurring support separates paid, outstanding (due but unpaid), and upcoming amounts.
+- Group event count and attendance under the selected period. Put open events first so staff can resume attendance entry. Keep completed events in a separate, paginated register for reference.
+- Welfare uses three category links for recurring support, emergency assistance, and contributions. Show amounts for the selected category alongside its register. Recurring support separates paid, outstanding (due but unpaid), and upcoming amounts. Contributions show money received. Use a category-specific add action and choose the payment date when recording an individual payment.
+- In Reports, paginate the on-screen events. Summary totals and the downloadable PDF cover the entire selected period. Open attendee details on a read-only report page and return through a breadcrumb that preserves the period and page.
+- Keep Welfare search and payment filters together. Show notes and full payment or schedule information in the details drawer. On phones keep field labels with their values and leave room for the current row and its actions.
 - Inline person creation stays in the current workflow, with a visible duplicate review and single-column mobile form. Do not stack dialogs. Phone numbers are required for all new or edited person records.
 - The shared date picker may explicitly allow future dates for support schedules and reporting period selection; historical payment dates remain bounded by today.
-- Mobile navigation shows a white loading film until routing settles. Desktop retains the existing progress feedback.
+- Keep the current screen visible while in-app navigation loads. Show the thin progress indicator for slower transitions on all viewport sizes. After the route changes, use a brief, interruptible entrance fade on the page content. Respect reduced motion.
 - These workflows use the existing in-memory prototype data model. Welfare records reset on reload and must not be presented as durable accounting records.

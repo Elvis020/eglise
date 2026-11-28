@@ -65,6 +65,7 @@ for (const width of [320, 390, 428, 960, 961, 1440]) {
       await expect(page.getByRole('button', { name: 'Open application navigation' })).toHaveCount(
         0
       );
+      await page.getByRole('button', { name: /^Filters/ }).click();
     } else {
       await expect(navigation).not.toBeVisible();
     }
@@ -91,8 +92,19 @@ for (const width of [320, 390, 428, 960, 961, 1440]) {
     }
     await page.screenshot({ path: `test-results/app-controls-${width}.png`, fullPage: true });
     await status.press('Escape');
-    await page.getByRole('button', { name: 'Open calendar', exact: true }).click();
+    await status.click();
+    await page.getByRole('option', { name: 'All payments', exact: true }).click();
+    await page
+      .getByRole('button', { name: /^Mark as paid:/ })
+      .first()
+      .click();
+    const paymentDialog = page.getByRole('dialog', { name: 'Record support payment' });
+
+    await expect(paymentDialog).toBeVisible();
+    await paymentDialog.getByRole('button', { name: 'Open calendar', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Calendar', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await paymentDialog.getByRole('button', { name: 'Cancel' }).click();
   });
 }
 
@@ -122,7 +134,7 @@ test('keeps the phone drawer compact, full-width, and scroll-safe', async ({ pag
   await expect(
     primaryNavigation.getByRole('link', { name: 'People & Membership' })
   ).toHaveAttribute('aria-current', 'page');
-  await expect(drawer.getByRole('button', { name: 'Feedback' })).toBeVisible();
+  await expect(drawer.getByRole('link', { name: 'Feedback' })).toBeVisible();
   await expect(drawer.getByRole('button', { name: 'Log out' })).toBeVisible();
 
   const drawerBounds = await drawer.boundingBox();

@@ -2,33 +2,25 @@
   import IconMessageCircle from '@tabler/icons-svelte-runes/icons/message-circle';
 
   let {
-    disabled = false,
     unreadCount = 0,
-    onopen
+    href = '/feedback?status=all'
   }: {
-    disabled?: boolean;
     unreadCount?: number;
-    onopen: (launcher: HTMLButtonElement) => void;
+    href?: string;
   } = $props();
-
-  function open(event: MouseEvent): void {
-    onopen(event.currentTarget as HTMLButtonElement);
-  }
 </script>
 
-<button
+<a
   aria-describedby={unreadCount ? 'mobile-feedback-unread' : undefined}
   aria-label="Feedback"
   class="mobile-feedback-trigger"
-  {disabled}
-  onclick={open}
-  type="button"
+  {href}
 >
   <IconMessageCircle aria-hidden="true" size={22} stroke={1.8} />
   {#if unreadCount}
     <span aria-hidden="true" class="feedback-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>
   {/if}
-</button>
+</a>
 {#if unreadCount}
   <span class="sr-only" id="mobile-feedback-unread">
     {unreadCount} unread feedback {unreadCount === 1 ? 'thread' : 'threads'}
@@ -41,12 +33,14 @@
     display: grid;
     width: 44px;
     min-height: 44px;
+    flex: 0 0 44px;
     place-items: center;
     padding: 0;
     border: 0;
     border-radius: 8px;
     color: var(--primary);
     background: transparent;
+    text-decoration: none;
   }
   .mobile-feedback-trigger:hover,
   .mobile-feedback-trigger:active {

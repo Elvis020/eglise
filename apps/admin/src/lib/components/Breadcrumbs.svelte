@@ -1,25 +1,35 @@
 <script lang="ts">
+  import IconArrowLeft from '@tabler/icons-svelte-runes/icons/arrow-left';
+  import IconChevronRight from '@tabler/icons-svelte-runes/icons/chevron-right';
+
   export type BreadcrumbItem = {
     label: string;
     href?: string;
   };
 
   let { items }: { items: BreadcrumbItem[] } = $props();
+  const ancestors = $derived(items.filter((item) => item.href));
 </script>
 
 <nav class="breadcrumb" aria-label="Breadcrumb">
   <ol>
-    {#each items as item, index}
+    {#each ancestors as item, index}
       <li>
-        {#if item.href}
-          <a href={item.href}>{item.label}</a>
-        {:else}
-          <span aria-current={index === items.length - 1 ? 'page' : undefined}>{item.label}</span>
+        {#if index > 0}
+          <IconChevronRight
+            aria-hidden="true"
+            class="breadcrumb-separator"
+            size={14}
+            stroke={1.6}
+          />
         {/if}
+        <a class:breadcrumb-back={ancestors.length === 1} href={item.href} title={item.label}>
+          {#if ancestors.length === 1}
+            <IconArrowLeft aria-hidden="true" size={16} stroke={2} />
+          {/if}
+          <span>{item.label}</span>
+        </a>
       </li>
-      {#if index < items.length - 1}
-        <li class="breadcrumb-separator" aria-hidden="true"></li>
-      {/if}
     {/each}
   </ol>
 </nav>

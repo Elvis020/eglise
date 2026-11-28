@@ -9,6 +9,10 @@ type AuthenticatedUser = {
 
 declare global {
   namespace App {
+    interface PageState {
+      feedbackInbox?: string;
+    }
+
     interface Locals {
       supabase: SupabaseClient | null;
       sessionId: string | null;

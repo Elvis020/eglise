@@ -11,6 +11,8 @@
     { value: 'year', label: 'Calendar year' }
   ];
 
+  let { resetPage = false }: { resetPage?: boolean } = $props();
+
   const selection = $derived(calendarSelection(page.url.searchParams));
   let anchor = $state(todayIso());
 
@@ -23,6 +25,9 @@
 
     url.searchParams.set('period', period);
     url.searchParams.set('date', date);
+    if (resetPage && (period !== selection.period || date !== selection.anchor)) {
+      url.searchParams.delete('page');
+    }
     void goto(`${url.pathname}${url.search}${url.hash}`, { noScroll: true, keepFocus: true });
   }
 </script>

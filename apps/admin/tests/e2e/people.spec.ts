@@ -627,31 +627,37 @@ test('automatically dismisses shared success notifications after a short delay',
 });
 
 test('uses ancestor-only breadcrumbs and preserves the unsaved-entry guard', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/people/add');
+  await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
 
-  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText(
-    'People & Membership'
-  );
-  await expect(
-    page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', {
-      name: 'People & Membership'
-    })
-  ).toHaveCSS('cursor', 'pointer');
-  await expect(
-    page.getByRole('navigation', { name: 'Breadcrumb' }).getByText('Add a person', { exact: true })
-  ).toHaveCount(0);
+  const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' });
+  const parent = breadcrumb.getByRole('link', { name: 'People & Membership', exact: true });
+
+  await expect(parent).toHaveAttribute('href', '/people');
+  await expect(parent).toHaveCSS('text-decoration-line', 'none');
+  await expect(parent.locator('svg')).toBeVisible();
+  expect((await parent.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await expect(breadcrumb.getByText('Add a person', { exact: true })).toHaveCount(0);
 
   await page.getByLabel('Full name').fill('Unsaved Person');
-  await page.getByRole('link', { name: 'People & Membership' }).click();
+  await parent.click();
   await expect(page.getByRole('heading', { name: 'Leave unsaved entry?' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Keep editing' }).click();
   await expect(page.getByLabel('Full name')).toHaveValue('Unsaved Person');
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.mouse.move(0, 0);
+  await expect(parent).toHaveCSS('text-decoration-line', 'none');
+  await parent.hover();
+  await expect(parent).toHaveCSS('text-decoration-line', 'underline');
 });
 
 test('anchors the unsaved-entry confirmation as a mobile bottom sheet', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/people/add');
+  await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
   await page.getByLabel('Full name').fill('Unsaved Person');
   await page.getByRole('link', { name: 'Cancel' }).click();
 
@@ -671,6 +677,7 @@ test('uses the app-native membership combobox and truthful first-page directory 
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/people');
+  await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
 
   const membership = page.getByRole('combobox', { name: 'Membership' });
 
@@ -963,6 +970,7 @@ test('cancels an active membership option with Escape without changing the direc
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/people');
+  await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
 
   const membership = page.getByRole('combobox', { name: 'Membership' });
 
@@ -982,11 +990,13 @@ test('commits a membership option with Tab and moves to the next natural focus t
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/people');
+  await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
 
   const membership = page.getByRole('combobox', { name: 'Membership' });
 
   await membership.focus();
   await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('listbox')).toBeVisible();
   await page.keyboard.press('Tab');
 
   await expect(membership).toHaveText('Members');
@@ -1000,6 +1010,7 @@ test('closes the membership listbox when a pointer lands outside it without comm
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/people');
+  await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
 
   const membership = page.getByRole('combobox', { name: 'Membership' });
 

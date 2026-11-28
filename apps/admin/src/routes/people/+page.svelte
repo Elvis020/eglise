@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { goto } from '$app/navigation';
   import { page } from '$app/state';
 
   import IconFileImport from '@tabler/icons-svelte-runes/icons/file-import';
@@ -75,17 +74,6 @@
   }
 
   $: filtersApplied = Boolean(query.trim()) || membership !== 'all' || kindFilter !== 'all';
-
-  function openPerson(id: string): void {
-    void goto(`/people/${id}`);
-  }
-
-  function handlePersonRowKeydown(event: KeyboardEvent, id: string): void {
-    if (event.key !== 'Enter' && event.key !== ' ') return;
-
-    event.preventDefault();
-    openPerson(id);
-  }
 </script>
 
 <svelte:head><title>People directory | Eglise</title></svelte:head>
@@ -175,16 +163,13 @@
           >
           <tbody>
             {#each pagedPeople as person}
-              <tr
-                class="person-row"
-                role="link"
-                tabindex="0"
-                aria-label={`Open ${person.name}`}
-                onclick={() => openPerson(person.id)}
-                onkeydown={(event) => handlePersonRowKeydown(event, person.id)}
-              >
+              <tr class="person-row">
                 <td data-label="Person">
-                  <div class="person-identity">
+                  <a
+                    class="person-identity"
+                    aria-label={`Open ${person.name}`}
+                    href={`/people/${encodeURIComponent(person.id)}`}
+                  >
                     <PersonAvatar />
                     <span class="person-copy">
                       <span class="person-name">{person.name}</span>
@@ -192,7 +177,7 @@
                         <span class="person-kind">{personKindLabels[person.kind]}</span>
                       {/if}
                     </span>
-                  </div>
+                  </a>
                 </td>
                 <td class="directory-metadata" data-label="Phone"
                   >{person.phone || 'Not provided'}</td
