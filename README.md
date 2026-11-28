@@ -24,6 +24,10 @@ Eglise is a church administration product in discovery. It starts with dependabl
 
 This is iterative discovery, not a promised release schedule. Sandra is the church's representative for feedback, with a Monday review cadence; the team records decisions and adjusts the next slice from observed use.
 
+## Large local demo
+
+Run `npm run dev:demo` from `apps/admin` to start a prototype-only, browser-seeded demo. It creates 5,000 fictional people, 260 attendance events (more than 50,000 linked check-ins), and 2,000 welfare records. The data is ephemeral, resets on reload, and is never sent to Supabase. Search `Demo 5000` in the directory to confirm it is active.
+
 ## Confirmed foundation
 
 - One-church pilot; product discovery precedes implementation.

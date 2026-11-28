@@ -1,13 +1,19 @@
 import type { LayoutServerLoad } from './$types';
+import { env } from '$env/dynamic/private';
 import { isPrototypeAuthMode } from '$lib/server/supabase';
 
 export const load: LayoutServerLoad = async ({ locals }) => {
   if (isPrototypeAuthMode()) {
-    return { authMode: 'prototype' as const, user: null, workspace: null };
+    return {
+      authMode: 'prototype' as const,
+      largeDemo: env.EGLISE_DEMO_DATA?.trim() === 'large',
+      user: null,
+      workspace: null
+    };
   }
 
   if (!locals.user || !locals.workspace) {
-    return { authMode: 'supabase' as const, user: null, workspace: null };
+    return { authMode: 'supabase' as const, largeDemo: false, user: null, workspace: null };
   }
 
   let feedbackUnreadCount = 0;
@@ -27,6 +33,7 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 
   return {
     authMode: 'supabase' as const,
+    largeDemo: false,
     user: {
       email: locals.user.email ?? '',
       id: locals.user.id,

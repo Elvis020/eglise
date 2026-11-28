@@ -61,13 +61,14 @@
   } | null>(null);
   const records = $derived($welfareRecords.filter((record) => record.category === category));
   const totals = $derived(welfareTotals(records, today));
+  const peopleById = $derived(new Map($people.map((person) => [person.id, person])));
   const rows = $derived(
     records
       .flatMap((record) =>
         record.payments.map((payment) => ({
           record,
           payment,
-          person: $people.find((person) => person.id === record.personId),
+          person: peopleById.get(record.personId),
           status: paymentStatus(payment, today)
         }))
       )

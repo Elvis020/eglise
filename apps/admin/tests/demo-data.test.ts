@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { createDemoAttendanceEvents, createDemoWelfareRecords } from '$lib/demo-data';
+import {
+  createDemoAttendanceEvents,
+  createDemoWelfareRecords,
+  createLargeDemoData,
+  LARGE_DEMO_ATTENDANCE_EVENT_COUNT,
+  LARGE_DEMO_PERSON_COUNT,
+  LARGE_DEMO_WELFARE_RECORD_COUNT
+} from '$lib/demo-data';
 import { initialPeople } from '$lib/domain';
 import { buildAttendanceReport } from '$lib/reports';
 import { scheduleDates, welfareTotals } from '$lib/welfare';
@@ -77,3 +84,81 @@ for (const anchor of ['2026-10-13', '2027-01-01', '2028-02-29']) {
     });
   });
 }
+
+describe('large local demo data', () => {
+  const anchor = '2026-11-28';
+
+  it('provides 5,000 unique searchable people and linked high-volume history', () => {
+    const demo = createLargeDemoData(anchor);
+    const ids = new Set(demo.people.map((person) => person.id));
+    const checkIns = demo.attendanceEvents.reduce(
+      (total, event) => total + event.attendeeIds.length,
+      0
+    );
+
+    expect(demo.people).toHaveLength(LARGE_DEMO_PERSON_COUNT);
+    expect(ids.size).toBe(LARGE_DEMO_PERSON_COUNT);
+    expect(new Set(demo.people.map((person) => person.name)).size).toBe(LARGE_DEMO_PERSON_COUNT);
+    expect(demo.people.find((person) => person.name.includes('Demo 5000'))?.id).toBe(
+      'demo-person-5000'
+    );
+    expect(new Set(demo.people.map((person) => person.kind))).toEqual(
+      new Set(['person', 'visitor', 'first-timer'])
+    );
+    expect(demo.attendanceEvents).toHaveLength(LARGE_DEMO_ATTENDANCE_EVENT_COUNT);
+    expect(checkIns).toBeGreaterThan(50_000);
+
+    for (const event of demo.attendanceEvents) {
+      expect(new Set(event.attendeeIds).size).toBe(event.attendeeIds.length);
+      expect(event.attendeeIds.every((id) => ids.has(id))).toBe(true);
+    }
+  });
+
+  it('keeps attendance calendar-aware and welfare schedules valid', () => {
+    const demo = createLargeDemoData(anchor);
+    const welfare = welfareTotals(demo.welfareRecords, anchor);
+    const eventDates = demo.attendanceEvents.map((event) => event.date);
+    const peopleIds = new Set(demo.people.map((person) => person.id));
+    const currentWeek = buildAttendanceReport(demo.attendanceEvents, 'week', anchor);
+
+    expect(Math.min(...eventDates.map((date) => Number(date.slice(0, 4))))).toBeLessThanOrEqual(
+      2022
+    );
+    expect(eventDates.filter((date) => date.slice(0, 7) === anchor.slice(0, 7))).not.toHaveLength(
+      0
+    );
+    expect(currentWeek.events).not.toHaveLength(0);
+    expect(demo.welfareRecords).toHaveLength(LARGE_DEMO_WELFARE_RECORD_COUNT);
+    expect(welfare.paid).toBeGreaterThan(0);
+    expect(welfare.outstanding).toBeGreaterThan(0);
+    expect(welfare.upcoming).toBeGreaterThan(0);
+
+    for (const record of demo.welfareRecords) {
+      expect(validDate(record.startDate) && validDate(record.endDate)).toBe(true);
+      expect(peopleIds.has(record.personId)).toBe(true);
+      if (record.recurrence) {
+        expect(record.payments.map((payment) => payment.dueDate)).toEqual(
+          scheduleDates(record.startDate, record.endDate, record.recurrence)
+        );
+      }
+
+      expect(
+        record.payments.every((payment) => payment.paidOn === null || payment.paidOn <= anchor)
+      ).toBe(true);
+    }
+  });
+
+  it('returns independent large fixture instances for client navigation', () => {
+    const first = createLargeDemoData(anchor);
+
+    first.people[0].name = 'Changed';
+    first.attendanceEvents[0].attendeeIds.length = 0;
+    first.welfareRecords[0].payments[0].amount = 0;
+
+    const next = createLargeDemoData(anchor);
+
+    expect(next.people[0].name).not.toBe('Changed');
+    expect(next.attendanceEvents[0].attendeeIds.length).toBeGreaterThan(0);
+    expect(next.welfareRecords[0].payments[0].amount).toBeGreaterThan(0);
+  });
+});

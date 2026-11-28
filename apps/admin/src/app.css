@@ -222,6 +222,7 @@ a:focus-visible {
 }
 .navigation {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   flex: 1 1 auto;
   align-content: start;
@@ -337,6 +338,7 @@ a:focus-visible {
 }
 .navigation-group {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 @media (min-width: 961px) and (max-height: 960px) {
@@ -426,6 +428,7 @@ a:focus-visible {
   display: inline-grid;
   min-width: 20px;
   height: 20px;
+  flex: none;
   align-items: center;
   justify-content: center;
   margin-left: auto;

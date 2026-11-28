@@ -286,6 +286,41 @@ test('counts unseen cases per reader and preserves the conversation across deskt
   await expect(inbox.getByText('Confirmed after the update.', { exact: true })).toBeVisible();
 });
 
+test('keeps the unread count and hover background within the desktop sidebar', async ({ page }) => {
+  await seedFeedbackInbox(page, 4);
+  await page.setViewportSize({ width: 1280, height: 960 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/people');
+
+  const sidebar = page.locator('#application-sidebar');
+  const feedback = sidebar.getByRole('link', { name: 'Feedback', exact: true });
+  const badge = feedback.locator('.sidebar-feedback-badge');
+
+  await expect(badge).toHaveText('4');
+  await expect(feedback).toHaveAccessibleDescription('4 unread feedback threads');
+
+  async function expectBadgeInsideSidebar() {
+    const rail = (await sidebar.boundingBox())!;
+    const row = (await feedback.boundingBox())!;
+    const counter = (await badge.boundingBox())!;
+
+    expect(row.x).toBeGreaterThanOrEqual(rail.x);
+    expect(row.x + row.width).toBeLessThanOrEqual(rail.x + rail.width);
+    expect(counter.x).toBeGreaterThanOrEqual(row.x);
+    expect(counter.x + counter.width).toBeLessThanOrEqual(row.x + row.width);
+  }
+
+  await expectBadgeInsideSidebar();
+  await feedback.hover();
+  await expectBadgeInsideSidebar();
+
+  await page.getByRole('button', { name: 'Collapse application navigation' }).click();
+  await expect(sidebar).toHaveCSS('width', '72px');
+  await expectBadgeInsideSidebar();
+  await feedback.hover();
+  await expectBadgeInsideSidebar();
+});
+
 test('paginates desktop feedback into a drawer and preserves the inbox context across routes', async ({
   page
 }) => {

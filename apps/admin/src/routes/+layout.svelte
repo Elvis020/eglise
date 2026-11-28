@@ -38,6 +38,10 @@
     type FeedbackContext
   } from '$lib/feedback';
   import { showErrorToast } from '$lib/toast';
+  import { createLargeDemoData } from '$lib/demo-data';
+  import { attendanceEvents } from '$lib/attendance';
+  import { people as prototypePeople } from '$lib/people';
+  import { welfareRecords } from '$lib/welfare';
   import {
     initialisePrototypeSession,
     prototypeSession,
@@ -435,6 +439,15 @@
     if (!usesSupabaseAuth) {
       initialisePrototypeSession();
     }
+
+    if (data.largeDemo) {
+      const demo = createLargeDemoData();
+
+      prototypePeople.set(demo.people);
+      attendanceEvents.set(demo.attendanceEvents);
+      welfareRecords.set(demo.welfareRecords);
+    }
+
     sessionReady = true;
 
     if ('serviceWorker' in navigator) {
