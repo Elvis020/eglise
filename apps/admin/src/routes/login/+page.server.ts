@@ -1,11 +1,14 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { googleLoginErrorMessage, isGoogleOpenAccessEnabled } from '$lib/server/google-auth';
 import { safeNextPath } from '$lib/server/navigation';
 import { isPrototypeAuthMode } from '$lib/server/supabase';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ url }) => ({
   authMode: isPrototypeAuthMode() ? ('prototype' as const) : ('supabase' as const),
-  next: safeNextPath(url.searchParams.get('next'))
+  googleOpenAccess: isGoogleOpenAccessEnabled(),
+  next: safeNextPath(url.searchParams.get('next')),
+  oauthError: googleLoginErrorMessage(url.searchParams.get('error'))
 });
 
 export const actions: Actions = {

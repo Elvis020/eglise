@@ -38,9 +38,12 @@ export const load: LayoutServerLoad = async ({ locals }) => {
       email: locals.user.email ?? '',
       id: locals.user.id,
       name:
-        typeof locals.user.user_metadata.full_name === 'string'
-          ? locals.user.user_metadata.full_name
-          : ''
+        typeof locals.user.user_metadata.full_name === 'string' &&
+        locals.user.user_metadata.full_name.trim()
+          ? locals.user.user_metadata.full_name.trim()
+          : typeof locals.user.user_metadata.name === 'string'
+            ? locals.user.user_metadata.name.trim()
+            : ''
     },
     workspace: locals.workspace,
     feedbackUnreadCount

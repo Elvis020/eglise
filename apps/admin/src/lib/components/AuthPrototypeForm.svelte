@@ -22,14 +22,18 @@
   let {
     authMode = 'prototype',
     form,
+    googleOpenAccess = false,
     mode,
     next = '/people',
+    oauthError = null,
     resetSuccess = false
   }: {
     authMode?: 'prototype' | 'supabase';
     form?: { error?: string; errorKind?: 'credentials' } | null;
+    googleOpenAccess?: boolean;
     mode: AuthMode;
     next?: string;
+    oauthError?: string | null;
     resetSuccess?: boolean;
   } = $props();
   let nameError = $state('');
@@ -37,7 +41,9 @@
   let passwordError = $state('');
   let formError = $state('');
   let dismissedCredentialError = $state(false);
+  let dismissedOauthError = $state(false);
   let isSubmitting = $state(false);
+  let isGoogleSubmitting = $state(false);
   let prototypeReady = $state(false);
   let signupStep = $state(1);
   let name = $state('');
@@ -56,7 +62,9 @@
   );
   const prototypeNotice = $derived(
     authMode === 'supabase'
-      ? 'Access is invitation-only. Ask a workspace owner to send a new invitation if you need an account.'
+      ? googleOpenAccess
+        ? 'Temporary open access is active. Sign in with any Google account, or use your email and password.'
+        : 'Access is invitation-only. Ask a workspace owner to send a new invitation if you need an account.'
       : isLogin
         ? 'Prototype access is saved on this device. Your password is not checked or stored.'
         : signupStep === 1
@@ -72,13 +80,32 @@
     isLogin ? (authMode === 'supabase' ? '/accept-invite' : '/signup') : '/login'
   );
   const serverError = $derived(form?.error ?? '');
+  const visibleOauthError = $derived(dismissedOauthError ? '' : (oauthError ?? ''));
   const visibleFormError = $derived(
-    formError || (form?.errorKind === 'credentials' && dismissedCredentialError ? '' : serverError)
+    formError ||
+      (form?.errorKind === 'credentials' && dismissedCredentialError ? '' : serverError) ||
+      visibleOauthError
   );
 
   onMount(() => {
     prototypeReady = true;
+
+    const handlePageShow = () => {
+      isGoogleSubmitting = false;
+    };
+
+    window.addEventListener('pageshow', handlePageShow);
+
+    return () => {
+      window.removeEventListener('pageshow', handlePageShow);
+    };
   });
+
+  function handleGoogleSubmit() {
+    formError = '';
+    dismissedOauthError = true;
+    isGoogleSubmitting = true;
+  }
 
   const trackSupabaseSubmission: SubmitFunction = ({ cancel }) => {
     if (authMode !== 'supabase') {
@@ -112,6 +139,7 @@
 
     formError = '';
     dismissedCredentialError = form?.errorKind === 'credentials';
+    dismissedOauthError = true;
   }
 
   function hasValidEmail(value: string): boolean {
@@ -408,7 +436,7 @@
 
         <PendingButton
           class="auth-submit"
-          disabled={authMode === 'prototype' && !prototypeReady}
+          disabled={(authMode === 'prototype' && !prototypeReady) || isGoogleSubmitting}
           pending={isSubmitting}
           pendingLabel="Opening workspace…"
           type="submit"
@@ -430,7 +458,58 @@
       {/if}
     </form>
 
-    <aside class="auth-prototype-note" aria-label="Prototype limitation">
+    {#if authMode === 'supabase' && isLogin}
+      <div class="auth-divider" aria-hidden="true"><span>or</span></div>
+
+      <form
+        action="/auth/google"
+        class="auth-google-form"
+        method="POST"
+        onsubmit={handleGoogleSubmit}
+      >
+        <input name="next" type="hidden" value={next} />
+        <PendingButton
+          class="auth-google-submit"
+          disabled={isSubmitting}
+          pending={isGoogleSubmitting}
+          pendingLabel="Connecting to Google…"
+          type="submit"
+          variant="secondary"
+        >
+          <svg
+            aria-hidden="true"
+            class="auth-google-icon"
+            focusable="false"
+            height="18"
+            viewBox="0 0 24 24"
+            width="18"
+          >
+            <path
+              d="M21.8 12.23c0-.72-.06-1.41-.19-2.08H12v3.94h5.49a4.7 4.7 0 0 1-2.04 3.08v2.56h3.3c1.93-1.78 3.05-4.4 3.05-7.5Z"
+              fill="#4285F4"
+            />
+            <path
+              d="M12 22c2.76 0 5.08-.91 6.77-2.47l-3.3-2.56c-.91.61-2.08.98-3.47.98-2.67 0-4.93-1.8-5.74-4.22H2.85v2.64A10.22 10.22 0 0 0 12 22Z"
+              fill="#34A853"
+            />
+            <path
+              d="M6.26 13.73A6.13 6.13 0 0 1 5.94 11.8c0-.67.12-1.32.32-1.93V7.23H2.85A10.22 10.22 0 0 0 1.78 11.8c0 1.65.4 3.21 1.07 4.57l3.41-2.64Z"
+              fill="#FBBC05"
+            />
+            <path
+              d="M12 5.65c1.5 0 2.85.52 3.91 1.53l2.93-2.93C17.07 2.6 14.76 1.6 12 1.6a10.22 10.22 0 0 0-9.15 5.63l3.41 2.64C7.07 7.45 9.33 5.65 12 5.65Z"
+              fill="#EA4335"
+            />
+          </svg>
+          <span>Sign in with Google</span>
+        </PendingButton>
+      </form>
+    {/if}
+
+    <aside
+      class="auth-prototype-note"
+      aria-label={authMode === 'supabase' ? 'Workspace access notice' : 'Prototype limitation'}
+    >
       <IconInfoCircle aria-hidden="true" class="auth-note-icon" size={17} stroke={1.8} />
       <p>{prototypeNotice}</p>
     </aside>
@@ -676,6 +755,32 @@
     min-height: 44px;
     margin-top: 2px;
     font-weight: 600;
+  }
+  .auth-divider {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    margin: 18px 0;
+    color: var(--text-secondary);
+    font-size: 14px;
+  }
+  .auth-divider::before,
+  .auth-divider::after {
+    height: 1px;
+    background: var(--border);
+    content: '';
+  }
+  .auth-google-form {
+    display: grid;
+  }
+  :global(.auth-google-submit) {
+    width: 100%;
+    min-height: 44px;
+    font-weight: 600;
+  }
+  .auth-google-icon {
+    flex: none;
   }
   .auth-back {
     display: inline-flex;

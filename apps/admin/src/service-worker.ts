@@ -52,6 +52,10 @@ self.addEventListener('fetch', (event) => {
   if (event.request.mode === 'navigate') {
     const requestUrl = new URL(event.request.url);
 
+    if (requestUrl.pathname.startsWith('/auth/')) {
+      return;
+    }
+
     if (requestUrl.pathname === offlineDocument) {
       event.respondWith(
         caches

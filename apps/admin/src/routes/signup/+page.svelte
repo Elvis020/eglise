@@ -16,10 +16,19 @@
   <main class="auth-page" id="main-content">
     <section class="auth-panel" aria-labelledby="invite-only-title">
       <p class="auth-eyebrow">Workspace access</p>
-      <h1 id="invite-only-title">An invitation is required</h1>
+      <h1 id="invite-only-title">
+        {data.googleOpenAccess
+          ? 'Sign in with Google or an invitation'
+          : 'An invitation is required'}
+      </h1>
       <p class="auth-copy">
-        Ask a workspace owner to invite your email address. They will choose the access appropriate
-        to your role.
+        {#if data.googleOpenAccess}
+          During temporary open access, you can sign in directly with a Google account on the
+          sign-in page, or ask a workspace owner for an invitation.
+        {:else}
+          Ask a workspace owner to invite your email address. They will choose the access
+          appropriate to your role.
+        {/if}
       </p>
       <a class="auth-link" href="/login">Return to sign in</a>
     </section>
