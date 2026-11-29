@@ -1,10 +1,13 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import IconChevronDown from '@tabler/icons-svelte-runes/icons/chevron-down';
+  import IconX from '@tabler/icons-svelte-runes/icons/x';
   import IconCheck from '@tabler/icons-svelte-runes/icons/check';
   import IconRotate from '@tabler/icons-svelte-runes/icons/rotate';
 
   import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
   import DirectoryPagination from '$lib/components/DirectoryPagination.svelte';
+  import PageSkeleton from '$lib/components/PageSkeleton.svelte';
   import PersonAvatar from '$lib/components/PersonAvatar.svelte';
   import {
     addAttendee,
@@ -15,28 +18,63 @@
     setManualHeadcount
   } from '$lib/attendance';
   import { clampPage, pageItems } from '$lib/directory';
-  import { people, addPerson } from '$lib/people';
   import type { Person } from '$lib/domain';
   import InlinePersonForm from '$lib/components/InlinePersonForm.svelte';
+  import { usePeopleWorkspace } from '$lib/people-workspace';
+  import { addPerson } from '$lib/people';
 
   let addingPerson = $state(false);
   let personError = $state('');
 
-  function addAndCheckIn(person: Person): void {
+  const peopleWorkspace = usePeopleWorkspace();
+  const directory = peopleWorkspace.people;
+  const directoryLoading = peopleWorkspace.loading;
+  const directoryReady = peopleWorkspace.ready;
+  const directoryError = peopleWorkspace.error;
+
+  async function addAndCheckIn(person: Person): Promise<void> {
     if (!activeEvent || activeEvent.status !== 'open') {
       personError = 'Reopen this event before adding attendance.';
 
       return;
     }
 
-    if (!$people.some((record) => record.id === person.id)) addPerson(person);
-    if (activeEvent.attendeeIds.includes(person.id)) {
+    const eventId = activeEvent.id;
+    let personId = person.id;
+
+    if (peopleWorkspace.isPrototype && !$directory.some((record) => record.id === person.id)) {
+      addPerson(person);
+    } else if (!$directory.some((record) => record.id === person.id)) {
+      const result = await peopleWorkspace.execute({
+        type: 'create',
+        person: {
+          name: person.name,
+          kind: person.kind,
+          phone: person.phone,
+          neighbourhood: person.neighbourhood
+        }
+      });
+
+      personId = result.createdIds[0] ?? '';
+      if (!personId)
+        throw new Error('The person was saved, but no directory identifier was returned.');
+    }
+
+    const currentEvent = $attendanceEvents.find((event) => event.id === eventId);
+
+    if (!currentEvent || currentEvent.status !== 'open') {
+      personError = 'Reopen this event before adding attendance.';
+
+      return;
+    }
+
+    if (currentEvent.attendeeIds.includes(personId)) {
       personError = 'This person is already checked in.';
 
       return;
     }
 
-    if (addAttendee(activeEvent.id, person.id)) {
+    if (addAttendee(eventId, personId)) {
       addingPerson = false;
       attendeeQuery = person.name;
       attendeeInitial = 'all';
@@ -48,12 +86,14 @@
 
   const ATTENDANCE_PAGE_SIZE = 6;
   let attendeeQuery = $state('');
+  let attendeeSearch = $state<HTMLInputElement>();
+  let showInitials = $state(false);
   let attendeeInitial = $state('all');
   let attendeePage = $state(1);
   let captureMode = $state<'individual' | 'manual'>('individual');
   let manualHeadcountValue = $state('');
   let activeEvent = $derived($attendanceEvents.find((event) => event.id === page.params.eventId));
-  let activePeople = $derived($people.filter((person) => person.recordState === 'active'));
+  let activePeople = $derived($directory.filter((person) => person.recordState === 'active'));
   let availableInitials = $derived(
     Array.from(new Set(activePeople.map((person) => person.name.trim().charAt(0).toUpperCase())))
       .filter(Boolean)
@@ -67,7 +107,8 @@
         const query = attendeeQuery.trim().toLowerCase();
 
         return (
-          (attendeeInitial === 'all' || person.name.startsWith(attendeeInitial)) &&
+          (attendeeInitial === 'all' ||
+            person.name.trimStart().toUpperCase().startsWith(attendeeInitial)) &&
           (!query || `${person.name} ${person.phone}`.toLowerCase().includes(query))
         );
       })
@@ -98,11 +139,15 @@
   }
   function checkIn(personId: string): void {
     if (activeEvent && addAttendee(activeEvent.id, personId)) {
-      attendeeQuery = '';
       showToast('Attendance recorded.');
     } else {
       showErrorToast('That person is already recorded for this event.');
     }
+  }
+  function clearAttendeeSearch(): void {
+    attendeeQuery = '';
+    attendeePage = 1;
+    attendeeSearch?.focus();
   }
   function removeCheckIn(personId: string): void {
     if (activeEvent && removeAttendee(activeEvent.id, personId))
@@ -159,7 +204,9 @@
   ></svelte:head
 >
 
-{#if activeEvent}
+{#if !activeEvent && !peopleWorkspace.isPrototype && !$directoryReady && !$directoryError}
+  <PageSkeleton routeId="/attendance/[eventId]" />
+{:else if activeEvent}
   <section class="page attendance-page">
     <Breadcrumbs
       items={[{ label: 'Attendance', href: '/attendance' }, { label: activeEvent.label }]}
@@ -241,75 +288,114 @@
             id="attendance-capture-individual-panel"
             role="tabpanel"
           >
-            <div class="field">
-              <input
-                aria-label="Find a person"
-                id="attendance-person-search"
-                bind:value={attendeeQuery}
-                placeholder="Search by name or phone"
-                type="search"
-                oninput={() => (attendeePage = 1)}
-              />
-            </div>
-            <div
-              aria-label="Filter people by first letter"
-              class="attendance-alphabet"
-              role="group"
-            >
-              <button
-                aria-pressed={attendeeInitial === 'all'}
-                class:active={attendeeInitial === 'all'}
-                type="button"
-                onclick={() => chooseAttendeeInitial('all')}>All</button
-              >{#each availableInitials as initial}<button
-                  aria-label={`Show people whose names begin with ${initial}`}
-                  aria-pressed={attendeeInitial === initial}
-                  class:active={attendeeInitial === initial}
-                  type="button"
-                  onclick={() => chooseAttendeeInitial(initial)}>{initial}</button
-                >{/each}
-            </div>
-            <div class="attendance-person-results" aria-live="polite">
-              {#if pagedPeople.length}{#each pagedPeople as person}{@const checkedIn =
-                    activeEvent.attendeeIds.includes(person.id)}
-                  <div class="attendance-person-result">
-                    <PersonAvatar /><span
-                      ><span class="attendance-person-name">{person.name}</span><small
-                        >{person.phone || 'No phone recorded'}</small
-                      ></span
-                    ><button
-                      class="button secondary compact-button"
-                      disabled={activeEvent.status === 'complete'}
+            {#if !peopleWorkspace.isPrototype && !$directoryReady && !$directoryError}
+              <PageSkeleton routeId="/attendance/[eventId]" section="attendance-picker" />
+            {:else}
+              <div class="field">
+                <label for="attendance-person-search">Find a person</label>
+                <div class="attendance-search">
+                  <input
+                    bind:this={attendeeSearch}
+                    id="attendance-person-search"
+                    bind:value={attendeeQuery}
+                    placeholder="Search by name or phone"
+                    type="search"
+                    oninput={() => (attendeePage = 1)}
+                  />
+                  {#if attendeeQuery}
+                    <button
+                      aria-label="Clear search"
+                      class="attendance-clear-search"
                       type="button"
-                      onclick={() => (checkedIn ? removeCheckIn(person.id) : checkIn(person.id))}
-                      >{checkedIn ? 'Undo check-in' : 'Check in'}</button
+                      onclick={clearAttendeeSearch}
                     >
-                  </div>{/each}{:else}<p class="attendance-no-results">
-                  No people match this search.
-                </p>{/if}
-            </div>
-            {#if activeEvent.status === 'open'}
-              {#if personError}<p class="error" role="alert">{personError}</p>{/if}
-              {#if addingPerson}
-                <InlinePersonForm
-                  onsave={addAndCheckIn}
-                  oncancel={() => {
-                    addingPerson = false;
-                    personError = '';
-                  }}
-                  submitLabel="Save and check in"
-                />
-              {:else}
-                <button class="button secondary" type="button" onclick={() => (addingPerson = true)}
-                  >Add person and check in</button
+                      <IconX aria-hidden="true" size={18} />
+                    </button>
+                  {/if}
+                </div>
+              </div>
+              <button
+                aria-expanded={showInitials}
+                aria-controls="attendance-initials"
+                class="attendance-letter-toggle"
+                type="button"
+                onclick={() => (showInitials = !showInitials)}
+              >
+                <span
+                  >Filter by first letter{attendeeInitial === 'all'
+                    ? ''
+                    : ` · ${attendeeInitial}`}</span
                 >
+                <IconChevronDown aria-hidden="true" size={18} />
+              </button>
+              <div
+                aria-label="Filter people by first letter"
+                class="attendance-alphabet"
+                class:attendance-alphabet-expanded={showInitials}
+                id="attendance-initials"
+                role="group"
+              >
+                <button
+                  aria-pressed={attendeeInitial === 'all'}
+                  class:active={attendeeInitial === 'all'}
+                  type="button"
+                  onclick={() => chooseAttendeeInitial('all')}>All</button
+                >{#each availableInitials as initial}<button
+                    aria-label={`Show people whose names begin with ${initial}`}
+                    aria-pressed={attendeeInitial === initial}
+                    class:active={attendeeInitial === initial}
+                    type="button"
+                    onclick={() => chooseAttendeeInitial(initial)}>{initial}</button
+                  >{/each}
+              </div>
+              <div class="attendance-person-results" aria-live="polite">
+                {#if pagedPeople.length}{#each pagedPeople as person (person.id)}{@const checkedIn =
+                      activeEvent.attendeeIds.includes(person.id)}
+                    <div class="attendance-person-result">
+                      <PersonAvatar /><span
+                        ><span class="attendance-person-name">{person.name}</span><small
+                          >{person.phone || 'No phone recorded'}</small
+                        ></span
+                      ><button
+                        class="button secondary compact-button"
+                        disabled={activeEvent.status === 'complete'}
+                        type="button"
+                        onclick={() => (checkedIn ? removeCheckIn(person.id) : checkIn(person.id))}
+                        >{checkedIn ? 'Undo check-in' : 'Check in'}</button
+                      >
+                    </div>{/each}{:else}<p class="attendance-no-results">
+                    No people match this search.
+                  </p>{/if}
+              </div>
+              {#if filteredPeople.length}
+                <DirectoryPagination
+                  bind:page={attendeePage}
+                  pageSize={ATTENDANCE_PAGE_SIZE}
+                  total={filteredPeople.length}
+                />
+              {/if}
+              {#if activeEvent.status === 'open' && peopleWorkspace.canCreate}
+                {#if personError}<p class="error" role="alert">{personError}</p>{/if}
+                {#if addingPerson}
+                  <InlinePersonForm
+                    {directory}
+                    disabled={$directoryLoading}
+                    onsave={addAndCheckIn}
+                    oncancel={() => {
+                      addingPerson = false;
+                      personError = '';
+                    }}
+                    submitLabel="Save and check in"
+                  />
+                {:else}
+                  <button
+                    class="button secondary"
+                    type="button"
+                    onclick={() => (addingPerson = true)}>Add person and check in</button
+                  >
+                {/if}
               {/if}
             {/if}
-            <DirectoryPagination
-              bind:page={attendeePage}
-              pageSize={ATTENDANCE_PAGE_SIZE}
-              total={filteredPeople.length}
-            />
           </div>
         {:else}
           <div
@@ -356,10 +442,86 @@
       <p class="eyebrow">Attendance</p>
       <h1 tabindex="-1">Event not found</h1>
       <p class="page-intro">
-        This browser does not have an attendance event with that link. Events are available only in
-        the browser where they were created.
+        {$directoryError ||
+          'This browser does not have an attendance event with that link. Events are available only in the browser where they were created.'}
       </p>
+      {#if $directoryError}
+        <button
+          class="button secondary"
+          type="button"
+          onclick={() => void peopleWorkspace.reload().catch(() => {})}>Retry directory</button
+        >
+      {/if}
       <a class="button primary" href="/attendance">Return to attendance</a>
     </section>
   </section>
 {/if}
+
+<style>
+  .attendance-letter-toggle,
+  .attendance-clear-search {
+    display: none;
+  }
+
+  @media (max-width: 960px) {
+    .attendance-alphabet:not(.attendance-alphabet-expanded) {
+      display: none;
+    }
+
+    .attendance-letter-toggle,
+    .attendance-clear-search {
+      min-height: 44px;
+      min-width: 44px;
+      border: 0;
+      border-radius: 8px;
+      color: var(--primary);
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .attendance-letter-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      background: var(--surface-raised);
+      text-align: start;
+    }
+
+    .attendance-letter-toggle[aria-expanded='true'] :global(svg) {
+      transform: rotate(180deg);
+    }
+
+    .attendance-search {
+      position: relative;
+    }
+
+    .attendance-search:has(.attendance-clear-search) input {
+      padding-inline-end: 48px;
+    }
+
+    .attendance-search input::-webkit-search-cancel-button {
+      appearance: none;
+    }
+
+    .attendance-clear-search {
+      position: absolute;
+      display: grid;
+      inset: 0 0 0 auto;
+      align-self: center;
+      place-items: center;
+      padding: 0;
+    }
+
+    .attendance-person-result .button {
+      min-height: 44px;
+      flex-shrink: 0;
+    }
+
+    .attendance-person-name {
+      overflow-wrap: anywhere;
+    }
+  }
+</style>

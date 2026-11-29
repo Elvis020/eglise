@@ -244,7 +244,7 @@
         onchange={() => (dirty = true)}
       />
     </div>
-    <div class="form-actions person-entry-actions">
+    <div class="form-actions person-entry-actions mobile-task-actions">
       <a class="button secondary" href="/people">
         <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
         Cancel

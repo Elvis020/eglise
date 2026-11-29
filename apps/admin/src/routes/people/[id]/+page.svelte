@@ -7,35 +7,28 @@
   import IconCircleDashed from '@tabler/icons-svelte-runes/icons/circle-dashed';
   import IconUserCheck from '@tabler/icons-svelte-runes/icons/user-check';
 
-  import {
-    formatRecordDate,
-    journeyStages,
-    personKindLabels,
-    personRecordStateLabels,
-    type JourneyEntry,
-    type Person,
-    type PersonKind
-  } from '$lib/domain';
+  import { formatRecordDate, personRecordStateLabels, type Person } from '$lib/domain';
+  import { attendanceEvents } from '$lib/attendance';
   import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
+  import PageSkeleton from '$lib/components/PageSkeleton.svelte';
   import PersonAvatar from '$lib/components/PersonAvatar.svelte';
   import { usePeopleWorkspace } from '$lib/people-workspace';
+  import { relationshipRoadmap } from '$lib/relationship-roadmap';
+  import { useStudyWorkspace } from '$lib/study-workspace';
 
   let person: Person | undefined;
   const workspace = usePeopleWorkspace();
   const people = workspace.people;
-  const loading = workspace.loading;
+  const ready = workspace.ready;
   const workspaceError = workspace.error;
+  const studyWorkspace = useStudyWorkspace();
+  const studyRegister = studyWorkspace.register;
+  const studyReady = studyWorkspace.ready;
+  const studyError = studyWorkspace.error;
 
   $: person = $people.find((record) => record.id === page.params.id);
   $: peopleAccess = page.data.peopleAccess;
-
-  function journeyEntryFor(stage: PersonKind): JourneyEntry | undefined {
-    return person?.journey.find((entry) => entry.stage === stage);
-  }
-
-  function isCurrentJourneyStage(stage: PersonKind): boolean {
-    return person?.kind === stage && !person.membership.recognised;
-  }
+  $: roadmap = person ? relationshipRoadmap(person, $attendanceEvents, $studyRegister) : undefined;
 </script>
 
 <svelte:head
@@ -61,18 +54,9 @@
           <p class="eyebrow">Membership</p>
           <div class="membership-status-line">
             <strong>{person.membership.recognised ? 'Member' : 'Not a member'}</strong>
-            {#if person.membership.recognised}
-              <span>Recognised {formatRecordDate(person.membership.recognisedOn)}</span>
-            {:else}
-              <span>Awaiting church recognition</span>
-            {/if}
           </div>
         </div>
         <dl class="detail-list">
-          <div>
-            <dt>Person type</dt>
-            <dd>{personKindLabels[person.kind]}</dd>
-          </div>
           <div>
             <dt>Phone</dt>
             <dd>{person.phone || 'Not provided'}</dd>
@@ -81,11 +65,13 @@
             <dt>Neighbourhood</dt>
             <dd>{person.neighbourhood || 'Not provided'}</dd>
           </div>
-          {#if person.membership.recognised}
+          {#if studyWorkspace.canManage && roadmap?.bibleStudy.completed}
             <div>
-              <dt>Assimilation completed</dt>
-              <dd>{formatRecordDate(person.membership.assimilationCompletedOn)}</dd>
+              <dt>Bible Study completed</dt>
+              <dd>{formatRecordDate(roadmap.bibleStudy.date ?? '')}</dd>
             </div>
+          {/if}
+          {#if person.membership.recognised && person.membership.evidence}
             <div class="wide-detail">
               <dt>Certificate or register reference</dt>
               <dd>{person.membership.evidence}</dd>
@@ -143,37 +129,29 @@
     <section class="panel relationship-roadmap" aria-labelledby="relationship-roadmap-title">
       <div class="relationship-roadmap-head">
         <div>
-          <p class="eyebrow">Relationship roadmap</p>
-          <h2 id="relationship-roadmap-title">From first visit to membership</h2>
+          <h2 id="relationship-roadmap-title">Relationship roadmap</h2>
         </div>
-        <p>Each milestone is recorded deliberately; membership is never inferred.</p>
+        <p>Each milestone is recorded deliberately and never inferred.</p>
       </div>
 
       <ol class="roadmap">
-        {#each journeyStages as stage}
-          {@const entry = journeyEntryFor(stage)}
-          <li class:recorded={Boolean(entry)} class:current={isCurrentJourneyStage(stage)}>
-            <span class="roadmap-marker" aria-hidden="true">
-              {#if entry}
-                <IconCircleCheck size={22} stroke={1.8} />
-              {:else}
-                <IconCircleDashed size={22} stroke={1.6} />
-              {/if}
-            </span>
-            <div class="roadmap-copy">
-              <div class="roadmap-title-row">
-                <strong>{personKindLabels[stage]}</strong>
-                {#if isCurrentJourneyStage(stage)}<span class="roadmap-status">Current</span>{/if}
-              </div>
-              {#if entry}
-                <p>{formatRecordDate(entry.recordedOn)}</p>
-                {#if entry.note}<p class="roadmap-note">{entry.note}</p>{/if}
-              {:else}
-                <p>Not recorded yet</p>
-              {/if}
-            </div>
-          </li>
-        {/each}
+        <li class:recorded={roadmap?.visitor.completed}>
+          <span class="roadmap-marker" aria-hidden="true">
+            {#if roadmap?.visitor.completed}
+              <IconCircleCheck size={22} stroke={1.8} />
+            {:else}
+              <IconCircleDashed size={22} stroke={1.6} />
+            {/if}
+          </span>
+          <div class="roadmap-copy">
+            <div class="roadmap-title-row"><strong>Visitor</strong></div>
+            {#if roadmap?.visitor.date}
+              <p>{formatRecordDate(roadmap.visitor.date)}</p>
+            {:else}
+              <p>Not recorded yet</p>
+            {/if}
+          </div>
+        </li>
         <li
           class:recorded={person.membership.recognised}
           class:current={person.membership.recognised}
@@ -191,12 +169,41 @@
               {#if person.membership.recognised}<span class="roadmap-status">Current</span>{/if}
             </div>
             {#if person.membership.recognised}
-              <p>{formatRecordDate(person.membership.recognisedOn)}</p>
-              {#if person.membership.evidence}<p class="roadmap-note">
-                  {person.membership.evidence}
-                </p>{/if}
+              {#if roadmap?.member.date}
+                <p>{formatRecordDate(roadmap.member.date)}</p>
+              {:else}
+                <p>Membership recorded</p>
+              {/if}
             {:else}
               <p>Awaiting church recognition</p>
+            {/if}
+          </div>
+        </li>
+        <li class:recorded={studyWorkspace.canManage && roadmap?.bibleStudy.completed}>
+          <span class="roadmap-marker" aria-hidden="true">
+            {#if studyWorkspace.canManage && roadmap?.bibleStudy.completed}
+              <IconCircleCheck size={22} stroke={1.8} />
+            {:else}
+              <IconCircleDashed size={22} stroke={1.6} />
+            {/if}
+          </span>
+          <div class="roadmap-copy">
+            <div class="roadmap-title-row"><strong>Bible Study</strong></div>
+            {#if !studyWorkspace.canManage}
+              <p>Available to Bible Study administrators.</p>
+            {:else if !$studyReady && !$studyError}
+              <p>Loading completion record…</p>
+            {:else if $studyError}
+              <p>Completion record could not be loaded.</p>
+              <button
+                class="roadmap-retry"
+                type="button"
+                onclick={() => void studyWorkspace.reload().catch(() => {})}>Retry</button
+              >
+            {:else if roadmap?.bibleStudy.date}
+              <p>{formatRecordDate(roadmap.bibleStudy.date)}</p>
+            {:else}
+              <p>Not completed yet</p>
             {/if}
           </div>
         </li>
@@ -231,10 +238,8 @@
       attendance.
     </p>
   </section>
-{:else if $loading}
-  <section class="page">
-    <p class="status" role="status">Loading person record…</p>
-  </section>
+{:else if !$ready && !$workspaceError}
+  <PageSkeleton routeId="/people/[id]" />
 {:else if $workspaceError}
   <section class="page">
     <div class="notice" role="alert">
@@ -351,10 +356,6 @@
     font-size: 14px;
   }
 
-  .roadmap-note {
-    color: var(--text-primary) !important;
-  }
-
   .roadmap-status {
     padding: 2px 7px;
     border-radius: 999px;
@@ -362,6 +363,28 @@
     background: #e8efe4;
     font-size: 12px;
     font-weight: 700;
+  }
+
+  .roadmap-retry {
+    min-height: 32px;
+    padding: 0;
+    border: 0;
+    color: var(--primary);
+    background: transparent;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .roadmap-retry:hover {
+    color: var(--primary-hover);
+    text-decoration: underline;
+  }
+
+  .roadmap-retry:focus-visible {
+    outline: 2px solid var(--accent-warm);
+    outline-offset: 3px;
   }
 
   .roadmap-history {

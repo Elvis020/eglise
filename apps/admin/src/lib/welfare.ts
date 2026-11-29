@@ -15,9 +15,22 @@ export type WelfareRecord = {
   startDate: string;
   endDate: string;
   payments: WelfarePayment[];
+  sampleSource?: 'prototype' | 'hosted-directory';
 };
 export type NewWelfareRecord = Omit<WelfareRecord, 'id' | 'payments'> & { amount: number };
 export const welfareRecords = writable<WelfareRecord[]>(createDemoWelfareRecords());
+
+/** Replaces only browser-generated hosted-directory examples for the active workspace. */
+export function replaceHostedDirectorySampleRecords(records: WelfareRecord[]): void {
+  welfareRecords.update((current) => [
+    ...records,
+    ...current.filter((record) => record.sampleSource !== 'hosted-directory')
+  ]);
+}
+
+export function clearWelfareActivities(): void {
+  welfareRecords.set([]);
+}
 export const welfareCategories: { value: WelfareCategory; label: string }[] = [
   { value: 'recurring-support', label: 'Recurring support' },
   { value: 'emergency-assistance', label: 'Emergency assistance' },

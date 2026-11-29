@@ -15,6 +15,7 @@
   import EgliseSelect from '$lib/components/EgliseSelect.svelte';
   import DirectoryPagination from '$lib/components/DirectoryPagination.svelte';
   import PendingButton from '$lib/components/PendingButton.svelte';
+  import PageSkeleton from '$lib/components/PageSkeleton.svelte';
   import RecordsTableFrame from '$lib/components/RecordsTableFrame.svelte';
   import { lockPageScroll } from '$lib/page-scroll';
   import {
@@ -80,7 +81,11 @@
   let listError = $state('');
   let detailError = $state('');
   let formError = $state('');
+  let resolutionError = $state('');
+  let threadHeading = $state<HTMLHeadingElement>();
   let resolveConfirmation = $state(false);
+  let resolveButton = $state<HTMLButtonElement>();
+  let keepOpenButton = $state<HTMLButtonElement>();
   let resolveMutationId = $state('');
   let resolveTarget = $state<boolean>();
   let resolveThreadId = $state('');
@@ -602,6 +607,13 @@
     }
   }
 
+  async function toggleResolveConfirmation(show: boolean): Promise<void> {
+    resolveConfirmation = show;
+    resolutionError = '';
+    await tick();
+    (show ? keepOpenButton : resolveButton)?.focus();
+  }
+
   async function setResolved(resolved: boolean): Promise<void> {
     if (!selected) return;
     if (writePending) return;
@@ -616,7 +628,7 @@
     resolveTarget = resolved;
     resolveMutationId = mutationId;
     writePending = 'resolve';
-    formError = '';
+    resolutionError = '';
 
     try {
       await client.resolve(feedbackId, { resolved, mutationId });
@@ -631,10 +643,13 @@
       resolveTarget = undefined;
       resolveConfirmation = false;
       await refreshConversation(feedbackId);
+      if (active && selectedId === feedbackId && currentThreadId() === feedbackId) {
+        threadHeading?.focus({ preventScroll: true });
+      }
       showToast(resolved ? 'Feedback marked resolved.' : 'Feedback reopened.');
     } catch (error) {
       if (active && selectedId === feedbackId && currentThreadId() === feedbackId) {
-        formError = errorMessage(
+        resolutionError = errorMessage(
           error,
           'The feedback status could not be updated. Please try again.'
         );
@@ -743,6 +758,7 @@
     status = requestedStatus;
     resolveConfirmation = false;
     formError = '';
+    resolutionError = '';
     conversationStepError = '';
 
     if (requestedView === 'new') {
@@ -832,6 +848,7 @@
 <section
   aria-labelledby="feedback-workspace-title"
   class:feedback-empty-page={view === 'list' && hasNoFeedback}
+  class:feedback-loading-page={view === 'list' && listPending}
   class:records-viewport-page={view !== 'new'}
   class="page feedback-workspace"
   data-testid="feedback-workspace"
@@ -878,7 +895,7 @@
             </nav>
           {/snippet}
           {#if listPending}
-            <p class="feedback-state" aria-live="polite">Loading feedback…</p>
+            <PageSkeleton routeId="/feedback" section="feedback-list" />
           {:else if listError}
             <div class="feedback-state" role="alert">
               <p>{listError}</p>
@@ -1042,7 +1059,7 @@
           >
           <p id="feedback-message-help" class="field-help">{draft.body.length}/2000</p>
         </div>
-        <div class="feedback-form-actions">
+        <div class="feedback-form-actions mobile-task-actions">
           <button
             class="button secondary"
             disabled={writePending !== null}
@@ -1114,7 +1131,7 @@
             >
           </header>
           {#if detailPending}
-            <p class="feedback-state" aria-live="polite">Loading feedback thread…</p>
+            <PageSkeleton routeId="/feedback" section="feedback-thread" />
           {:else if detailError}
             <div class="feedback-state" role="alert">
               <p>{detailError}</p>
@@ -1133,7 +1150,11 @@
               {#if conversationStepError}
                 <p class="feedback-state error" role="alert">{conversationStepError}</p>
               {/if}
-              <section class="feedback-thread-summary" aria-label="Conversation details">
+              <section
+                class="feedback-thread-summary"
+                class:confirming-resolution={resolveConfirmation}
+                aria-label="Conversation details"
+              >
                 <div>
                   <div class="feedback-list-topline">
                     <span class="feedback-type">{typeLabel(selected.type)}</span>
@@ -1149,7 +1170,7 @@
                       <span class="feedback-open">Open</span>
                     {/if}
                   </div>
-                  <h3>{selected.subject}</h3>
+                  <h3 bind:this={threadHeading} tabindex="-1">{selected.subject}</h3>
                   {#if desktop && status === 'open' && selected.resolvedAt}
                     <button
                       class="button secondary compact-button"
@@ -1160,20 +1181,30 @@
                   {/if}
                 </div>
                 {#if canResolve}
-                  <section class="feedback-resolution" aria-label="Feedback resolution">
+                  <section
+                    class="feedback-resolution"
+                    class:confirmation={resolveConfirmation}
+                    aria-label="Feedback resolution"
+                  >
                     {#if resolveConfirmation}
-                      <p>
-                        Mark this feedback as resolved? It will remain visible in the full inbox.
-                      </p>
-                      <div>
+                      <div class="feedback-resolution-copy">
+                        <p class="feedback-resolution-title">Resolve this feedback?</p>
+                        <p>It will remain visible in the full inbox.</p>
+                      </div>
+                      <div class="feedback-resolution-actions">
                         <button
+                          bind:this={keepOpenButton}
                           class="button secondary"
-                          onclick={() => (resolveConfirmation = false)}
-                          type="button">Keep open</button
+                          disabled={writePending !== null}
+                          onclick={() => void toggleResolveConfirmation(false)}
+                          type="button"
+                        >
+                          <IconX aria-hidden="true" size={16} />Keep open</button
                         ><PendingButton
                           pending={writePending === 'resolve'}
                           pendingLabel="Resolving"
-                          onclick={() => void setResolved(true)}>Confirm resolved</PendingButton
+                          onclick={() => void setResolved(true)}
+                          ><IconCheck aria-hidden="true" size={16} />Resolve feedback</PendingButton
                         >
                       </div>
                     {:else if selected.resolvedAt}
@@ -1185,11 +1216,17 @@
                       >
                     {:else}
                       <button
+                        bind:this={resolveButton}
                         class="button secondary"
                         disabled={writePending !== null}
-                        onclick={() => (resolveConfirmation = true)}
-                        type="button">Mark resolved</button
+                        onclick={() => void toggleResolveConfirmation(true)}
+                        type="button"
                       >
+                        <IconCheck aria-hidden="true" size={16} />Mark resolved</button
+                      >
+                    {/if}
+                    {#if resolutionError}
+                      <p class="error" role="alert">{resolutionError}</p>
                     {/if}
                   </section>
                 {/if}
@@ -1243,7 +1280,9 @@
               }}
             >
               <label for="feedback-reply">Reply</label>
-              {#if formError}<p class="error" role="alert">{formError}</p>{/if}
+              {#if formError}
+                <p class="error" role="alert">{formError}</p>
+              {/if}
               <textarea
                 aria-describedby="feedback-reply-help"
                 disabled={writePending !== null}
@@ -1328,7 +1367,7 @@
   }
   .feedback-list-topline,
   .feedback-form-actions,
-  .feedback-resolution > div {
+  .feedback-resolution-actions {
     display: flex;
     gap: 12px;
     align-items: center;
@@ -1364,18 +1403,6 @@
   }
   .feedback-inbox {
     width: 100%;
-  }
-  .feedback-inbox :global(thead th:nth-child(1)) {
-    width: 36%;
-  }
-  .feedback-inbox :global(thead th:nth-child(2)) {
-    width: 19%;
-  }
-  .feedback-inbox :global(thead th:nth-child(3)) {
-    width: 29%;
-  }
-  .feedback-inbox :global(thead th:nth-child(4)) {
-    width: 16%;
   }
   .feedback-inbox :global(th),
   .feedback-inbox :global(td) {
@@ -1645,6 +1672,9 @@
     font-size: 27px;
     font-weight: 400;
   }
+  .feedback-thread-summary.confirming-resolution {
+    flex-wrap: wrap;
+  }
   .feedback-area,
   .feedback-message-meta {
     color: var(--text-secondary);
@@ -1672,20 +1702,42 @@
     content: '';
   }
   .feedback-resolution {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    justify-content: flex-end;
+    display: grid;
+    gap: 12px;
+    min-width: 0;
     min-height: 44px;
   }
+  .feedback-resolution.confirmation {
+    flex-basis: 100%;
+    padding: 14px;
+    border: 1px solid color-mix(in srgb, var(--warning) 28%, var(--border));
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--warning) 7%, var(--surface-raised));
+  }
   .feedback-resolution p {
-    flex: 1 1 260px;
     margin: 0;
     color: var(--text-secondary);
     font-size: 14px;
   }
-  .feedback-resolution > div {
+  .feedback-resolution-copy {
+    display: grid;
+    gap: 4px;
+  }
+  .feedback-resolution-copy .feedback-resolution-title {
+    color: var(--text-primary);
+    font-weight: 650;
+  }
+  .feedback-resolution-actions {
+    flex-wrap: wrap;
     justify-content: flex-end;
+  }
+  .feedback-resolution-actions > :global(*) {
+    white-space: nowrap;
+  }
+  .feedback-resolution-actions :global(.pending-button svg) {
+    width: 1cap;
+    height: 1cap;
+    flex: 0 0 auto;
   }
   .feedback-author {
     color: var(--text-primary);
@@ -1721,9 +1773,6 @@
     border-radius: 8px;
     color: var(--text-primary);
     background: var(--surface-raised);
-  }
-  .feedback-content :global(textarea) {
-    resize: none;
   }
   .error {
     margin: 0;
@@ -1886,7 +1935,7 @@
       flex-direction: column-reverse;
       padding: 16px 0 0;
     }
-    .feedback-resolution > div {
+    .feedback-resolution-actions {
       align-items: stretch;
       flex-direction: column;
     }
@@ -1895,8 +1944,8 @@
       flex-direction: column;
       padding: 8px 0;
     }
-    .feedback-resolution > div :global(.pending-button),
-    .feedback-resolution > div button {
+    .feedback-resolution-actions :global(.pending-button),
+    .feedback-resolution-actions button {
       width: 100%;
     }
   }

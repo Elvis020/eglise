@@ -391,7 +391,20 @@
         total={rows.length}
       />
 
-      <div class="form-actions">
+      <div class="form-actions import-confirm-actions mobile-task-actions">
+        <p id="confirm-import-help" class="help">
+          {#if unresolvedReviews.length}
+            Decide how to handle {unresolvedReviews.length} matching
+            {unresolvedReviews.length === 1 ? 'name' : 'names'}: create separately, exclude, or
+            defer.
+          {:else if !canConfirmReview}
+            No valid rows are available to create or defer.
+          {:else}
+            {importRows.length}
+            {importRows.length === 1 ? 'person is' : 'people are'} ready to create; {deferredReviewRows.length}
+            {deferredReviewRows.length === 1 ? ' row is' : ' rows are'} deferred.
+          {/if}
+        </p>
         <a class="button secondary" href="/people">
           <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />Cancel
         </a>
@@ -405,18 +418,6 @@
           <IconFileCheck aria-hidden="true" size={18} stroke={1.8} />Confirm import
         </button>
       </div>
-      <p id="confirm-import-help" class="help">
-        {#if unresolvedReviews.length}
-          Decide how to handle {unresolvedReviews.length} matching
-          {unresolvedReviews.length === 1 ? 'name' : 'names'}: create separately, exclude, or defer.
-        {:else if !canConfirmReview}
-          No valid rows are available to create or defer.
-        {:else}
-          {importRows.length}
-          {importRows.length === 1 ? 'person is' : 'people are'} ready to create; {deferredReviewRows.length}
-          {deferredReviewRows.length === 1 ? ' row is' : ' rows are'} deferred.
-        {/if}
-      </p>
     </section>
   {/if}
 </section>
@@ -449,3 +450,14 @@
     </div>
   </form>
 </dialog>
+
+<style>
+  .import-confirm-actions {
+    flex-wrap: wrap;
+  }
+
+  #confirm-import-help {
+    flex: 1 0 100%;
+    margin: 0;
+  }
+</style>

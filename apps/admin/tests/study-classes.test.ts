@@ -50,6 +50,74 @@ describe('study class register', () => {
     ).toEqual({ startsOn: '2028-01-31', endsOn: '2028-02-29' });
   });
 
+  it('enrolls several eligible people in one command', () => {
+    const register = applyStudyCommand(
+      withClasses(),
+      {
+        type: 'enrol-members',
+        classId: 'class-one',
+        members: [
+          { memberId: 'member-ama', personId: 'ama' },
+          { memberId: 'member-kojo', personId: 'kojo' }
+        ],
+        stageRemark: 'Foundation study',
+        enrolledOn: '2026-01-31'
+      },
+      '2026-03-01',
+      new Set(['ama', 'kojo'])
+    );
+
+    expect(register.classes[0].members).toMatchObject([
+      { id: 'member-ama', personId: 'ama', stage: 1, stageRemark: 'Foundation study' },
+      { id: 'member-kojo', personId: 'kojo', stage: 1, stageRemark: 'Foundation study' }
+    ]);
+  });
+
+  it('rejects an invalid or duplicate later batch entry without changing the register', () => {
+    const register = withClasses();
+    const command = {
+      type: 'enrol-members' as const,
+      classId: 'class-one',
+      members: [
+        { memberId: 'member-ama', personId: 'ama' },
+        { memberId: 'member-duplicate', personId: 'ama' }
+      ],
+      enrolledOn: '2026-01-31'
+    };
+
+    expect(() => applyStudyCommand(register, command, '2026-03-01', people)).toThrow(
+      'already on this class roster'
+    );
+    expect(register.classes[0].members).toEqual([]);
+
+    expect(() =>
+      applyStudyCommand(
+        register,
+        { ...command, members: [{ memberId: 'member-ama', personId: 'ama' }, null] } as never,
+        '2026-03-01',
+        people
+      )
+    ).toThrow('valid people');
+    expect(register.classes[0].members).toEqual([]);
+  });
+
+  it('continues to support enrolling one person at a time', () => {
+    const register = applyStudyCommand(
+      withClasses(),
+      {
+        type: 'enrol-member',
+        classId: 'class-one',
+        memberId: 'member-ama',
+        personId: 'ama',
+        enrolledOn: '2026-01-31'
+      },
+      '2026-03-01',
+      people
+    );
+
+    expect(register.classes[0].members).toMatchObject([{ id: 'member-ama', personId: 'ama' }]);
+  });
+
   it('records keep decisions and promotes to only the selected next-level class', () => {
     let register = withClasses();
 

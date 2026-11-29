@@ -125,6 +125,7 @@
   .resources-table {
     width: 100%;
     border-collapse: collapse;
+    table-layout: fixed;
     text-align: left;
   }
   .resources-table th,
@@ -139,7 +140,6 @@
     font-weight: 600;
   }
   .resources-table tbody th {
-    min-width: 280px;
     font-weight: 400;
   }
   .resources-table tbody th strong {
@@ -184,6 +184,8 @@
     color: var(--text-secondary);
   }
   .resources-empty-state a {
+    min-height: 44px;
+    align-items: center;
     margin-top: 12px;
   }
   @media (max-width: 960px) {

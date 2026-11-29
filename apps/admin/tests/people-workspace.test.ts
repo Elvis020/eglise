@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { get } from 'svelte/store';
 
 import { createPeopleWorkspace } from '../src/lib/people-workspace';
 
@@ -17,6 +18,23 @@ afterEach(() => {
 });
 
 describe('people workspace conflicts', () => {
+  it('becomes ready only after the first successful hosted directory read', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ error: 'Offline' }, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ people: [], version: 1 }));
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const workspace = createPeopleWorkspace({ isPrototype: () => false });
+
+    expect(get(workspace.ready)).toBe(false);
+    await expect(workspace.reload()).rejects.toThrow('Offline');
+    expect(get(workspace.ready)).toBe(false);
+    await workspace.reload();
+    expect(get(workspace.ready)).toBe(true);
+  });
+
   it('requires an explicit reload after a conflict and uses the refreshed version', async () => {
     let directoryVersion = 1;
     const fetchMock = vi.fn(async (_url: string, options?: RequestInit) => {

@@ -7,6 +7,7 @@
 
   import { nextJourneyStage, personKindLabels, type Person, type PersonKind } from '$lib/domain';
   import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
+  import PageSkeleton from '$lib/components/PageSkeleton.svelte';
   import EgliseDatePicker from '$lib/components/EgliseDatePicker.svelte';
   import { recordJourneyStage } from '$lib/people';
   import { usePeopleWorkspace } from '$lib/people-workspace';
@@ -19,7 +20,7 @@
   let saving = false;
   const workspace = usePeopleWorkspace();
   const peopleStore = workspace.people;
-  const loading = workspace.loading;
+  const ready = workspace.ready;
   const workspaceError = workspace.error;
 
   $: person = $peopleStore.find((record) => record.id === page.params.id);
@@ -123,7 +124,7 @@
           </div>
         </div>
 
-        <div class="form-actions">
+        <div class="form-actions mobile-task-actions">
           <a class="button secondary" href={`/people/${person.id}`}>
             <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
             Cancel
@@ -154,10 +155,8 @@
       </section>
     {/if}
   </section>
-{:else if $loading}
-  <section class="page">
-    <p class="status" role="status">Loading person record…</p>
-  </section>
+{:else if !$ready && !$workspaceError}
+  <PageSkeleton routeId="/people/[id]/journey" />
 {:else if $workspaceError}
   <section class="page">
     <div class="notice" role="alert">
@@ -203,13 +202,6 @@
     border-radius: 8px;
     color: var(--text-primary);
     background: var(--surface-raised);
-    resize: vertical;
-  }
-
-  textarea:focus {
-    outline: 0;
-    border-color: #6f8b75;
-    box-shadow: 0 0 0 2px rgb(49 84 59 / 12%);
   }
 
   @media (max-width: 640px) {

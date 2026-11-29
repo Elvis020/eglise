@@ -18,6 +18,7 @@ type StudyWorkspaceScope = {
 export type StudyWorkspace = {
   register: Readable<StudyClassRegister>;
   loading: Readable<boolean>;
+  ready: Readable<boolean>;
   error: Readable<string>;
   readonly canManage: boolean;
   readonly isPilot: boolean;
@@ -63,6 +64,7 @@ async function responseError(response: Response): Promise<Error> {
 export function createStudyWorkspace(scope: StudyWorkspaceScope): StudyWorkspaceController {
   const register = writable<StudyClassRegister>(defaultRegister());
   const loading = writable(false);
+  const ready = writable(scope.isPilot());
   const error = writable('');
   let version: number | undefined;
   let requestId = 0;
@@ -76,6 +78,7 @@ export function createStudyWorkspace(scope: StudyWorkspaceScope): StudyWorkspace
     version = undefined;
     register.set(defaultRegister());
     loading.set(false);
+    ready.set(scope.isPilot());
     error.set('');
   }
 
@@ -114,6 +117,7 @@ export function createStudyWorkspace(scope: StudyWorkspaceScope): StudyWorkspace
 
       register.set(result.register);
       version = result.version;
+      ready.set(true);
     } catch (reason) {
       if (!belongsToCurrentScope(currentRequestId)) return;
 
@@ -217,6 +221,7 @@ export function createStudyWorkspace(scope: StudyWorkspaceScope): StudyWorkspace
     execute,
     error: readonly(error),
     loading: readonly(loading),
+    ready: readonly(ready),
     register: readonly(register),
     reload,
     reset

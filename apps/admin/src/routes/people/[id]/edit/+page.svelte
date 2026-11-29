@@ -8,6 +8,7 @@
   import IconTrash from '@tabler/icons-svelte-runes/icons/trash';
 
   import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
+  import PageSkeleton from '$lib/components/PageSkeleton.svelte';
   import { useAppShellContext } from '$lib/app-shell-context';
   import PersonDetailsFields from '$lib/components/PersonDetailsFields.svelte';
   import type { Person, PersonDetailsErrors, PersonKind } from '$lib/domain';
@@ -33,7 +34,7 @@
   const workspace = usePeopleWorkspace();
   const people = workspace.people;
   const workspaceError = workspace.error;
-  const loading = workspace.loading;
+  const ready = workspace.ready;
   let saving = false;
 
   $: person = $people.find((record) => record.id === page.params.id);
@@ -196,7 +197,7 @@
           onchange={() => (dirty = true)}
         />
       </div>
-      <div class="form-actions person-entry-actions">
+      <div class="form-actions person-entry-actions mobile-task-actions">
         <a class="button secondary" href={`/people/${person.id}`}>
           <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
           Cancel
@@ -208,10 +209,8 @@
       </div>
     </form>
   </section>
-{:else if $loading}
-  <section class="page">
-    <p class="status" role="status">Loading person record…</p>
-  </section>
+{:else if !$ready && !$workspaceError}
+  <PageSkeleton routeId="/people/[id]/edit" />
 {:else if $workspaceError}
   <section class="page">
     <div class="notice" role="alert">

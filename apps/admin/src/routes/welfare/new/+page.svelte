@@ -10,6 +10,7 @@
   import EgliseSelect, { type EgliseSelectOption } from '$lib/components/EgliseSelect.svelte';
   import EgliseDatePicker from '$lib/components/EgliseDatePicker.svelte';
   import PersonPicker from '$lib/components/PersonPicker.svelte';
+  import PageSkeleton from '$lib/components/PageSkeleton.svelte';
   import { todayIso } from '$lib/calendar-period';
   import {
     addWelfareRecord,
@@ -19,6 +20,7 @@
     type Recurrence
   } from '$lib/welfare';
   import { showToast } from '$lib/toast';
+  import { usePeopleWorkspace } from '$lib/people-workspace';
 
   const categoryOptions: EgliseSelectOption[] = [
     { value: 'recurring-support', label: 'Recurring support' },
@@ -43,6 +45,28 @@
   let recurrence = $state<Recurrence>('monthly');
   let error = $state('');
   let dirty = $state(false);
+  const peopleWorkspace = usePeopleWorkspace();
+  const directory = peopleWorkspace.people;
+  const directoryError = peopleWorkspace.error;
+  const directoryReady = peopleWorkspace.ready;
+
+  async function createPerson(person: import('$lib/domain').Person): Promise<string> {
+    const result = await peopleWorkspace.execute({
+      type: 'create',
+      person: {
+        name: person.name,
+        kind: person.kind,
+        phone: person.phone,
+        neighbourhood: person.neighbourhood
+      }
+    });
+    const createdId = result.createdIds[0];
+
+    if (!createdId)
+      throw new Error('The person was saved, but no directory identifier was returned.');
+
+    return createdId;
+  }
 
   let leaveDialog: HTMLDialogElement;
   let keepEditingButton: HTMLButtonElement;
@@ -115,6 +139,8 @@
   }
 
   function save(): void {
+    if (!$directoryReady) return;
+
     error = '';
     try {
       addWelfareRecord({
@@ -181,7 +207,26 @@
         />
       </div>
     {/if}
-    <PersonPicker bind:value={personId} />
+    {#if !peopleWorkspace.isPrototype && $directoryError}
+      <div class="notice" role="alert">
+        <p>{$directoryError}</p>
+        <button
+          class="button secondary"
+          type="button"
+          onclick={() => void peopleWorkspace.reload().catch(() => {})}>Retry directory</button
+        >
+      </div>
+    {/if}
+    {#if $directoryReady}
+      <PersonPicker
+        bind:value={personId}
+        {directory}
+        allowCreate={peopleWorkspace.isPrototype || peopleWorkspace.canCreate}
+        oncreate={peopleWorkspace.isPrototype ? undefined : createPerson}
+      />
+    {:else if !$directoryError}
+      <PageSkeleton routeId="/welfare/new" section="welfare-form" />
+    {/if}
     <div class="workflow-fields welfare-fields">
       <div class="field">
         <label for="welfare-title"
@@ -243,9 +288,10 @@
         ></textarea>
       </div>
     </div>
-    <div class="form-actions">
+    <div class="form-actions mobile-task-actions">
       <a class="button secondary" href={`/welfare?category=${category}`}>Cancel</a><button
         class="button primary"
+        disabled={!$directoryReady}
         type="submit">{category === 'contributions' ? 'Save contribution' : 'Save welfare'}</button
       >
     </div>
@@ -302,7 +348,6 @@
 
   .notes-field textarea {
     min-height: 128px;
-    resize: none;
   }
 
   @media (min-width: 961px) {

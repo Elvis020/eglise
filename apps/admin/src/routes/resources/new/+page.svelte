@@ -101,7 +101,7 @@
         ></textarea>
       </div>
     </div>
-    <div class="form-actions resource-entry-actions">
+    <div class="form-actions resource-entry-actions mobile-task-actions">
       <a class="button secondary" href="/resources"
         ><IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />Cancel</a
       >
@@ -139,12 +139,6 @@
     border-radius: 8px;
     color: var(--text-primary);
     background: #fffdf8;
-    resize: vertical;
-  }
-  .resource-entry-form textarea:focus {
-    outline: 0;
-    border-color: #6f8b75;
-    box-shadow: 0 0 0 2px rgb(49 84 59 / 12%);
   }
   .resource-entry-actions {
     justify-content: flex-end;

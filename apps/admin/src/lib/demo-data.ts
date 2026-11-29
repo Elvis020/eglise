@@ -9,6 +9,7 @@ const personIds = initialPeople.map((person) => person.id);
 export const LARGE_DEMO_PERSON_COUNT = 5_000;
 export const LARGE_DEMO_ATTENDANCE_EVENT_COUNT = 260;
 export const LARGE_DEMO_WELFARE_RECORD_COUNT = 2_000;
+export const HOSTED_DEMO_PERSON_PREFIX = 'hosted-demo-person-20261128-';
 
 const largeDemoNames = [
   'Abena',
@@ -161,7 +162,8 @@ export function createDemoAttendanceEvents(anchor = todayIso()): AttendanceEvent
         ...(status === 'complete'
           ? [{ action: 'Event completed', recordedAt, note: 'Demo attendance entry completed.' }]
           : [])
-      ]
+      ],
+      sampleSource: 'prototype' as const
     };
   });
 }
@@ -275,7 +277,8 @@ export function createDemoWelfareRecords(anchor = todayIso()): WelfareRecord[] {
         dueDate,
         amount,
         paidOn: !definition.recurrence || paymentIndex === 0 ? dueDate : null
-      }))
+      })),
+      sampleSource: 'prototype' as const
     };
   });
 }
@@ -293,6 +296,8 @@ export function createLargeDemoAttendanceEvents(
 ): AttendanceEvent[] {
   const ids = people.map((person) => person.id);
 
+  if (!ids.length) return [];
+
   return Array.from({ length: LARGE_DEMO_ATTENDANCE_EVENT_COUNT }, (_, index) => {
     const date = largeDemoEventDate(anchor, index);
     const isSunday = new Date(`${date}T12:00:00Z`).getUTCDay() === 0;
@@ -306,10 +311,10 @@ export function createLargeDemoAttendanceEvents(
       : index % 4 === 0
         ? 'Special event'
         : 'Midweek service';
-    const attendeeCount = 180 + (index % 180);
+    const attendeeCount = Math.min(180 + (index % 180), ids.length);
     const attendeeIds = Array.from(
       { length: attendeeCount },
-      (_, attendeeIndex) => ids[(index * 97 + attendeeIndex * 19) % ids.length]
+      (_, attendeeIndex) => ids[(index * 97 + attendeeIndex) % ids.length]
     );
     const status = index === 0 ? 'open' : 'complete';
     const recordedAt = `${date}T12:00:00.000Z`;
@@ -340,7 +345,8 @@ export function createLargeDemoAttendanceEvents(
               }
             ]
           : [])
-      ]
+      ],
+      sampleSource: 'prototype' as const
     };
   });
 }
@@ -349,6 +355,8 @@ export function createLargeDemoWelfareRecords(
   people = createLargeDemoPeople(),
   anchor = todayIso()
 ): WelfareRecord[] {
+  if (!people.length) return [];
+
   return Array.from({ length: LARGE_DEMO_WELFARE_RECORD_COUNT }, (_, index) => {
     const category =
       index % 3 === 0
@@ -388,7 +396,8 @@ export function createLargeDemoWelfareRecords(
           (paymentIndex === 0 || (!recurrence && index % 4 === 0)) && dueDate <= anchor
             ? dueDate
             : null
-      }))
+      })),
+      sampleSource: 'prototype' as const
     };
   });
 }
@@ -400,5 +409,41 @@ export function createLargeDemoData(anchor = todayIso()) {
     people,
     attendanceEvents: createLargeDemoAttendanceEvents(people, anchor),
     welfareRecords: createLargeDemoWelfareRecords(people, anchor)
+  };
+}
+
+/**
+ * Browser-only examples connected exclusively to the seeded hosted directory.
+ * No people are created and an empty or sparse directory simply produces fewer
+ * linked rows, never placeholder identities.
+ */
+export function createHostedDirectorySampleData(people: Person[], anchor = todayIso()) {
+  const hostedPeople = people.filter(
+    (person) => person.recordState === 'active' && person.id.startsWith(HOSTED_DEMO_PERSON_PREFIX)
+  );
+
+  return {
+    attendanceEvents: createLargeDemoAttendanceEvents(hostedPeople, anchor).map((event) => ({
+      ...event,
+      id: `hosted-sample-${event.id}`,
+      label: event.label.replace(/ · local demo \d+$/, ''),
+      leader: 'Service team',
+      sampleSource: 'hosted-directory' as const,
+      history: event.history.map((entry) => ({
+        ...entry,
+        note: 'Attendance event prepared for the connected directory.'
+      }))
+    })),
+    welfareRecords: createLargeDemoWelfareRecords(hostedPeople, anchor).map((record) => ({
+      ...record,
+      id: `hosted-sample-${record.id}`,
+      title: record.title,
+      note: 'Recorded for the connected directory.',
+      sampleSource: 'hosted-directory' as const,
+      payments: record.payments.map((payment) => ({
+        ...payment,
+        id: `hosted-sample-${payment.id}`
+      }))
+    }))
   };
 }

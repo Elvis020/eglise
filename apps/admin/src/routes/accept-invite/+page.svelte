@@ -288,11 +288,6 @@
     color: var(--text-primary);
     background: #fffdf8;
   }
-  .field input:focus {
-    outline: 0;
-    border-color: #6f8b75;
-    box-shadow: 0 0 0 2px rgb(49 84 59 / 12%);
-  }
   .field input[aria-invalid='true'],
   .field input[aria-invalid='true']:focus {
     border-color: var(--danger);

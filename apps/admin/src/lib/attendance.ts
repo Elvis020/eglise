@@ -28,6 +28,7 @@ export type AttendanceEvent = {
   attendeeIds: string[];
   manualHeadcount: number | null;
   history: AttendanceHistoryEntry[];
+  sampleSource?: 'prototype' | 'hosted-directory';
 };
 
 export type NewAttendanceEvent = Pick<
@@ -59,7 +60,8 @@ const initialEvents: AttendanceEvent[] = [
         recordedAt: '2026-10-05T07:00:00.000Z',
         note: 'Synthetic example event created for the attendance discovery workspace.'
       }
-    ]
+    ],
+    sampleSource: 'prototype'
   }
 ];
 
@@ -70,6 +72,18 @@ export const attendanceEvents = writable<AttendanceEvent[]>([
   ...createDemoAttendanceEvents(),
   ...initialEvents.map(cloneEvent)
 ]);
+
+/** Replaces only browser-generated hosted-directory examples for the active workspace. */
+export function replaceHostedDirectorySampleEvents(events: AttendanceEvent[]): void {
+  attendanceEvents.update((current) => [
+    ...events,
+    ...current.filter((event) => event.sampleSource !== 'hosted-directory')
+  ]);
+}
+
+export function clearAttendanceActivities(): void {
+  attendanceEvents.set([]);
+}
 
 function cloneEvent(event: AttendanceEvent): AttendanceEvent {
   return {

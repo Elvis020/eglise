@@ -457,6 +457,7 @@
     grid-template-columns: 40px minmax(0, 1fr);
     gap: 10px;
     width: min(440px, calc(100vw - 40px));
+    min-height: 44px;
     align-items: center;
     justify-content: center;
     margin: 0 auto 28px;
@@ -656,11 +657,6 @@
   }
   .auth-field input:hover {
     border-color: #a9b7a5;
-  }
-  .auth-field input:focus {
-    outline: 0;
-    border-color: #6f8b75;
-    box-shadow: 0 0 0 2px rgb(49 84 59 / 12%);
   }
   .auth-help {
     color: var(--text-secondary);

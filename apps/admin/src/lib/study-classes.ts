@@ -1,6 +1,7 @@
 import { validDate } from './calendar-period';
 
 export const studyLevels = [1, 2, 3] as const;
+export const MAX_STUDY_DURATION = 3660;
 
 export type StudyLevel = (typeof studyLevels)[number];
 export type StudyDurationUnit = 'days' | 'weeks' | 'calendar-months';
@@ -102,6 +103,13 @@ export type StudyCommand =
       stageRemark?: string;
       enrolledOn: string;
     }
+  | {
+      type: 'enrol-members';
+      classId: string;
+      members: { memberId: string; personId: string }[];
+      stageRemark?: string;
+      enrolledOn: string;
+    }
   | { type: 'edit-member'; classId: string; memberId: string; stageRemark?: string }
   | {
       type: 'keep-member';
@@ -186,6 +194,8 @@ export function applyStudyCommand(
       return editClass(register, command);
     case 'enrol-member':
       return enrolMember(register, command, activePersonIds);
+    case 'enrol-members':
+      return enrolMembers(register, command, activePersonIds);
     case 'edit-member':
       return editMember(register, command);
     case 'keep-member':
@@ -275,7 +285,7 @@ function enrolMember(
 
   id(memberId, 'member');
   id(personId, 'person');
-  date(command.enrolledOn, 'Enter a valid enrolment date.');
+  date(command.enrolledOn, 'Enter a valid enrollment date.');
 
   if (!activePersonIds.has(personId)) fail('Choose an active person from the directory.');
   if (allMembers(register).some((member) => member.id === memberId))
@@ -287,7 +297,7 @@ function enrolMember(
       (member) => member.personId === personId && member.status === 'graduated'
     )
   )
-    fail('A graduated person cannot enrol in another study class.');
+    fail('A graduated person cannot enroll in another study class.');
   if (
     allMembers(register).some(
       (member) => member.personId === personId && member.status === 'active'
@@ -306,6 +316,49 @@ function enrolMember(
   };
 
   return replaceClass(register, { ...target, members: [...target.members, member] });
+}
+
+function enrolMembers(
+  register: StudyClassRegister,
+  command: Extract<StudyCommand, { type: 'enrol-members' }>,
+  activePersonIds: ReadonlySet<string>
+): StudyClassRegister {
+  if (!Array.isArray(command.members) || command.members.length === 0) {
+    fail('Choose at least one person to enroll.');
+  }
+
+  let updated = register;
+
+  for (const entry of command.members) {
+    const member = batchMember(entry);
+
+    updated = enrolMember(
+      updated,
+      {
+        type: 'enrol-member',
+        classId: command.classId,
+        memberId: member.memberId,
+        personId: member.personId,
+        stageRemark: command.stageRemark,
+        enrolledOn: command.enrolledOn
+      },
+      activePersonIds
+    );
+  }
+
+  return updated;
+}
+
+function batchMember(value: unknown): { memberId: string; personId: string } {
+  if (
+    !isObject(value) ||
+    typeof value.memberId !== 'string' ||
+    typeof value.personId !== 'string'
+  ) {
+    fail('Provide valid people for batch enrollment.');
+  }
+
+  return { memberId: value.memberId, personId: value.personId };
 }
 
 function editMember(
@@ -361,7 +414,7 @@ function promoteMember(
   id(command.decisionId, 'decision');
   id(command.destinationMemberId, 'member');
   uniqueDecisionId(register, command.decisionId);
-  date(command.destinationEnrolledOn, 'Enter a valid destination enrolment date.');
+  date(command.destinationEnrolledOn, 'Enter a valid destination enrollment date.');
 
   if (!activePersonIds.has(current.personId))
     fail('The person is no longer active in the directory.');
@@ -509,7 +562,7 @@ function transition(
 ): void {
   date(recordedOn, 'Enter a valid decision date.');
   if (recordedOn > today) fail('A decision cannot be recorded in the future.');
-  if (recordedOn < member.enrolledOn) fail('A decision cannot predate this person’s enrolment.');
+  if (recordedOn < member.enrolledOn) fail('A decision cannot predate this person’s enrollment.');
   if (recordedOn < target.endsOn)
     fail('A class decision can only be recorded on or after the class end date.');
   const latest = member.decisions
@@ -540,7 +593,12 @@ function level(value: number): asserts value is StudyLevel {
   if (!studyLevels.includes(value as StudyLevel)) fail('Choose study level 1, 2, or 3.');
 }
 function duration(value: unknown): asserts value is number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0 || value > 3660) {
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value <= 0 ||
+    value > MAX_STUDY_DURATION
+  ) {
     fail('Enter a duration up to 3,660.');
   }
 }

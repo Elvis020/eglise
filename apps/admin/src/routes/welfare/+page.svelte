@@ -4,7 +4,7 @@
   import IconCheck from '@tabler/icons-svelte-runes/icons/check';
   import IconX from '@tabler/icons-svelte-runes/icons/x';
   import { todayIso } from '$lib/calendar-period';
-  import { people } from '$lib/people';
+  import { usePeopleWorkspace } from '$lib/people-workspace';
   import {
     welfareRecords,
     welfareCategories,
@@ -15,12 +15,18 @@
     type WelfareCategory
   } from '$lib/welfare';
   import DirectoryPagination from '$lib/components/DirectoryPagination.svelte';
+  import PageSkeleton from '$lib/components/PageSkeleton.svelte';
   import { clampPage, pageItems } from '$lib/directory';
   import EgliseSelect, { type EgliseSelectOption } from '$lib/components/EgliseSelect.svelte';
   import EgliseDatePicker from '$lib/components/EgliseDatePicker.svelte';
   import RecordsTableFrame from '$lib/components/RecordsTableFrame.svelte';
   import { lockPageScroll } from '$lib/page-scroll';
   import { showToast } from '$lib/toast';
+
+  const peopleWorkspace = usePeopleWorkspace();
+  const directory = peopleWorkspace.people;
+  const directoryReady = peopleWorkspace.ready;
+  const directoryError = peopleWorkspace.error;
 
   const statusOptions: EgliseSelectOption[] = [
     { value: 'all', label: 'All payments' },
@@ -48,6 +54,7 @@
   let paymentDialog: HTMLDialogElement;
   let detailsDialog: HTMLDialogElement;
   let detailsCloseButton = $state<HTMLButtonElement>();
+  let detailsTitle = $state<HTMLHeadingElement>();
   let detailsTrigger: HTMLButtonElement | undefined;
   let releaseDetailsScroll: (() => void) | undefined;
   let paymentTrigger: HTMLButtonElement | null = null;
@@ -61,7 +68,7 @@
   } | null>(null);
   const records = $derived($welfareRecords.filter((record) => record.category === category));
   const totals = $derived(welfareTotals(records, today));
-  const peopleById = $derived(new Map($people.map((person) => [person.id, person])));
+  const peopleById = $derived(new Map($directory.map((person) => [person.id, person])));
   const rows = $derived(
     records
       .flatMap((record) =>
@@ -154,7 +161,11 @@
     releaseDetailsScroll = lockPageScroll();
     detailsDialog.showModal();
     detailsDialog.scrollTop = 0;
-    detailsCloseButton?.focus({ preventScroll: true });
+    const focusTarget = window.matchMedia('(max-width: 960px)').matches
+      ? detailsTitle
+      : detailsCloseButton;
+
+    focusTarget?.focus({ preventScroll: true });
   }
 
   function handleDetailsClose(): void {
@@ -218,176 +229,200 @@
 
 <svelte:head><title>Welfare | Eglise</title></svelte:head>
 
-<section class="page workflow-page records-viewport-page">
-  <header class="page-head">
-    <div>
-      <h1 tabindex="-1">Welfare</h1>
-      <p class="welfare-prototype-note">Demo records reset on reload.</p>
-    </div>
-    <a class="button primary" href={createHref}>{createLabel}</a>
-  </header>
-  <nav class="welfare-category-selector" aria-label="Welfare categories">
-    {#each welfareCategories as item}
-      <a
-        class="welfare-category-option"
-        class:selected={category === item.value}
-        aria-current={category === item.value ? 'page' : undefined}
-        href={`/welfare?category=${item.value}`}
-      >
-        {item.label}
-      </a>
-    {/each}
-  </nav>
-  <section class="workflow-section welfare-register" aria-labelledby="welfare-records">
-    <h2 id="welfare-records" class="sr-only">{label} records</h2>
-    {#if category === 'recurring-support'}
-      <dl class="amount-breakdown welfare-totals" aria-label="Recurring support payment totals">
-        <div>
-          <dt>Paid</dt>
-          <dd>{money(totals.paid)}</dd>
-        </div>
-        <div>
-          <dt aria-label="Outstanding payments due but unpaid">Outstanding</dt>
-          <dd>{money(totals.outstanding)}</dd>
-        </div>
-        <div>
-          <dt aria-label="Upcoming future payments">Upcoming</dt>
-          <dd>{money(totals.upcoming)}</dd>
-        </div>
-      </dl>
-    {:else}
-      <dl
-        class="amount-breakdown welfare-totals single-total"
-        aria-label={`${label} payment total`}
-      >
-        <div>
-          <dt>{category === 'contributions' ? 'Received' : 'Paid'}</dt>
-          <dd>{money(totals.paid)}</dd>
-        </div>
-      </dl>
-    {/if}
-    <RecordsTableFrame
-      compact
-      scrollLabel={`${label} payments`}
-      scrollKey={`${category}:${currentPage}:${status}:${query}`}
-    >
-      {#snippet toolbar()}
-        <div
-          class="workflow-controls welfare-toolbar"
-          class:filters-open={filtersOpen}
-          class:single-control={category !== 'recurring-support'}
+{#if !peopleWorkspace.isPrototype && !$directoryReady && !$directoryError}
+  <PageSkeleton routeId="/welfare" />
+{:else}
+  <section class="page workflow-page records-viewport-page">
+    <header class="page-head">
+      <div>
+        <h1 tabindex="-1">Welfare</h1>
+        {#if $directoryReady}
+          <p class="welfare-prototype-note" role={$directoryError ? 'alert' : undefined}>
+            {$directoryError ||
+              'Welfare records are stored only in this browser and reset on reload.'}
+          </p>
+        {/if}
+      </div>
+      {#if !peopleWorkspace.isPrototype && $directoryError}
+        <button
+          class="button secondary"
+          type="button"
+          onclick={() => void peopleWorkspace.reload().catch(() => {})}>Retry directory</button
         >
-          <div class="field">
-            <label for="welfare-search">Search {label.toLowerCase()}</label><input
-              id="welfare-search"
-              type="search"
-              bind:value={query}
-              placeholder="Person, phone or support name"
-            />
+      {:else}
+        <a class="button primary" href={createHref}>{createLabel}</a>
+      {/if}
+    </header>
+    <nav class="welfare-category-selector" aria-label="Welfare categories">
+      {#each welfareCategories as item}
+        <a
+          class="welfare-category-option"
+          class:selected={category === item.value}
+          aria-current={category === item.value ? 'page' : undefined}
+          href={`/welfare?category=${item.value}`}
+        >
+          {item.label}
+        </a>
+      {/each}
+    </nav>
+    <section class="workflow-section welfare-register" aria-labelledby="welfare-records">
+      <h2 id="welfare-records" class="sr-only">{label} records</h2>
+      {#if !peopleWorkspace.isPrototype && !$directoryReady}
+        <p class="empty-state-copy" role="alert">{$directoryError}</p>
+      {:else if category === 'recurring-support'}
+        <dl class="amount-breakdown welfare-totals" aria-label="Recurring support payment totals">
+          <div>
+            <dt>Paid</dt>
+            <dd>{money(totals.paid)}</dd>
           </div>
-          {#if category === 'recurring-support'}
-            <button
-              class="welfare-mobile-filter-toggle"
-              type="button"
-              aria-expanded={filtersOpen}
-              aria-controls="welfare-additional-controls"
-              onclick={toggleFilters}
+          <div>
+            <dt aria-label="Outstanding payments due but unpaid">Outstanding</dt>
+            <dd>{money(totals.outstanding)}</dd>
+          </div>
+          <div>
+            <dt aria-label="Upcoming future payments">Upcoming</dt>
+            <dd>{money(totals.upcoming)}</dd>
+          </div>
+        </dl>
+      {:else}
+        <dl
+          class="amount-breakdown welfare-totals single-total"
+          aria-label={`${label} payment total`}
+        >
+          <div>
+            <dt>{category === 'contributions' ? 'Received' : 'Paid'}</dt>
+            <dd>{money(totals.paid)}</dd>
+          </div>
+        </dl>
+      {/if}
+      {#if $directoryReady}
+        <RecordsTableFrame
+          compact
+          scrollLabel={`${label} payments`}
+          scrollKey={`${category}:${currentPage}:${status}:${query}`}
+        >
+          {#snippet toolbar()}
+            <div
+              class="workflow-controls welfare-toolbar"
+              class:filters-open={filtersOpen}
+              class:single-control={category !== 'recurring-support'}
             >
-              <span>Filters</span><span
-                >{statusOptions.find((option) => option.value === status)?.label}</span
-              >
-            </button>
-            <div class="welfare-additional-controls" id="welfare-additional-controls">
               <div class="field">
-                <label for="payment-status">Payment status</label><EgliseSelect
-                  id="payment-status"
-                  bind:value={status}
-                  options={statusOptions}
-                  menuMode="floating"
+                <label for="welfare-search">Search {label.toLowerCase()}</label><input
+                  id="welfare-search"
+                  type="search"
+                  bind:value={query}
+                  placeholder="Person, phone or support name"
                 />
               </div>
-            </div>
-          {/if}
-        </div>
-      {/snippet}
-      {#if rows.length}
-        <table class="responsive-table welfare-records-table">
-          <caption class="sr-only">{label} by person and payment</caption>
-          <thead>
-            <tr>
-              <th scope="col">Person</th>
-              <th scope="col">Amount (GHS)</th>
-              <th scope="col">{category === 'recurring-support' ? 'Due date' : 'Date'}</th>
-              <th scope="col">Status</th>
               {#if category === 'recurring-support'}
-                <th class="welfare-action-column" scope="col"
-                  ><span class="sr-only">Actions</span></th
+                <button
+                  class="welfare-mobile-filter-toggle"
+                  type="button"
+                  aria-expanded={filtersOpen}
+                  aria-controls="welfare-additional-controls"
+                  onclick={toggleFilters}
+                >
+                  <span>Filters</span><span
+                    >{statusOptions.find((option) => option.value === status)?.label}</span
+                  >
+                </button>
+                <div class="welfare-additional-controls" id="welfare-additional-controls">
+                  <div class="field">
+                    <label for="payment-status">Payment status</label><EgliseSelect
+                      id="payment-status"
+                      bind:value={status}
+                      options={statusOptions}
+                      menuMode="floating"
+                    />
+                  </div>
+                </div>
+              {/if}
+            </div>
+          {/snippet}
+          {#if rows.length}
+            <table class="responsive-table welfare-records-table">
+              <caption class="sr-only">{label} by person and payment</caption>
+              <colgroup>
+                <col class="welfare-person-column" />
+                <col class="welfare-amount-column" />
+                <col class="welfare-date-column" />
+                <col class="welfare-status-column" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">Person</th>
+                  <th scope="col">Amount (GHS)</th>
+                  <th scope="col">{category === 'recurring-support' ? 'Due date' : 'Date'}</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each visibleRows as row (row.payment.id)}
+                  <tr class="record-row welfare-record-row">
+                    <th scope="row" data-label="Person">
+                      <button
+                        class="record-row-title welfare-record-title"
+                        type="button"
+                        aria-haspopup="dialog"
+                        aria-label={`Payment details for ${row.person?.name ?? 'person record unavailable'}, ${row.record.title}, ${row.payment.dueDate}`}
+                        onclick={(event) => openDetails(row, event.currentTarget)}
+                        >{row.person?.name ?? 'Person record unavailable'}</button
+                      >
+                      <small>{row.record.title}</small>
+                    </th>
+                    <td data-label="Amount">{money(row.payment.amount)}</td>
+                    <td data-label={category === 'recurring-support' ? 'Due date' : 'Date'}>
+                      <time datetime={row.payment.dueDate}>{row.payment.dueDate}</time>
+                    </td>
+                    <td class="welfare-status-cell" data-label="Status">
+                      <div class="welfare-status-content">
+                        <span>{statusLabel(row)}</span>
+                        {#if category === 'recurring-support'}
+                          {#if !row.payment.paidOn}
+                            <button
+                              class="button secondary welfare-pay-button"
+                              type="button"
+                              aria-label={`Mark as paid: ${row.record.title} for ${row.person?.name ?? 'person record unavailable'}, due ${row.payment.dueDate}`}
+                              onclick={(event) => openPaymentDialog(row, event.currentTarget)}
+                            >
+                              <IconCheck aria-hidden="true" size={16} stroke={2} />
+                              Mark as paid
+                            </button>
+                          {/if}
+                        {/if}
+                      </div>
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          {:else}
+            <div class="empty-state-copy welfare-empty-state">
+              <p>
+                {records.length
+                  ? 'No payments match these filters.'
+                  : `No ${label.toLowerCase()} recorded yet.`}
+              </p>
+              {#if records.length}
+                <button class="button secondary" type="button" onclick={clearFilters}
+                  >Clear filters</button
                 >
               {/if}
-            </tr>
-          </thead>
-          <tbody>
-            {#each visibleRows as row (row.payment.id)}
-              <tr class="record-row welfare-record-row">
-                <th scope="row" data-label="Person">
-                  <button
-                    class="record-row-title welfare-record-title"
-                    type="button"
-                    aria-haspopup="dialog"
-                    aria-label={`Payment details for ${row.person?.name ?? 'person record unavailable'}, ${row.record.title}, ${row.payment.dueDate}`}
-                    onclick={(event) => openDetails(row, event.currentTarget)}
-                    >{row.person?.name ?? 'Person record unavailable'}</button
-                  >
-                  <small>{row.record.title}</small>
-                </th>
-                <td data-label="Amount">{money(row.payment.amount)}</td>
-                <td data-label={category === 'recurring-support' ? 'Due date' : 'Date'}>
-                  <time datetime={row.payment.dueDate}>{row.payment.dueDate}</time>
-                </td>
-                <td data-label="Status">{statusLabel(row)}</td>
-                {#if category === 'recurring-support'}
-                  <td class="welfare-action-cell">
-                    {#if !row.payment.paidOn}
-                      <button
-                        class="button secondary welfare-pay-button"
-                        type="button"
-                        aria-label={`Mark as paid: ${row.record.title} for ${row.person?.name ?? 'person record unavailable'}, due ${row.payment.dueDate}`}
-                        onclick={(event) => openPaymentDialog(row, event.currentTarget)}
-                      >
-                        <IconCheck aria-hidden="true" size={16} stroke={2} />
-                        Mark as paid
-                      </button>
-                    {/if}
-                  </td>
-                {/if}
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      {:else}
-        <div class="empty-state-copy welfare-empty-state">
-          <p>
-            {records.length
-              ? 'No payments match these filters.'
-              : `No ${label.toLowerCase()} recorded yet.`}
-          </p>
-          {#if records.length}
-            <button class="button secondary" type="button" onclick={clearFilters}
-              >Clear filters</button
-            >
+            </div>
           {/if}
-        </div>
+          {#snippet footer()}
+            {#if rows.length}
+              <footer class="records-table-pagination">
+                <DirectoryPagination bind:page={currentPage} pageSize={10} total={rows.length} />
+              </footer>
+            {/if}
+          {/snippet}
+        </RecordsTableFrame>
       {/if}
-      {#snippet footer()}
-        {#if rows.length}
-          <footer class="records-table-pagination">
-            <DirectoryPagination bind:page={currentPage} pageSize={10} total={rows.length} />
-          </footer>
-        {/if}
-      {/snippet}
-    </RecordsTableFrame>
+    </section>
   </section>
-</section>
+{/if}
 
 <dialog
   bind:this={detailsDialog}
@@ -401,7 +436,7 @@
   {#if detailRow}
     <div class="welfare-details">
       <header>
-        <h2 id="welfare-details-title">Payment details</h2>
+        <h2 bind:this={detailsTitle} id="welfare-details-title" tabindex="-1">Payment details</h2>
         <button
           bind:this={detailsCloseButton}
           class="welfare-details-close"
@@ -456,6 +491,11 @@
           </section>
         {/if}
       </div>
+      <footer class="welfare-details-footer">
+        <button class="button secondary" type="button" onclick={() => detailsDialog.close()}>
+          <IconX aria-hidden="true" size={18} /> Close payment details
+        </button>
+      </footer>
     </div>
   {/if}
 </dialog>
@@ -599,10 +639,11 @@
     outline-offset: -2px;
   }
 
-  .welfare-action-cell .welfare-pay-button {
+  .welfare-status-cell .welfare-pay-button {
     position: relative;
     z-index: 2;
     min-height: 36px;
+    flex: none;
     margin: 0;
     padding-inline: 10px;
     font-size: 14px;
@@ -666,6 +707,10 @@
     flex: none;
     width: 44px;
     height: 44px;
+  }
+
+  .welfare-details-footer {
+    display: none;
   }
 
   .welfare-details-body {
@@ -737,21 +782,35 @@
     table-layout: fixed;
   }
 
-  .welfare-records-table thead th:first-child {
-    width: 38%;
+  .welfare-amount-column,
+  .welfare-date-column,
+  .welfare-status-column,
+  .welfare-person-column {
+    width: 25%;
   }
 
-  .welfare-action-column {
-    width: 148px;
+  .welfare-status-content {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
   }
 
-  @media (min-width: 961px) and (min-height: 620px) {
+  @media (min-width: 961px) {
+    .welfare-register :global(.records-table-scroll) {
+      scrollbar-gutter: stable;
+    }
+  }
+
+  @media (min-width: 961px) and (min-height: 720px) {
     .records-viewport-page {
       grid-template-rows: auto auto minmax(0, 1fr);
     }
 
     .welfare-register {
       min-height: 0;
+      align-items: start;
       grid-template-rows: auto minmax(0, 1fr);
       gap: 12px;
     }
@@ -803,16 +862,13 @@
       align-content: center;
     }
 
-    .welfare-record-row .welfare-action-cell {
-      display: flex;
-      justify-content: end;
+    .welfare-record-row .welfare-status-content {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: start;
     }
 
-    .welfare-record-row .welfare-action-cell:not(:has(button)) {
-      display: none;
-    }
-
-    .welfare-action-cell .welfare-pay-button {
+    .welfare-status-cell .welfare-pay-button {
       min-height: 44px;
     }
 
@@ -824,6 +880,29 @@
     .welfare-details header {
       padding-top: calc(12px + env(safe-area-inset-top));
       padding-inline: max(24px, env(safe-area-inset-left)) max(24px, env(safe-area-inset-right));
+    }
+
+    .welfare-details {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .welfare-details header .welfare-details-close {
+      display: none;
+    }
+
+    .welfare-details-body {
+      flex: 1;
+    }
+
+    .welfare-details-footer {
+      position: sticky;
+      bottom: 0;
+      display: grid;
+      padding: 12px max(16px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom))
+        max(16px, env(safe-area-inset-left));
+      border-top: 1px solid var(--border);
+      background: var(--surface-raised);
     }
 
     .welfare-category-selector {

@@ -14,6 +14,13 @@
   --danger: #a84535;
   --font-ui: 'Avenir Next', Avenir, 'Segoe UI', sans-serif;
   --font-display: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+  background: var(--canvas);
+}
+
+@media (min-width: 961px) {
+  html {
+    scrollbar-gutter: stable;
+  }
 }
 
 * {
@@ -21,8 +28,7 @@
 }
 body {
   margin: 0;
-  /* Keep the system scrollbar in place. Overlay scrollbars use no page width. */
-  overflow-y: scroll;
+  overflow-y: auto;
   color: var(--text-primary);
   background: var(--canvas);
   font: 16px/1.5 var(--font-ui);
@@ -35,6 +41,14 @@ select,
 textarea {
   font: inherit;
   text-wrap-style: auto;
+}
+
+input {
+  accent-color: var(--accent-warm);
+}
+
+textarea {
+  resize: none;
 }
 button {
   cursor: pointer;
@@ -49,25 +63,21 @@ a:focus-visible {
   outline: 3px solid var(--info);
   outline-offset: 2px;
 }
-.field input:focus,
-.field select:focus,
+:is(input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea):focus,
 .eglise-select-trigger:focus {
-  outline: 0;
-  border-color: #6f8b75;
-  box-shadow: 0 0 0 2px rgb(49 84 59 / 12%);
+  outline: 2px solid var(--accent-warm);
+  outline-offset: -2px;
+  border-color: var(--accent-warm);
 }
-.field input[aria-invalid='true'],
-.field select[aria-invalid='true'] {
+:is(input, select, textarea, .eglise-select-trigger)[aria-invalid='true'] {
   border-color: var(--danger);
 }
-.field input[aria-invalid='true']:focus,
-.field select[aria-invalid='true']:focus {
+:is(input, select, textarea, .eglise-select-trigger)[aria-invalid='true']:focus {
+  outline-color: var(--danger);
   border-color: var(--danger);
-  box-shadow: 0 0 0 2px rgb(168 69 53 / 16%);
 }
 @media (forced-colors: active) {
-  .field input:focus,
-  .field select:focus,
+  :is(input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea):focus,
   .eglise-select-trigger:focus {
     outline: 2px solid Highlight;
     outline-offset: 2px;
@@ -684,12 +694,16 @@ a:focus-visible {
   overflow: visible;
   padding: 24px clamp(16px, 4vw, 56px) 56px;
 }
-.content:has(.directory-page) {
+.content:has(.directory-page):not(:has(> .route-skeleton-navigation)) {
   padding-bottom: 0;
 }
 
-@media (min-width: 961px) and (min-height: 620px) {
-  .content:has(.records-viewport-page) {
+.content:has(> .route-skeleton-navigation) > :not(.content-motif, .route-skeleton-navigation) {
+  display: none;
+}
+
+@media (min-width: 961px) and (min-height: 720px) {
+  .content:has(.records-viewport-page):not(:has(> .route-skeleton-navigation)) {
     height: 100dvh;
     min-height: 0;
     padding-bottom: 24px;
@@ -950,8 +964,7 @@ a:focus-visible {
   border-color: #a9b7a5;
 }
 .eglise-select-trigger[aria-expanded='true'] {
-  border-color: #6f8b75;
-  box-shadow: 0 0 0 2px rgb(49 84 59 / 12%);
+  border-color: var(--accent-warm);
 }
 .eglise-select-indicator {
   width: 8px;
@@ -1020,6 +1033,7 @@ a:focus-visible {
 .directory {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
 }
 .directory th,
 .directory td {
@@ -1036,17 +1050,11 @@ a:focus-visible {
 .people-directory {
   table-layout: fixed;
 }
-.people-directory .person-column {
-  width: 30%;
-}
-.people-directory .phone-column {
-  width: 23%;
-}
-.people-directory .neighbourhood-column {
-  width: 25%;
-}
+.people-directory .person-column,
+.people-directory .phone-column,
+.people-directory .neighbourhood-column,
 .people-directory .membership-column {
-  width: 22%;
+  width: 25%;
 }
 .people-directory th,
 .people-directory td {
@@ -2044,9 +2052,11 @@ dialog p {
   text-align: right;
 }
 .import-table .choice-group {
-  min-width: 160px;
+  width: 100%;
+  min-width: 0;
 }
 .import-table .choice-group legend {
+  max-width: 100%;
   color: var(--text-secondary);
   font-size: 14px;
 }
@@ -2766,6 +2776,7 @@ a.summary-card.selected {
 .responsive-table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
   text-align: left;
 }
 
@@ -2827,8 +2838,12 @@ a.summary-card.selected {
 }
 
 @media (max-width: 960px) {
+  :root {
+    --mobile-navigation-clearance: calc(80px + env(safe-area-inset-bottom, 0px));
+  }
+
   .app-shell .content {
-    padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(var(--mobile-navigation-clearance) + 20px);
   }
 
   .app-shell:has(.feedback-empty-page) {
@@ -2844,7 +2859,7 @@ a.summary-card.selected {
   }
 
   html {
-    scroll-padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: calc(var(--mobile-navigation-clearance) + 20px);
   }
 
   .mobile-bottom-navigation {
@@ -2897,6 +2912,60 @@ a.summary-card.selected {
   .mobile-bottom-navigation button:focus-visible,
   .mobile-bottom-navigation a:focus-visible {
     outline-offset: -3px;
+  }
+
+  @media (min-height: 600px) {
+    .app-shell .content .mobile-task-actions {
+      position: sticky;
+      z-index: 10;
+      bottom: var(--mobile-navigation-clearance);
+      display: flex;
+      flex-flow: row wrap;
+      gap: 8px;
+      padding: 12px 0;
+      border-top: 1px solid var(--border);
+      background: var(--surface-raised);
+    }
+
+    .app-shell .mobile-task-actions > :is(.button, .pending-button) {
+      width: auto;
+      min-width: 44px;
+      min-height: 44px;
+      flex: 1 1 auto;
+      justify-content: center;
+    }
+
+    .app-shell .mobile-task-actions > :is(.primary, .pending-button--primary) {
+      flex-grow: 2;
+    }
+
+    .app-shell
+      .content
+      form:has(
+        :is(
+          input:not([type='checkbox']):not([type='radio']):not([type='file']),
+          textarea,
+          [contenteditable]
+        ):focus,
+        [aria-expanded='true']
+      )
+      .mobile-task-actions {
+      position: static;
+      z-index: auto;
+    }
+
+    html:has(.mobile-task-actions) {
+      scroll-padding-bottom: calc(var(--mobile-navigation-clearance) + 72px);
+    }
+
+    html:has(.mobile-task-actions > :nth-child(3)) {
+      scroll-padding-bottom: calc(var(--mobile-navigation-clearance) + 120px);
+    }
+  }
+
+  .attendance-add-type input,
+  .attendance-add-type .button {
+    min-height: 44px;
   }
 
   .mobile-navigation-group button {
@@ -3003,11 +3072,6 @@ a.summary-card.selected {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .import-table .choice-group {
-    min-width: 0;
-    width: 100%;
-  }
-
   .import-table .choice-group label {
     min-height: 44px;
     align-items: center;
@@ -3035,7 +3099,7 @@ a.summary-card.selected {
 
 @media (max-width: 960px) {
   [data-sonner-toaster][data-y-position='bottom'] {
-    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--mobile-navigation-clearance) + 8px);
   }
 }
 
@@ -3083,5 +3147,40 @@ a.summary-card.selected {
 
   .import-steps li:not(:last-child)::after {
     display: none;
+  }
+}
+
+.app-shell:has(.content > :is(.route-skeleton, .feedback-loading-page)) {
+  block-size: 100svh;
+  min-block-size: 0;
+  overflow: clip;
+}
+
+.app-shell .content:has(> :is(.route-skeleton, .feedback-loading-page)) {
+  block-size: auto;
+  min-block-size: 0;
+  flex: 1 1 0;
+  overflow: clip;
+}
+
+.content > .route-skeleton {
+  min-block-size: 0;
+  flex: 1 1 0;
+}
+
+@media (min-width: 961px) {
+  .content:has(> .route-skeleton) {
+    padding-block-end: 24px;
+  }
+}
+
+@media (max-width: 960px) {
+  .app-shell:has(.content > :is(.route-skeleton, .feedback-loading-page)) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .app-shell:has(.content > :is(.route-skeleton, .feedback-loading-page)) > .mobile-topbar {
+    flex: none;
   }
 }

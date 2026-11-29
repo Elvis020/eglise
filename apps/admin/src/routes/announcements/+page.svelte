@@ -118,7 +118,7 @@
           <textarea bind:value={summary} id="announcement-summary" rows="3"></textarea>
         </div>
       </div>
-      <div class="form-actions">
+      <div class="form-actions mobile-task-actions">
         <button class="button primary" type="submit">
           <IconPlus aria-hidden="true" size={18} stroke={1.8} />Save draft
         </button>
@@ -286,12 +286,6 @@
     color: var(--text-primary);
     background: #fffdf8;
     font: inherit;
-    resize: none;
-  }
-  .announcements-fields textarea:focus {
-    outline: 0;
-    border-color: #6f8b75;
-    box-shadow: 0 0 0 2px rgb(49 84 59 / 12%);
   }
   .announcements-register {
     display: grid;
@@ -319,7 +313,17 @@
   }
   @media (max-width: 960px) {
     .announcements-page {
-      gap: 32px;
+      gap: 24px;
+    }
+    .announcements-boundary {
+      gap: 12px;
+      padding: 16px;
+    }
+    .announcements-boundary h2 {
+      font-size: 22px;
+    }
+    .announcements-boundary p:last-child {
+      font-size: 14px;
     }
     .announcements-decisions ol {
       grid-template-columns: 1fr;

@@ -27,6 +27,7 @@
   import MobileNavigationDrawer, {
     type MobileNavigationGroup
   } from '$lib/components/MobileNavigationDrawer.svelte';
+  import PageSkeleton from '$lib/components/PageSkeleton.svelte';
   import { provideAppShellContext } from '$lib/app-shell-context';
   import { provideFeedbackWorkspaceContext } from '$lib/feedback-context';
   import { createPeopleWorkspace, providePeopleWorkspace } from '$lib/people-workspace';
@@ -38,10 +39,19 @@
     type FeedbackContext
   } from '$lib/feedback';
   import { showErrorToast } from '$lib/toast';
-  import { createLargeDemoData } from '$lib/demo-data';
-  import { attendanceEvents } from '$lib/attendance';
+  import { canUsePeopleCapability } from '$lib/access';
+  import { createHostedDirectorySampleData, createLargeDemoData } from '$lib/demo-data';
+  import {
+    attendanceEvents,
+    clearAttendanceActivities,
+    replaceHostedDirectorySampleEvents
+  } from '$lib/attendance';
   import { people as prototypePeople } from '$lib/people';
-  import { welfareRecords } from '$lib/welfare';
+  import {
+    clearWelfareActivities,
+    replaceHostedDirectorySampleRecords,
+    welfareRecords
+  } from '$lib/welfare';
   import {
     initialisePrototypeSession,
     prototypeSession,
@@ -64,6 +74,7 @@
   let mobileLogoutFocusRoute: string | undefined;
   let loadedStudyScope: string | undefined;
   let loadedPeopleScope: string | undefined;
+  let seededPeopleActivityScope: string | undefined;
 
   const isAuthenticationRoute = $derived(
     page.url.pathname === '/login' ||
@@ -83,6 +94,33 @@
   const requiresAuthentication = $derived(
     !isAuthenticationRoute && !isErrorRoute && page.url.pathname !== '/offline'
   );
+  const skeletonDestination = $derived.by(() => {
+    const target = navigating.to;
+
+    if (
+      !routeProgressVisible ||
+      !requiresAuthentication ||
+      !target?.route.id ||
+      target.url.pathname === page.url.pathname
+    ) {
+      return null;
+    }
+
+    if (
+      target.route.id === '/' ||
+      target.route.id === '/planned/[module]' ||
+      target.route.id === '/offline' ||
+      target.route.id === '/login' ||
+      target.route.id === '/signup' ||
+      target.route.id === '/accept-invite' ||
+      target.route.id === '/forgot-password' ||
+      target.route.id.startsWith('/auth/')
+    ) {
+      return null;
+    }
+
+    return target.route.id;
+  });
   const usesSupabaseAuth = $derived(data.authMode === 'supabase');
   const signedIn = $derived(usesSupabaseAuth ? data.user !== null : $prototypeSession.signedIn);
   const canAccessSettings = $derived(
@@ -415,7 +453,23 @@
 
   provideStudyWorkspace(studyWorkspace);
   const peopleWorkspace = createPeopleWorkspace({
-    isPrototype: () => !usesSupabaseAuth
+    isPrototype: () => !usesSupabaseAuth,
+    canCreate: () =>
+      !usesSupabaseAuth ||
+      (data.workspace !== null &&
+        data.workspace !== undefined &&
+        canUsePeopleCapability(data.workspace.role, 'edit')),
+    onLoaded: (directory) => {
+      const scope = peopleScopeKey;
+
+      if (usesSupabaseAuth && seededPeopleActivityScope !== scope) {
+        const sample = createHostedDirectorySampleData(directory);
+
+        replaceHostedDirectorySampleEvents(sample.attendanceEvents);
+        replaceHostedDirectorySampleRecords(sample.welfareRecords);
+        seededPeopleActivityScope = scope;
+      }
+    }
   });
 
   providePeopleWorkspace(peopleWorkspace);
@@ -500,11 +554,20 @@
   $effect(() => {
     const scope = peopleScopeKey;
     const needsPeople =
-      page.url.pathname.startsWith('/people') || page.url.pathname.startsWith('/bible-study');
+      page.url.pathname.startsWith('/people') ||
+      page.url.pathname.startsWith('/bible-study') ||
+      page.url.pathname.startsWith('/attendance') ||
+      page.url.pathname.startsWith('/welfare') ||
+      page.url.pathname.startsWith('/reports');
 
     if (loadedPeopleScope !== scope) {
+      if (usesSupabaseAuth) {
+        clearAttendanceActivities();
+        clearWelfareActivities();
+      }
       peopleWorkspace.reset();
       loadedPeopleScope = undefined;
+      seededPeopleActivityScope = undefined;
     }
 
     if (!needsPeople || !usesSupabaseAuth || !signedIn || loadedPeopleScope === scope) return;
@@ -517,14 +580,15 @@
 
   $effect(() => {
     const scope = studyScopeKey;
-    const isStudyRoute = page.url.pathname.startsWith('/bible-study');
+    const needsStudyRegister =
+      page.url.pathname.startsWith('/bible-study') || page.route.id === '/people/[id]';
 
     if (loadedStudyScope !== scope) {
       studyWorkspace.reset();
       loadedStudyScope = undefined;
     }
 
-    if (!isStudyRoute || !canManageStudy || loadedStudyScope === scope) return;
+    if (!needsStudyRegister || !canManageStudy || loadedStudyScope === scope) return;
 
     loadedStudyScope = scope;
     void studyWorkspace.reload().catch(() => {
@@ -553,17 +617,19 @@
   });
 
   $effect(() => {
+    const target = navigating.to;
+
     if (navigationFeedbackTimer !== undefined) {
       clearTimeout(navigationFeedbackTimer);
       navigationFeedbackTimer = undefined;
     }
 
-    if (navigating.to) {
+    routeProgressVisible = false;
+
+    if (target) {
       navigationFeedbackTimer = window.setTimeout(() => {
         routeProgressVisible = true;
       }, 150);
-    } else {
-      routeProgressVisible = false;
     }
 
     return () => {
@@ -579,7 +645,9 @@
 <a class="skip-link" href="#main-content">Skip to main content</a>
 
 {#if routeProgressVisible}
-  <div aria-hidden="true" class="route-progress"></div>
+  {#if !skeletonDestination}
+    <div aria-hidden="true" class="route-progress"></div>
+  {/if}
   <p class="sr-only" role="status">Loading page</p>
 {/if}
 
@@ -810,7 +878,9 @@
       <a
         class="mobile-quick-home"
         href="/people"
-        aria-current={page.url.pathname === '/people' ? 'page' : undefined}
+        aria-current={page.url.pathname === '/people' || page.url.pathname.startsWith('/people/')
+          ? 'page'
+          : undefined}
       >
         <IconHome aria-hidden="true" size={22} />
         <span>Home</span>
@@ -842,6 +912,9 @@
       <div class="content-motif" aria-hidden="true"></div>
 
       {@render children()}
+      {#if skeletonDestination}
+        <PageSkeleton routeId={skeletonDestination} navigation />
+      {/if}
     </main>
 
     <MobileNavigationDrawer

@@ -232,8 +232,48 @@ test('keeps compact welfare records locally scrollable on desktop and naturally 
   expect(frameEdges.lastCellBorder).toBe('0px');
   expect(frameEdges.footerBorder).toBe('1px');
   expect(frameEdges.seam).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 1440, height: 1100 });
   await page.getByRole('button', { name: 'Next' }).click();
   await expect(page.getByText('Page 2 of 2')).toBeVisible();
+  await scrollRegion.evaluate((scroll) => {
+    scroll.scrollTop = 0;
+  });
+
+  const frameBounds = (await page.locator('.records-table-frame').boundingBox())!;
+  const bodyBounds = (await scrollRegion.boundingBox())!;
+  const footerBounds = (await footer.boundingBox())!;
+  const lastRowBounds = (await page
+    .locator('.welfare-records-table tbody tr')
+    .last()
+    .boundingBox())!;
+
+  expect(lastRowBounds.y + lastRowBounds.height).toBeCloseTo(footerBounds.y, 0);
+  expect(bodyBounds.y + bodyBounds.height).toBeCloseTo(footerBounds.y, 0);
+  expect(footerBounds.y + footerBounds.height).toBeCloseTo(
+    frameBounds.y + frameBounds.height - 1,
+    0
+  );
+
+  for (const width of [1440, 961]) {
+    await page.setViewportSize({ width, height: 720 });
+    for (const category of ['Recurring support', 'Emergency assistance', 'Contributions']) {
+      await page.getByRole('link', { name: category, exact: true }).click();
+      const headers = page.locator('.welfare-records-table thead th');
+      const widths = await headers.evaluateAll((cells) =>
+        cells.map((cell) => cell.getBoundingClientRect().width)
+      );
+      const bodyWidths = await page
+        .locator('.welfare-records-table tbody tr')
+        .first()
+        .locator('th, td')
+        .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().width));
+
+      expect(widths).toHaveLength(4);
+      widths.forEach((columnWidth) => expect(columnWidth).toBeCloseTo(widths[0], 0));
+      expect(bodyWidths).toHaveLength(4);
+      bodyWidths.forEach((columnWidth) => expect(columnWidth).toBeCloseTo(widths[0], 0));
+    }
+  }
 
   await page.setViewportSize({ width: 390, height: 650 });
   await page.goto('/welfare');
@@ -326,4 +366,26 @@ test('opens payment details from the person column and keeps quick payment separ
   await paymentButton.click();
   await expect(detailsDialog).not.toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Record support payment' })).toBeVisible();
+});
+
+test('puts the mobile payment details close action above the safe area', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/welfare');
+  await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
+  const detailButton = page.locator('.welfare-record-title').first();
+
+  await detailButton.click();
+  const drawer = page.getByRole('dialog', { name: 'Payment details' });
+  const close = drawer.getByRole('button', { name: 'Close payment details' });
+
+  await expect(drawer.getByRole('heading', { name: 'Payment details' })).toBeFocused();
+  await expect(close).toBeInViewport();
+  const bounds = await close.boundingBox();
+
+  expect(bounds!.height).toBeGreaterThanOrEqual(44);
+  expect(bounds!.y).toBeGreaterThan(500);
+  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(640);
+  await close.click();
+  await expect(drawer).toBeHidden();
+  await expect(detailButton).toBeFocused();
 });

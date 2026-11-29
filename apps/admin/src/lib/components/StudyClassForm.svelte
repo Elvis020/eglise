@@ -1,7 +1,15 @@
 <script lang="ts">
+  import IconMinus from '@tabler/icons-svelte-runes/icons/minus';
+  import IconPlus from '@tabler/icons-svelte-runes/icons/plus';
+
   import EgliseDatePicker from '$lib/components/EgliseDatePicker.svelte';
   import EgliseSelect, { type EgliseSelectOption } from '$lib/components/EgliseSelect.svelte';
-  import { readStudyClassDates, type StudyDurationUnit, type StudyLevel } from '$lib/study-classes';
+  import {
+    MAX_STUDY_DURATION,
+    readStudyClassDates,
+    type StudyDurationUnit,
+    type StudyLevel
+  } from '$lib/study-classes';
 
   export type StudyClassDraft = {
     groupName: string;
@@ -16,12 +24,14 @@
     disableLevel = false,
     disabled = false,
     onsubmit,
+    submitDisabled = false,
     submitLabel = 'Save class'
   }: {
     draft: StudyClassDraft;
     disableLevel?: boolean;
     disabled?: boolean;
     onsubmit: () => void;
+    submitDisabled?: boolean;
     submitLabel?: string;
   } = $props();
   const durationOptions: EgliseSelectOption[] = [
@@ -41,6 +51,13 @@
       return '';
     }
   });
+
+  function adjustDuration(change: number): void {
+    draft.duration = Math.min(
+      MAX_STUDY_DURATION,
+      Math.max(1, Math.trunc(draft.duration || 0) + change)
+    );
+  }
 </script>
 
 <form
@@ -75,25 +92,44 @@
         allowFuture
       />
     </div>
-    <div class="field duration-field">
-      <label for="study-class-duration">Duration</label>
-      <div>
-        <input
-          bind:value={draft.duration}
-          {disabled}
-          id="study-class-duration"
-          min="1"
-          type="number"
-        />
-        <div class="duration-unit">
-          <label for="study-class-duration-unit">Duration unit</label>
-          <EgliseSelect
-            bind:value={draft.durationUnit}
+    <div class="duration-field">
+      <div class="field">
+        <label for="study-class-duration">Duration</label>
+        <div class="duration-stepper">
+          <button
+            aria-label="Decrease duration"
+            disabled={disabled || !(draft.duration > 1)}
+            type="button"
+            onclick={() => adjustDuration(-1)}
+          >
+            <IconMinus size={16} aria-hidden="true" />
+          </button>
+          <input
+            bind:value={draft.duration}
             {disabled}
-            id="study-class-duration-unit"
-            options={durationOptions}
+            id="study-class-duration"
+            max={MAX_STUDY_DURATION}
+            min="1"
+            type="number"
           />
+          <button
+            aria-label="Increase duration"
+            disabled={disabled || draft.duration >= MAX_STUDY_DURATION}
+            type="button"
+            onclick={() => adjustDuration(1)}
+          >
+            <IconPlus size={16} aria-hidden="true" />
+          </button>
         </div>
+      </div>
+      <div class="field duration-unit">
+        <label for="study-class-duration-unit">Duration unit</label>
+        <EgliseSelect
+          bind:value={draft.durationUnit}
+          {disabled}
+          id="study-class-duration-unit"
+          options={durationOptions}
+        />
       </div>
       <p class="help">
         {endsOn
@@ -110,8 +146,10 @@
       ></textarea>
     </div>
   </div>
-  <div class="form-actions">
-    <button class="button primary" {disabled} type="submit">{submitLabel}</button>
+  <div class="form-actions mobile-task-actions">
+    <button class="button primary" disabled={disabled || submitDisabled} type="submit"
+      >{submitLabel}</button
+    >
   </div>
 </form>
 
@@ -123,19 +161,58 @@
   }
   .study-class-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
   }
-  .duration-field > div {
+  .duration-field {
     display: grid;
-    grid-template-columns: 100px minmax(0, 1fr);
-    gap: 8px;
+    grid-template-columns: clamp(94px, 36%, 150px) minmax(0, 1fr);
+    gap: 6px 8px;
+    align-items: start;
   }
-  .duration-unit {
+  .duration-field .help {
+    grid-column: 1 / -1;
+  }
+  .duration-stepper {
     display: grid;
-    gap: 4px;
+    grid-template-columns: 28px minmax(0, 1fr) 28px;
+    border: 2px solid var(--border);
+    border-radius: 8px;
+    background: #fffdf8;
   }
-  .duration-unit > label {
-    color: var(--text-secondary);
-    font-size: 14px;
+  .duration-stepper button {
+    display: grid;
+    place-items: center;
+    border: 0;
+    padding: 0;
+    border-radius: 6px;
+    color: var(--primary);
+    background: transparent;
+  }
+  .duration-stepper button:hover:not(:disabled) {
+    background: var(--surface);
+  }
+  .duration-stepper button:focus-visible {
+    outline-offset: -3px;
+  }
+  .duration-stepper input {
+    min-width: 0;
+    min-height: 42px;
+    padding-inline: 0;
+    border: 0;
+    appearance: textfield;
+    background: transparent;
+    text-align: center;
+  }
+  .duration-stepper input::-webkit-inner-spin-button,
+  .duration-stepper input::-webkit-outer-spin-button {
+    margin: 0;
+    appearance: none;
+  }
+  .duration-unit :global(.eglise-select-trigger > span:first-child) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .study-class-remark {
     grid-column: 1 / -1;
@@ -149,11 +226,6 @@
     color: var(--text-primary);
     background: var(--surface-raised);
   }
-  textarea:focus {
-    outline: 0;
-    border-color: var(--primary);
-    box-shadow: 0 0 0 2px rgb(49 84 59 / 12%);
-  }
   .form-actions {
     justify-content: flex-end;
   }
@@ -164,9 +236,26 @@
     .study-class-remark {
       grid-column: auto;
     }
+    .duration-field {
+      grid-template-columns: minmax(120px, 0.9fr) minmax(0, 1.1fr);
+    }
+    .duration-stepper {
+      grid-template-columns: 44px minmax(0, 1fr) 44px;
+      border: 0;
+      outline: 2px solid var(--border);
+      outline-offset: -2px;
+    }
+    .duration-stepper input {
+      min-height: 46px;
+    }
     .form-actions .button {
       width: 100%;
       justify-content: center;
+    }
+  }
+  @media (max-width: 380px) {
+    .duration-unit :global(.eglise-select-trigger) {
+      padding-inline: 8px;
     }
   }
 </style>

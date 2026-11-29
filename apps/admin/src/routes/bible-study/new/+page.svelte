@@ -82,7 +82,7 @@
         ></textarea>
       </div>
     </div>
-    <div class="form-actions study-material-entry-actions">
+    <div class="form-actions study-material-entry-actions mobile-task-actions">
       <a class="button secondary" href="/bible-study"
         ><IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />Cancel</a
       >
@@ -119,12 +119,6 @@
     border-radius: 8px;
     color: var(--text-primary);
     background: #fffdf8;
-    resize: vertical;
-  }
-  .study-material-entry-form textarea:focus {
-    outline: 0;
-    border-color: #6f8b75;
-    box-shadow: 0 0 0 2px rgb(49 84 59 / 12%);
   }
   .study-material-entry-actions {
     justify-content: flex-end;

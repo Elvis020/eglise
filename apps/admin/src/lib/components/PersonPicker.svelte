@@ -9,13 +9,15 @@
     id = 'person-picker',
     label = 'Find a person',
     directory = people,
-    oncreate
+    oncreate,
+    allowCreate = true
   }: {
     value?: string;
     id?: string;
     label?: string;
     directory?: Readable<Person[]>;
     oncreate?: (person: Person) => Promise<string>;
+    allowCreate?: boolean;
   } = $props();
   let query = $state('');
   let creating = $state(false);
@@ -75,8 +77,10 @@
         <p class="help">Showing up to 8 matches. Refine your search if needed.</p>
       </div>
     {/if}
-    <button class="button secondary" type="button" onclick={() => (creating = true)}
-      >Add person</button
-    >
+    {#if allowCreate}
+      <button class="button secondary" type="button" onclick={() => (creating = true)}
+        >Add person</button
+      >
+    {/if}
   {/if}
 </div>

@@ -891,20 +891,12 @@
     table-layout: fixed;
     text-align: left;
   }
-  .access-person-column {
-    width: 28%;
-  }
-  .access-status-column {
-    width: 14%;
-  }
-  .access-role-column {
-    width: 28%;
-  }
-  .access-expiry-column {
-    width: 12%;
-  }
+  .access-person-column,
+  .access-status-column,
+  .access-role-column,
+  .access-expiry-column,
   .access-actions-column {
-    width: 18%;
+    width: 20%;
   }
   .access-table th,
   .access-table td {
@@ -956,12 +948,13 @@
   }
   .role-change-form {
     display: grid;
-    grid-template-columns: minmax(150px, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
-    align-items: center;
+    justify-items: start;
   }
   .role-change-form :global(.eglise-select) {
-    min-width: 150px;
+    width: 100%;
+    min-width: 0;
   }
   .compact-action {
     min-height: 40px;
@@ -1137,13 +1130,6 @@
       justify-content: flex-end;
       color: var(--text-secondary);
       font-size: 14px;
-    }
-    .role-change-form {
-      grid-template-columns: 1fr;
-      gap: 8px;
-    }
-    .role-change-form :global(.eglise-select) {
-      min-width: 0;
     }
     .role-change-form :global(.button) {
       width: 100%;

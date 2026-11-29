@@ -100,6 +100,9 @@ The admin shell is a Phase 1 deliverable.
 
 - Every field has a persistent visible label. Placeholder text is an example or hint, never the only label.
 - Use 16px input text, a minimum 44px control height, visible focus rings, and high-contrast text.
+- Use the warm accent for focused fields and native selection controls. Keep invalid fields in
+  the danger colour and let forced-colour modes use the system highlight.
+- Text areas are fixed-size controls. Do not offer a resize handle; set their intended height for the workflow and let longer entered text scroll within the field.
 - The desktop People directory filter panel is the approved dense exception: it may use 14px labels
   and controls with a 40px minimum height. At 960px and below, it returns to 16px and 44px.
   Reserve the 2px control border in both default and focus states so focus does not move adjacent
@@ -113,10 +116,14 @@ The admin shell is a Phase 1 deliverable.
 ### Tables, directory lists, and search
 
 - Optimise for scanability: stable columns, clear headings, generous row height, and a distinct hover/focus state.
+- On desktop, distribute the visible columns evenly across the table. Keep row actions inside the
+  column they describe so an empty action track never distorts the data grid. On phones, preserve
+  the labelled stacked table pattern instead of forcing desktop column widths into a narrow view.
 - On desktop, the People directory may use approximately 8px vertical table-cell padding and a
   document-scrolling sticky table header. Do not create a nested directory scroll area for this.
 - Keep the People directory practical rather than card-heavy. On narrow screens, change to a labelled stacked list instead of forcing a horizontally cramped table.
 - Give the Welfare register, completed Attendance events, Reports event list, and desktop Feedback inbox one bordered surface per table. Put pagination inside the surface with a single divider above it. For a row that opens an event or conversation, use a keyboard-focusable subject link. Its hit area can cover the row when the row has no other controls.
+- On a desktop register with available height, keep its pagination footer directly below the final visible row. Let tall tables scroll inside their surface with the footer outside that scroll area. Retain normal document flow on phones and short viewports unless the register is explicitly designed as a bounded workspace.
 - Use normal weight for row titles. For rows that open a detail view, hover deepens and underlines the title while the row surface stays steady. Keep a visible keyboard focus indicator and give independent row actions their own accessible icon buttons.
 - Fit the desktop Welfare, Reports, and Feedback registers to the viewport when there is room. Keep period filters, controls and pagination outside the scrolling table body. Use opaque column headings inside the scroll container and let the full page scroll on phones and short windows.
 - Show empty, loading, no-results, and error states with one plain explanation and a relevant next action. Let the empty Feedback inbox fill the remaining workspace space.
@@ -162,7 +169,8 @@ The admin shell is a Phase 1 deliverable.
 - On phone widths, use flat, divider-led record lists and locally grouped form sections before introducing stacked card grids. Primary actions span the available width when they conclude a task; keep safe-area insets clear for sticky chrome and sheets.
 - Use breadcrumbs for in-workspace navigation beyond the primary sidebar. Place a compact single-line trail above the page title with linked ancestors and muted separators. Show a left arrow when there is a single parent. Underline links on hover and give keyboard focus a visible outline. Give breadcrumb links 44px touch targets on phones and truncate long labels without wrapping. Use the page title for the current location.
 - The People workflow is desktop-friendly and must remain usable on smaller screens. Prioritise readable forms, review states, and search over trying to reproduce a full desktop table on a phone.
-- Keep primary actions reachable on small screens without covering content. Do not rely on hover for essential actions.
+- Keep primary actions reachable on small screens without covering content. Long, full-page workflows can pin their action row above mobile navigation. Keep the primary action wider than accompanying actions and let long labels wrap the row. Return the row to normal document flow while the keyboard or a field picker is in use, and on short viewports. Keep actions in the document flow for compact inline forms.
+- Use at least 44px for standalone controls in the mobile composition. Give frequently repeated actions a visible tap target near their content, and let users reveal secondary filters as needed.
 
 ## Accessibility baseline
 
@@ -189,9 +197,11 @@ Treat this document as the source of truth for in-app UI. Update it before intro
 ## Attendance and welfare workflow additions
 
 - Attendance calendar filters use Monday-start weeks, calendar months, and calendar years. Summary attendance means distinct people, including open events; label event status and keep manual headcounts separate.
+- When the selected date differs from today, put a text shortcut to the current date or period immediately after Previous and Next. Underline it on hover and keep keyboard focus visible.
 - Group event count and attendance under the selected period. Put open events first so staff can resume attendance entry. Keep completed events in a separate, paginated register for reference.
 - Welfare uses three category links for recurring support, emergency assistance, and contributions. Show amounts for the selected category alongside its register. Recurring support separates paid, outstanding (due but unpaid), and upcoming amounts. Contributions show money received. Use a category-specific add action and choose the payment date when recording an individual payment.
-- In Reports, paginate the on-screen events. Summary totals and the downloadable PDF cover the entire selected period. Open attendee details on a read-only report page and return through a breadcrumb that preserves the period and page.
+- Align Welfare date and status columns across categories, including when the recurring payment action is absent.
+- In Reports, paginate the on-screen events and the compact attendee table on each read-only report page. Summary totals and the downloadable PDF cover the entire selected period. Preserve the parent period and page when returning through the breadcrumb.
 - Keep Welfare search and payment filters together. Show notes and full payment or schedule information in the details drawer. On phones keep field labels with their values and leave room for the current row and its actions.
 - Inline person creation stays in the current workflow, with a visible duplicate review and single-column mobile form. Do not stack dialogs. Phone numbers are required for all new or edited person records.
 - The shared date picker may explicitly allow future dates for support schedules and reporting period selection; historical payment dates remain bounded by today.

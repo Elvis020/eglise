@@ -30,6 +30,7 @@ test('keeps resources staff-curated while allowing an existing link to be record
   await expect(page.getByRole('heading', { name: 'No resources have been added' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Add resource' }).first().click();
+  await expect(page.getByLabel(/Short note/)).toHaveCSS('resize', 'none');
   await page.getByLabel('Title').fill('Sunday teaching notes');
   await page.getByLabel('Existing link').fill('https://t.me/eglise-test');
   await page.getByRole('button', { name: 'Add resource' }).click();

@@ -93,11 +93,17 @@
     }
   }
 
-  @media (min-width: 961px) and (min-height: 620px) {
+  @media (min-width: 961px) and (min-height: 720px) {
     .contained {
       display: flex;
+      align-self: start;
+      width: 100%;
+      height: fit-content;
+      max-height: 100%;
       min-height: 0;
+      flex: 0 1 auto;
       flex-direction: column;
+      overflow: hidden;
     }
 
     .contained > :global(:not(.records-table-scroll)) {
@@ -105,6 +111,7 @@
     }
 
     .records-table-scroll {
+      flex: 0 1 auto;
       min-height: 0;
       overflow: auto;
       overscroll-behavior: contain;

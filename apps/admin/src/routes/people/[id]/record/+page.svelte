@@ -8,6 +8,7 @@
   import IconRestore from '@tabler/icons-svelte-runes/icons/restore';
 
   import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
+  import PageSkeleton from '$lib/components/PageSkeleton.svelte';
   import EgliseSelect, { type EgliseSelectOption } from '$lib/components/EgliseSelect.svelte';
   import { formatRecordDate, personRecordStateLabels, type Person } from '$lib/domain';
   import { archivePerson, mergePerson, restorePerson, transferPerson } from '$lib/people';
@@ -31,7 +32,7 @@
   let saving = false;
   const workspace = usePeopleWorkspace();
   const peopleStore = workspace.people;
-  const loading = workspace.loading;
+  const ready = workspace.ready;
   const workspaceError = workspace.error;
 
   $: person = $peopleStore.find((record) => record.id === page.params.id);
@@ -221,7 +222,7 @@
           <p class="error" role={error ? 'alert' : undefined}>{error}</p>
         </div>
 
-        <div class="form-actions">
+        <div class="form-actions mobile-task-actions">
           <a class="button secondary" href={`/people/${person.id}`}>
             <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />Cancel
           </a>
@@ -268,10 +269,8 @@
       </ol>
     </section>
   </section>
-{:else if $loading}
-  <section class="page">
-    <p class="status" role="status">Loading person record…</p>
-  </section>
+{:else if !$ready && !$workspaceError}
+  <PageSkeleton routeId="/people/[id]/record" />
 {:else if $workspaceError}
   <section class="page">
     <div class="notice" role="alert">

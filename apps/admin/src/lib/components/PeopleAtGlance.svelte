@@ -15,7 +15,6 @@
   } = $props();
 
   let summary = $derived(summarisePeople(records));
-  const heatmapCells = Array.from({ length: 12 }, (_, index) => index);
 </script>
 
 <section aria-label="Directory filters" class="directory-summary-filters">
@@ -54,30 +53,12 @@
     <span>First-timers</span>
     <strong>{summary.firstTimers}</strong>
   </button>
-
-  <button
-    aria-describedby="neighbourhood-heatmap-help"
-    class="directory-summary-filter neighbourhood-heatmap-filter"
-    data-summary="neighbourhood-heatmap"
-    disabled
-    type="button"
-  >
-    <span class="neighbourhood-heatmap-copy">
-      <span>Neighbourhood heatmap</span>
-      <small id="neighbourhood-heatmap-help">Coming soon</small>
-    </span>
-    <span aria-hidden="true" class="neighbourhood-heatmap-preview">
-      {#each heatmapCells as index}
-        <i class:active={index === 1 || index === 5 || index === 6 || index === 10}></i>
-      {/each}
-    </span>
-  </button>
 </section>
 
 <style>
   .directory-summary-filters {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
     margin: 0 0 16px;
   }
@@ -124,46 +105,12 @@
     font: 400 30px/1 var(--font-display);
   }
 
-  .neighbourhood-heatmap-filter {
-    align-items: center;
-    cursor: not-allowed;
-    opacity: 1;
-  }
-
-  .neighbourhood-heatmap-copy {
-    display: grid;
-    gap: 2px;
-  }
-
-  .neighbourhood-heatmap-copy small {
-    color: var(--text-secondary);
-    font-size: 12px;
-  }
-
-  .neighbourhood-heatmap-preview {
-    display: grid;
-    grid-template-columns: repeat(4, 8px);
-    gap: 4px;
-    padding: 4px;
-  }
-
-  .neighbourhood-heatmap-preview i {
-    display: block;
-    width: 8px;
-    height: 8px;
-    border: 1px solid var(--border);
-    border-radius: 2px;
-    background: var(--surface-raised);
-  }
-
-  .neighbourhood-heatmap-preview i.active {
-    border-color: #a9b7a5;
-    background: #dfe8da;
-  }
-
   @media (max-width: 960px) {
-    .directory-summary-filters {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+    .directory-summary-filter {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 8px;
     }
   }
 </style>

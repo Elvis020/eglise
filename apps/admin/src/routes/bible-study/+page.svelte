@@ -2,6 +2,7 @@
   import IconBook2 from '@tabler/icons-svelte-runes/icons/book-2';
   import IconPlus from '@tabler/icons-svelte-runes/icons/plus';
   import IconSchool from '@tabler/icons-svelte-runes/icons/school';
+  import PageSkeleton from '$lib/components/PageSkeleton.svelte';
 
   import { studyMaterialFormatLabel, studyMaterials } from '$lib/bible-study';
   import { formatStudyDate } from '$lib/study-classes';
@@ -9,9 +10,16 @@
 
   const workspace = useStudyWorkspace();
   const register = workspace.register;
-  const loading = workspace.loading;
+  const ready = workspace.ready;
   const workspaceError = workspace.error;
-  const classes = $derived($register.classes);
+  const classes = $derived(
+    [...$register.classes].sort(
+      (left, right) =>
+        left.level - right.level ||
+        left.startsOn.localeCompare(right.startsOn) ||
+        left.groupName.localeCompare(right.groupName)
+    )
+  );
 </script>
 
 <svelte:head><title>Bible Study | Eglise</title></svelte:head>
@@ -22,7 +30,7 @@
       <p class="eyebrow">Bible Study</p>
       <h1 tabindex="-1">Bible Study classes and materials</h1>
       <p class="page-intro">
-        Set up ordered learning classes, enrol people, and keep sermon-derived material together.
+        Set up ordered learning classes, enroll people, and keep sermon-derived material together.
       </p>
     </div>
     <div class="bible-study-actions">
@@ -63,13 +71,14 @@
             >Retry loading classes</button
           >
         </div>{/if}
-      {#if $loading && !classes.length}<p class="empty-state-copy">Loading Bible Study classes…</p>
+      {#if !$ready && !$workspaceError}
+        <PageSkeleton routeId="/bible-study" section="study-list" />
       {:else if classes.length}
         <div class="study-material-table-wrap">
           <table class="study-material-table">
             <thead
               ><tr
-                ><th scope="col">Class</th><th scope="col">Schedule</th><th scope="col">Levels</th
+                ><th scope="col">Class</th><th scope="col">Schedule</th><th scope="col">Level</th
                 ><th scope="col">Learners</th></tr
               ></thead
             ><tbody>
@@ -210,6 +219,7 @@
   .study-material-table {
     width: 100%;
     border-collapse: collapse;
+    table-layout: fixed;
     text-align: left;
   }
   .study-material-table th,
@@ -224,7 +234,6 @@
     font-weight: 600;
   }
   .study-material-table tbody th {
-    min-width: 260px;
     font-weight: 600;
   }
   .study-material-empty-state {
@@ -250,6 +259,8 @@
   }
   .study-material-empty-state a {
     display: inline-flex;
+    min-height: 44px;
+    align-items: center;
     margin-top: 12px;
     color: var(--primary);
     font-weight: 600;

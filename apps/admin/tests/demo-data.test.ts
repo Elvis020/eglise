@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   createDemoAttendanceEvents,
   createDemoWelfareRecords,
+  createHostedDirectorySampleData,
   createLargeDemoData,
+  HOSTED_DEMO_PERSON_PREFIX,
   LARGE_DEMO_ATTENDANCE_EVENT_COUNT,
   LARGE_DEMO_PERSON_COUNT,
   LARGE_DEMO_WELFARE_RECORD_COUNT
@@ -160,5 +162,48 @@ describe('large local demo data', () => {
     expect(next.people[0].name).not.toBe('Changed');
     expect(next.attendanceEvents[0].attendeeIds.length).toBeGreaterThan(0);
     expect(next.welfareRecords[0].payments[0].amount).toBeGreaterThan(0);
+  });
+});
+
+describe('hosted directory sample activity', () => {
+  it('uses only active hosted identities and remains safe for sparse or empty directories', () => {
+    const hostedPeople = initialPeople.slice(0, 3).map((person, index) => ({
+      ...person,
+      id: `${HOSTED_DEMO_PERSON_PREFIX}${index + 1}`
+    }));
+    const sample = createHostedDirectorySampleData(hostedPeople, '2026-11-28');
+    const hostedIds = new Set(hostedPeople.map((person) => person.id));
+
+    expect(sample.attendanceEvents).toHaveLength(LARGE_DEMO_ATTENDANCE_EVENT_COUNT);
+    expect(sample.welfareRecords).toHaveLength(LARGE_DEMO_WELFARE_RECORD_COUNT);
+    expect(new Set(sample.attendanceEvents.map((event) => event.id)).size).toBe(
+      sample.attendanceEvents.length
+    );
+    expect(
+      sample.attendanceEvents.every((event) => event.sampleSource === 'hosted-directory')
+    ).toBe(true);
+    expect(sample.attendanceEvents.every((event) => !event.label.includes('demo'))).toBe(true);
+    expect(sample.attendanceEvents.every((event) => event.leader === 'Service team')).toBe(true);
+    expect(
+      sample.attendanceEvents.every(
+        (event) =>
+          event.history[0]?.note === 'Attendance event prepared for the connected directory.'
+      )
+    ).toBe(true);
+    expect(sample.welfareRecords.every((record) => !record.title.startsWith('Sample — '))).toBe(
+      true
+    );
+    expect(
+      sample.attendanceEvents.every(
+        (event) =>
+          new Set(event.attendeeIds).size === event.attendeeIds.length &&
+          event.attendeeIds.every((id) => hostedIds.has(id))
+      )
+    ).toBe(true);
+    expect(sample.welfareRecords.every((record) => hostedIds.has(record.personId))).toBe(true);
+    expect(createHostedDirectorySampleData([], '2026-11-28')).toEqual({
+      attendanceEvents: [],
+      welfareRecords: []
+    });
   });
 });

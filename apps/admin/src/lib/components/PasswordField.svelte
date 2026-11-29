@@ -107,12 +107,6 @@
     padding-right: 52px;
   }
 
-  input:focus {
-    outline: 0;
-    border-color: #6f8b75;
-    box-shadow: 0 0 0 2px rgb(49 84 59 / 12%);
-  }
-
   input[aria-invalid='true'],
   input[aria-invalid='true']:focus {
     border-color: var(--danger);

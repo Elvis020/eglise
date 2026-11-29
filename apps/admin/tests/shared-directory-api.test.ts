@@ -174,6 +174,57 @@ describe('shared People and Bible Study register', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('enrolls a selection in one versioned study write and rejects an invalid batch entirely', async () => {
+    await changePeople(event('people_editor', { type: 'create', person: details }));
+    await changePeople(
+      event(
+        'people_editor',
+        { type: 'create', person: { ...details, name: 'Second Learner', phone: '0241234568' } },
+        1
+      )
+    );
+    await changeStudy(
+      event('owner', {
+        type: 'create-class',
+        id: classId,
+        groupName: 'Foundations',
+        level: 1,
+        startsOn: '2025-01-31',
+        duration: 1,
+        durationUnit: 'calendar-months'
+      })
+    );
+    save.mockClear();
+
+    const command = {
+      type: 'enrol-members',
+      classId,
+      members: people.map((person) => ({ memberId: crypto.randomUUID(), personId: person.id })),
+      enrolledOn: '2025-02-10',
+      stageRemark: 'Joined together.'
+    };
+    const rejected = await changeStudy(
+      event(
+        'owner',
+        { ...command, members: [command.members[0], { memberId, personId: 'unknown-person' }] },
+        1
+      )
+    );
+
+    expect(rejected.status).toBe(400);
+    expect(save).not.toHaveBeenCalled();
+    expect(register.classes[0].members).toEqual([]);
+
+    const enrolled = await changeStudy(event('people_administrator', command, 1));
+
+    expect(enrolled.status).toBe(200);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect((await enrolled.json()).version).toBe(2);
+    expect(register.classes[0].members).toMatchObject(
+      command.members.map(({ personId }) => ({ personId, stageRemark: 'Joined together.' }))
+    );
+  });
+
   it('requires the current version and leaves an invalid import entirely unsaved', async () => {
     peopleVersion = 1;
 

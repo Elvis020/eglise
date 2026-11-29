@@ -1,273 +1,141 @@
 <script lang="ts">
-  import EgliseSelect, { type EgliseSelectOption } from '$lib/components/EgliseSelect.svelte';
-  import {
-    formatStudyDate,
-    type StudyClass,
-    type StudyClassMember,
-    type StudyCommand,
-    type StudyDecision
-  } from '$lib/study-classes';
+  import IconChevronRight from '@tabler/icons-svelte-runes/icons/chevron-right';
+  import IconPencil from '@tabler/icons-svelte-runes/icons/pencil';
+
+  import { formatStudyDate, type StudyClassMember } from '$lib/study-classes';
 
   let {
-    busy = false,
     due,
     member,
-    nextClasses,
-    oncommand,
-    personName,
-    studyClass
+    onopen,
+    personName
   }: {
-    busy?: boolean;
     due: boolean;
     member: StudyClassMember;
-    nextClasses: StudyClass[];
-    oncommand: (command: StudyCommand) => Promise<boolean>;
+    onopen: (member: StudyClassMember, trigger: HTMLButtonElement, focusRemark?: boolean) => void;
     personName: string;
-    studyClass: StudyClass;
   } = $props();
 
-  let editingRemark = $state(false);
-  let stageRemark = $state('');
-  let decisionRemark = $state('');
-  let selectedDestinationId = $state('');
-  const today = () => new Date().toISOString().slice(0, 10);
-  const destinationOptions = $derived<EgliseSelectOption[]>(
-    nextClasses.map((item) => ({
-      value: item.id,
-      label: `${item.groupName} · Level ${item.level}`
-    }))
-  );
+  function statusLabel(): string {
+    if (member.status === 'promoted') return 'Promoted';
+    if (member.status === 'graduated') return 'Graduated';
+    if (due) return 'Review due';
 
-  function outcomeLabel(decision: StudyDecision): string {
-    if (decision.decision === 'keep') return 'Stayed in this level';
-    if (decision.decision === 'promote') return 'Promoted to the next level';
-
-    return 'Graduated from Bible Study';
-  }
-
-  function startEditingRemark(): void {
-    stageRemark = member.stageRemark;
-    editingRemark = true;
-  }
-
-  async function saveStageRemark(): Promise<void> {
-    if (
-      await oncommand({
-        type: 'edit-member',
-        classId: studyClass.id,
-        memberId: member.id,
-        stageRemark: stageRemark.trim()
-      })
-    ) {
-      editingRemark = false;
-    }
-  }
-
-  async function record(decision: 'keep-member' | 'graduate-member'): Promise<void> {
-    if (
-      await oncommand({
-        type: decision,
-        classId: studyClass.id,
-        memberId: member.id,
-        decisionId: crypto.randomUUID(),
-        recordedOn: today(),
-        remark: decisionRemark.trim()
-      })
-    ) {
-      decisionRemark = '';
-    }
-  }
-
-  async function promote(): Promise<void> {
-    if (!selectedDestinationId) return;
-
-    if (
-      await oncommand({
-        type: 'promote-member',
-        classId: studyClass.id,
-        memberId: member.id,
-        decisionId: crypto.randomUUID(),
-        recordedOn: today(),
-        remark: decisionRemark.trim(),
-        destinationClassId: selectedDestinationId,
-        destinationMemberId: crypto.randomUUID(),
-        destinationStageRemark: '',
-        destinationEnrolledOn: today()
-      })
-    ) {
-      decisionRemark = '';
-      selectedDestinationId = '';
-    }
+    return 'Active';
   }
 </script>
 
-<article class="roster-row">
-  <div class="roster-summary">
-    <h3>{personName}</h3>
-    <p>
-      Level {member.stage} · enrolled {formatStudyDate(member.enrolledOn)} · {member.status ===
-      'active'
-        ? 'Active'
-        : member.status === 'promoted'
-          ? 'Promoted'
-          : 'Graduated'}
-    </p>
-    {#if editingRemark}
-      <div class="field">
-        <label for={`stage-remark-${member.id}`}>Stage remark <span>(optional)</span></label>
-        <textarea bind:value={stageRemark} id={`stage-remark-${member.id}`} maxlength="500" rows="3"
-        ></textarea>
-      </div>
-      <div class="inline-actions">
-        <button
-          class="button secondary"
-          disabled={busy}
-          onclick={() => (editingRemark = false)}
-          type="button">Cancel</button
-        >
-        <button class="button secondary" disabled={busy} onclick={saveStageRemark} type="button"
-          >Save stage remark</button
-        >
-      </div>
-    {:else}
-      {#if member.stageRemark}<p class="remark">Remark: {member.stageRemark}</p>{/if}
-      <button class="text-action" disabled={busy} onclick={startEditingRemark} type="button"
-        >Edit stage remark</button
+<tr class="record-row roster-member-row">
+  <th scope="row" data-label="Learner">
+    <button
+      class="record-row-title learner-button"
+      type="button"
+      onclick={(event) => onopen(member, event.currentTarget)}
+    >
+      <span>{personName}</span><span class="sr-only"> — view learner record</span>
+    </button>
+  </th>
+  <td data-label="Enrolled">{formatStudyDate(member.enrolledOn)}</td>
+  <td class="remark-cell" data-label="Remark"
+    ><span title={member.stageRemark}>{member.stageRemark || '—'}</span></td
+  >
+  <td data-label="Status">
+    <span class:review-due={due && member.status === 'active'} class="status-label"
+      >{statusLabel()}</span
+    >
+  </td>
+  <td data-label="Actions">
+    <div class="row-actions">
+      <button
+        aria-label={`Edit stage remark for ${personName}`}
+        class="icon-button"
+        type="button"
+        onclick={(event) => onopen(member, event.currentTarget, true)}
       >
-    {/if}
-  </div>
-
-  {#if member.status === 'active'}
-    <div class="roster-actions">
-      {#if due}
-        <div class="field">
-          <label for={`decision-remark-${member.id}`}>Decision remark <span>(optional)</span></label
-          >
-          <textarea bind:value={decisionRemark} id={`decision-remark-${member.id}`} rows="2"
-          ></textarea>
-        </div>
-        <button
-          class="button secondary"
-          disabled={busy}
-          onclick={() => record('keep-member')}
-          type="button">Keep in level</button
+        <IconPencil aria-hidden="true" size={17} stroke={2} /><span class="sr-only"
+          >Edit stage remark</span
         >
-        {#if studyClass.level < 3}
-          {#if nextClasses.length}
-            <div class="field">
-              <label for={`promotion-${member.id}`}>Next-level class</label>
-              <EgliseSelect
-                bind:value={selectedDestinationId}
-                disabled={busy}
-                id={`promotion-${member.id}`}
-                options={destinationOptions}
-              />
-            </div>
-            <button class="button secondary" disabled={busy} onclick={promote} type="button"
-              >Promote to selected class</button
-            >
-          {:else}
-            <p class="help">
-              Create a level {studyClass.level + 1} class before promoting this person.
-            </p>
-          {/if}
-        {:else}
-          <button
-            class="button secondary"
-            disabled={busy}
-            onclick={() => record('graduate-member')}
-            type="button">Graduate</button
-          >
-        {/if}
-      {:else}
-        <p class="help">Decisions become available on {formatStudyDate(studyClass.endsOn)}.</p>
-      {/if}
+      </button>
+      <button
+        aria-label={`Review ${personName}`}
+        class="icon-button"
+        type="button"
+        onclick={(event) => onopen(member, event.currentTarget)}
+      >
+        <IconChevronRight aria-hidden="true" size={18} stroke={2} /><span class="sr-only"
+          >Review learner</span
+        >
+      </button>
     </div>
-  {/if}
-
-  {#if member.decisions.length}
-    <details>
-      <summary>Stage history</summary>
-      <ol>
-        {#each member.decisions as decision (decision.id)}
-          <li>
-            <strong>{outcomeLabel(decision)}</strong> · {formatStudyDate(decision.recordedOn)}
-            {#if decision.remark}<span> — {decision.remark}</span>{/if}
-          </li>
-        {/each}
-      </ol>
-    </details>
-  {/if}
-</article>
+  </td>
+</tr>
 
 <style>
-  .roster-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(280px, 0.8fr);
-    gap: 16px;
-    padding: 16px 0;
-    border-bottom: 1px solid var(--border);
-  }
-  .roster-summary,
-  .roster-actions {
-    display: grid;
-    gap: 12px;
-    align-content: start;
-  }
-  h3,
-  p {
-    margin: 0;
-  }
-  .remark {
-    color: var(--text-secondary);
-  }
-  textarea {
-    width: 100%;
-    padding: 9px 11px;
-    border: 2px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface-raised);
-  }
-  textarea:focus {
-    outline: 0;
-    border-color: var(--primary);
-    box-shadow: 0 0 0 2px rgb(49 84 59 / 12%);
-  }
-  .inline-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .text-action {
-    justify-self: start;
+  .learner-button {
+    display: inline;
+    max-width: 100%;
     padding: 0;
+    overflow: hidden;
     border: 0;
-    color: var(--primary);
+    color: var(--text-primary);
     background: transparent;
     font: inherit;
-    font-weight: 600;
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    text-align: left;
+    text-decoration: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     cursor: pointer;
   }
-  .text-action:focus-visible {
-    outline: 2px solid var(--primary);
+  .learner-button:hover {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .learner-button:focus-visible,
+  .icon-button:focus-visible {
+    outline: 2px solid var(--info);
     outline-offset: 3px;
   }
-  details {
-    grid-column: 1 / -1;
+  .status-label {
+    color: var(--text-secondary);
   }
-  ol {
-    margin-bottom: 0;
-    padding-left: 20px;
+  .review-due {
+    color: var(--warning);
+    font-weight: 600;
+  }
+  .remark-cell span {
+    display: block;
+    max-width: 22rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .row-actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .icon-button {
+    display: inline-grid;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    color: var(--primary);
+    background: transparent;
+    place-items: center;
+    cursor: pointer;
+  }
+  .icon-button:hover {
+    background: var(--surface);
   }
   @media (max-width: 960px) {
-    .roster-row {
-      grid-template-columns: 1fr;
+    .row-actions {
+      justify-content: flex-start;
     }
-    .roster-actions .button {
-      width: 100%;
-      justify-content: center;
+    .icon-button {
+      width: 44px;
+      height: 44px;
     }
   }
 </style>

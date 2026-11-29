@@ -10,6 +10,7 @@
 
   import { isOnOrBefore, type Person } from '$lib/domain';
   import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
+  import PageSkeleton from '$lib/components/PageSkeleton.svelte';
   import { useAppShellContext } from '$lib/app-shell-context';
   import EgliseDatePicker from '$lib/components/EgliseDatePicker.svelte';
   import { updatePerson } from '$lib/people';
@@ -36,7 +37,7 @@
   const appShell = useAppShellContext();
   const workspace = usePeopleWorkspace();
   const peopleStore = workspace.people;
-  const loading = workspace.loading;
+  const ready = workspace.ready;
   const workspaceError = workspace.error;
   let saving = false;
 
@@ -351,7 +352,7 @@
           </div>
           <p class="help">Membership is recorded only after Assimilation and church recognition.</p>
           {#if membershipError}<p class="error" role="alert">{membershipError}</p>{/if}
-          <div class="form-actions membership-workflow-actions">
+          <div class="form-actions membership-workflow-actions mobile-task-actions">
             <a class="button secondary" href={`/people/${person.id}`}>
               <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
               Cancel
@@ -392,7 +393,7 @@
             </div>
           </div>
           {#if membershipError}<p class="error" role="alert">{membershipError}</p>{/if}
-          <div class="form-actions membership-workflow-actions">
+          <div class="form-actions membership-workflow-actions mobile-task-actions">
             <button class="button secondary" type="button" onclick={returnToAssimilation}>
               <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
               Back
@@ -416,7 +417,7 @@
             </div>
           </div>
           {#if membershipError}<p class="error" role="alert">{membershipError}</p>{/if}
-          <div class="form-actions membership-workflow-actions">
+          <div class="form-actions membership-workflow-actions mobile-task-actions">
             <button class="button secondary" type="button" onclick={returnToAssimilation}>
               <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
               Back
@@ -429,7 +430,7 @@
             This changes the record from recognised member to not recorded. The correction note
             remains visible.
           </p>
-          <div class="form-actions membership-workflow-actions">
+          <div class="form-actions membership-workflow-actions mobile-task-actions">
             <button class="button secondary" type="button" onclick={returnToRemovalNote}>
               <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
               Back
@@ -448,10 +449,8 @@
       </form>
     {/if}
   </section>
-{:else if $loading}
-  <section class="page">
-    <p class="status" role="status">Loading person record…</p>
-  </section>
+{:else if !$ready && !$workspaceError}
+  <PageSkeleton routeId="/people/[id]/membership" />
 {:else if $workspaceError}
   <section class="page">
     <div class="notice" role="alert">

@@ -117,6 +117,7 @@
   .care-school-topic-table {
     width: 100%;
     border-collapse: collapse;
+    table-layout: fixed;
     text-align: left;
   }
   .care-school-topic-table th,
@@ -131,7 +132,6 @@
     font-weight: 600;
   }
   .care-school-topic-table tbody th {
-    min-width: 260px;
     font-weight: 600;
   }
   .care-school-topic-empty-state {
@@ -157,6 +157,8 @@
   }
   .care-school-topic-empty-state a {
     display: inline-flex;
+    min-height: 44px;
+    align-items: center;
     margin-top: 12px;
     color: var(--primary);
     font-weight: 600;

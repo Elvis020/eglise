@@ -23,6 +23,13 @@ test('adds a visitor, checks them in and carries the calendar filter into a PDF 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/attendance/sample-sunday-service');
   await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
+  const attendeePagination = page.locator('.attendance-person-results + .directory-pagination');
+
+  await expect(attendeePagination).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Find a person' }).fill('No matching person');
+  await expect(attendeePagination).toHaveCount(0);
+  await page.getByRole('searchbox', { name: 'Find a person' }).fill('');
+  await expect(attendeePagination).toBeVisible();
   await page.getByRole('button', { name: 'Add person and check in' }).click();
   await page.getByLabel('Full name').fill('Mobile Visitor');
   await page.getByRole('button', { name: 'Save and check in' }).click();
@@ -73,6 +80,66 @@ test('keeps quick navigation on forms and uses browser history', async ({ page }
   await expect(quick).toBeVisible();
   await page.getByRole('link', { name: 'Add person', exact: true }).click();
   await expect(quick).toBeVisible();
+});
+
+test('returns to the current calendar period with a text action after Next', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-28T12:00:00Z'));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/reports?period=year&date=2026-11-28&page=2');
+  await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
+
+  const calendar = page.locator('.calendar-filter');
+  const next = calendar.getByRole('button', { name: 'Next period' });
+  const currentYear = calendar.getByRole('button', { name: 'This year', exact: true });
+
+  await expect(currentYear).toBeHidden();
+  const initialNextPosition = (await next.boundingBox())!.x;
+
+  await next.click();
+  await expect(page).toHaveURL(/period=year&date=2027-01-01$/);
+  await expect(currentYear).toBeVisible();
+  await expect(currentYear).toHaveCSS('border-top-width', '0px');
+  const currentNextPosition = (await next.boundingBox())!.x;
+
+  expect(currentNextPosition).toBeCloseTo(initialNextPosition, 0);
+  expect((await currentYear.boundingBox())!.x).toBeGreaterThan(currentNextPosition);
+  await expect(currentYear).toHaveCSS('text-decoration-line', 'none');
+  const restColor = await currentYear.evaluate((button) => getComputedStyle(button).color);
+
+  await currentYear.hover();
+  await expect(currentYear).toHaveCSS('text-decoration-line', 'underline');
+  await expect(currentYear).not.toHaveCSS('color', restColor);
+  await currentYear.click();
+  await expect(page).toHaveURL(/period=year&date=2026-11-28$/);
+  await expect(currentYear).toBeHidden();
+  await expect(next).toBeFocused();
+
+  await page.setViewportSize({ width: 320, height: 730 });
+  await page.goto('/reports?period=week&date=2026-11-24#report-events');
+  await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
+
+  const today = calendar.getByRole('button', { name: 'Today', exact: true });
+
+  await expect(today).toBeVisible();
+  expect((await today.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await today.click();
+  await expect(page).toHaveURL(/period=week&date=2026-11-28#report-events$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('offers an in-app create event action when the open register is empty', async ({ page }) => {
+  await page.goto('/attendance?period=month&date=2021-01-01');
+
+  const openEvents = page.getByRole('region', { name: 'Open events' });
+  const create = openEvents.getByRole('link', { name: 'Create an event', exact: true });
+
+  await expect(openEvents.getByText(/No open events/)).toBeVisible();
+  await expect(create).toHaveClass(/button/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(create).toBeVisible();
+  expect((await create.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await create.click();
+  await expect(page).toHaveURL(/\/attendance\/new/);
 });
 
 test('paginates completed attendance events and keeps the table row a native event link', async ({
@@ -130,7 +197,9 @@ test('paginates completed attendance events and keeps the table row a native eve
   await expect(page).toHaveURL(new RegExp(`${eventHref}$`));
 });
 
-test('keeps mobile content and the same document during workspace navigation', async ({ page }) => {
+test('keeps mobile navigation and the same document during workspace navigation', async ({
+  page
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/people');
   await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
@@ -152,15 +221,15 @@ test('keeps mobile content and the same document during workspace navigation', a
   const navigation = quick.getByRole('link', { name: 'Settings' }).click();
 
   try {
-    await expect(page.locator('.route-progress')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'People directory' })).toBeInViewport();
+    await expect(page.locator('.route-skeleton-navigation')).toBeInViewport();
+    await expect(page.getByRole('heading', { name: 'People directory' })).toBeHidden();
     await expect(quick).toBeInViewport();
   } finally {
     release();
   }
   await navigation;
   await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.locator('.route-progress')).toHaveCount(0);
+  await expect(page.locator('.route-skeleton-navigation')).toHaveCount(0);
   await expect(quick.getByRole('link', { name: 'Settings' })).toHaveCSS(
     'text-decoration-line',
     'none'
@@ -262,6 +331,49 @@ test('paginates report events, preserves the report page, and keeps the PDF peri
   await eventLink.click();
   await expect(page).toHaveURL(/\/reports\/[^?]+\?period=year&date=2026-11-28&page=2/);
   await expect(page.getByRole('heading', { name: 'Individual attendees' })).toBeVisible();
+
+  const attendeeSection = page.getByRole('region', { name: 'Individual attendees' });
+  const attendeeTable = attendeeSection.getByRole('table');
+  const attendeePagination = attendeeSection.locator('.directory-pagination');
+
+  await expect(attendeeTable.getByRole('columnheader')).toHaveText([
+    'Person',
+    'Type',
+    'Neighbourhood'
+  ]);
+  await expect(attendeeTable.locator('tbody tr')).toHaveCount(12);
+  const firstAttendee = await attendeeTable.locator('tbody tr').first().innerText();
+
+  await expect(attendeePagination.getByRole('button', { name: 'Previous' })).toBeDisabled();
+  await attendeePagination.getByRole('button', { name: 'Next' }).click();
+  await expect(attendeePagination.locator('[aria-current="page"]')).toHaveText(/Page 2 of /);
+  await expect(attendeeTable.locator('tbody tr').first()).not.toHaveText(firstAttendee);
+  await expect(page).toHaveURL(/period=year&date=2026-11-28&page=2$/);
+  const eventDownloadPromise = page.waitForEvent('download');
+
+  await page.getByRole('button', { name: 'Download PDF' }).click();
+  const eventDownload = await eventDownloadPromise;
+
+  expect(eventDownload.suggestedFilename()).toMatch(/^attendance-\d{4}-\d{2}-\d{2}-.+\.pdf$/);
+  expect((await readFile((await eventDownload.path())!)).subarray(0, 8).toString()).toBe(
+    '%PDF-1.4'
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1)).toBe(
+    true
+  );
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(attendeePagination).toBeVisible();
+  await expect(attendeeTable.locator('tbody tr')).toHaveCount(5);
+  const mobileRow = attendeeTable.locator('tbody tr').first();
+
+  expect((await mobileRow.locator('th').boundingBox())!.width).toBeCloseTo(
+    (await mobileRow.boundingBox())!.width,
+    0
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
   await page
     .getByRole('navigation', { name: 'Breadcrumb' })
     .getByRole('link', { name: 'Reports' })
@@ -273,6 +385,25 @@ test('paginates report events, preserves the report page, and keeps the PDF peri
   await expect(page).toHaveURL(/date=2025/);
   await expect(page).not.toHaveURL(/page=/);
   await expect(pagination.locator('[aria-current="page"]')).not.toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/reports\?period=year&date=2026-11-28&page=2/);
+
+  const footer = frame.locator('.records-table-pagination');
+
+  await pagination.getByRole('button', { name: 'Next' }).click();
+  await expect(pagination.getByText('Showing 17–19 of 19 records')).toBeVisible();
+
+  const frameBounds = (await frame.boundingBox())!;
+  const bodyBounds = (await frame.locator('.records-table-scroll').boundingBox())!;
+  const footerBounds = (await footer.boundingBox())!;
+  const lastRowBounds = (await frame.locator('tbody tr').last().boundingBox())!;
+
+  expect(lastRowBounds.y + lastRowBounds.height).toBeCloseTo(footerBounds.y, 0);
+  expect(bodyBounds.y + bodyBounds.height).toBeCloseTo(footerBounds.y, 0);
+  expect(footerBounds.y + footerBounds.height).toBeCloseTo(
+    frameBounds.y + frameBounds.height - 1,
+    0
+  );
   await page.goBack();
   await expect(page).toHaveURL(/\/reports\?period=year&date=2026-11-28&page=2/);
 
@@ -319,6 +450,8 @@ test.describe('desktop with classic scrollbars', () => {
     await expect(signedInAdministrator).toHaveCount(1);
     await expect(mainContent).toHaveCount(1);
     await expect(mainContent).toBeVisible();
+    await expect(page.locator('body')).toHaveCSS('overflow-y', 'auto');
+    await expect(page.locator('html')).toHaveCSS('scrollbar-gutter', 'stable');
 
     const result = await page.evaluate(() => {
       const main = document.getElementById('main-content');
@@ -353,16 +486,55 @@ test.describe('desktop with classic scrollbars', () => {
         initial,
         initiallyFits,
         overflowsWithSpacer,
-        withOverflow,
-        gutterWidth: window.innerWidth - root.clientWidth
+        withOverflow
       };
     });
 
-    expect(result.gutterWidth).toBe(19);
     expect(result.initiallyFits).toBe(true);
     expect(result.overflowsWithSpacer).toBe(true);
     expect(result.fitsAfterRemoval).toBe(true);
     expect(result.withOverflow).toEqual(result.initial);
     expect(result.afterRemoval).toEqual(result.initial);
   });
+});
+
+test('keeps mobile check-in results within easy reach and available for immediate correction', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto('/attendance/sample-sunday-service');
+  await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
+  const search = page.getByRole('searchbox', { name: 'Find a person' });
+  const filterToggle = page.getByRole('button', { name: 'Filter by first letter', exact: true });
+  const initials = page.getByRole('group', { name: 'Filter people by first letter' });
+
+  await expect(initials).toBeHidden();
+  await filterToggle.click();
+  await expect(initials).toBeVisible();
+  await filterToggle.click();
+  await expect(initials).toBeHidden();
+
+  await search.fill('No matching person');
+  const clear = page.getByRole('button', { name: 'Clear search', exact: true });
+
+  expect((await clear.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+  await clear.click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+
+  await search.fill('Owusu');
+  const result = page.locator('.attendance-person-result').filter({ hasText: 'Ama Owusu' });
+
+  await expect(result).toBeVisible();
+  if (await result.getByRole('button', { name: 'Undo check-in', exact: true }).isVisible()) {
+    await result.getByRole('button', { name: 'Undo check-in', exact: true }).click();
+  }
+
+  const checkIn = result.getByRole('button', { name: 'Check in', exact: true });
+
+  expect((await checkIn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await checkIn.click();
+  await expect(search).toHaveValue('Owusu');
+  await result.getByRole('button', { name: 'Undo check-in', exact: true }).click();
+  await expect(checkIn).toBeFocused();
 });

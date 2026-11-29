@@ -109,7 +109,7 @@
         </div>
       </div>
       {#if eventError}<p class="field-error" role="alert">{eventError}</p>{/if}
-      <div class="form-actions attendance-form-actions">
+      <div class="form-actions attendance-form-actions mobile-task-actions">
         <button class="button primary" type="submit"
           ><IconPlus aria-hidden="true" size={18} stroke={1.8} />Create event</button
         >

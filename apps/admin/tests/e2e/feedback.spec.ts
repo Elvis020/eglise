@@ -261,8 +261,16 @@ test('counts unseen cases per reader and preserves the conversation across deskt
     inbox.getByText('I agree. The filter is hard to find.', { exact: true })
   ).toBeVisible();
   await page.screenshot({ path: 'test-results/feedback-thread-390.png' });
-  await inbox.getByRole('button', { name: 'Mark resolved' }).click();
-  await inbox.getByRole('button', { name: 'Confirm resolved' }).click();
+  const markResolved = inbox.getByRole('button', { name: 'Mark resolved' });
+  const keepOpen = inbox.getByRole('button', { name: 'Keep open' });
+
+  await markResolved.click();
+  await expect(keepOpen).toBeFocused();
+  await expect(inbox.getByText('Resolve this feedback?', { exact: true })).toBeVisible();
+  await keepOpen.click();
+  await expect(markResolved).toBeFocused();
+  await markResolved.click();
+  await inbox.getByRole('button', { name: 'Resolve feedback' }).click();
   await expect(page.getByRole('dialog').getByText('Resolved', { exact: true })).toBeVisible();
   await page.goto('/people');
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
@@ -351,6 +359,19 @@ test('paginates desktop feedback into a drawer and preserves the inbox context a
   await expect(pagination).toContainText('Page 2 of 2');
   await expect(inbox.getByRole('row')).toHaveCount(2);
 
+  const frame = page.locator('.feedback-inbox-content .records-table-frame');
+  const frameBounds = (await frame.boundingBox())!;
+  const bodyBounds = (await register.boundingBox())!;
+  const footerBounds = (await frame.locator('.records-table-pagination').boundingBox())!;
+  const lastRowBounds = (await inbox.locator('tbody tr').last().boundingBox())!;
+
+  expect(lastRowBounds.y + lastRowBounds.height).toBeCloseTo(footerBounds.y, 0);
+  expect(bodyBounds.y + bodyBounds.height).toBeCloseTo(footerBounds.y, 0);
+  expect(footerBounds.y + footerBounds.height).toBeCloseTo(
+    frameBounds.y + frameBounds.height - 1,
+    0
+  );
+
   const threadRow = inbox.locator('.feedback-inbox-row', { hasText: 'Seed feedback 11' });
   const threadLink = threadRow.locator('a.feedback-row-link');
   const areaCell = threadRow.getByText('Attendance', { exact: true });
@@ -420,6 +441,7 @@ test('paginates desktop feedback into a drawer and preserves the inbox context a
   const reply = drawer.getByLabel('Reply', { exact: true });
 
   await reply.fill('A mobile reply draft survives a reload.');
+  await expect(reply).toHaveCSS('outline-color', 'rgb(184, 99, 69)');
   await page.reload();
   await expect(page.getByLabel('Reply', { exact: true })).toHaveValue(
     'A mobile reply draft survives a reload.'
@@ -457,6 +479,8 @@ test('steps through desktop conversations without replacing the inbox context', 
   const reply = drawer.getByLabel('Reply', { exact: true });
 
   await reply.focus();
+  await expect(reply).toHaveCSS('outline-style', 'solid');
+  await expect(reply).toHaveCSS('outline-color', 'rgb(184, 99, 69)');
   await page.keyboard.press('ArrowLeft');
   await expect(page).toHaveURL(/thread=seed-feedback-03/);
   await expect(previous).toBeEnabled();

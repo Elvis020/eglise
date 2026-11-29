@@ -7,6 +7,8 @@ import { people as pilotPeople } from '$lib/people';
 
 type PeopleWorkspaceScope = {
   isPrototype: () => boolean;
+  canCreate?: () => boolean;
+  onLoaded?: (people: Person[]) => void;
 };
 
 type PeopleResponse = {
@@ -21,9 +23,11 @@ export type PeopleCommandResult = {
 
 export type PeopleWorkspace = {
   people: Readable<Person[]>;
+  ready: Readable<boolean>;
   loading: Readable<boolean>;
   error: Readable<string>;
   readonly isPrototype: boolean;
+  readonly canCreate: boolean;
   execute: (command: PeopleCommand) => Promise<PeopleCommandResult>;
   reload: () => Promise<void>;
 };
@@ -50,6 +54,7 @@ async function responseError(response: Response): Promise<Error> {
 
 export function createPeopleWorkspace(scope: PeopleWorkspaceScope): PeopleWorkspaceController {
   const people = writable<Person[]>(emptyPeople());
+  const ready = writable(scope.isPrototype());
   const loading = writable(false);
   const error = writable('');
   let version: number | undefined;
@@ -63,6 +68,7 @@ export function createPeopleWorkspace(scope: PeopleWorkspaceScope): PeopleWorksp
     requestId += 1;
     version = undefined;
     people.set(emptyPeople());
+    ready.set(scope.isPrototype());
     loading.set(false);
     error.set('');
   }
@@ -86,6 +92,8 @@ export function createPeopleWorkspace(scope: PeopleWorkspaceScope): PeopleWorksp
 
       people.set(result.people);
       version = result.version;
+      ready.set(true);
+      scope.onLoaded?.(result.people);
     } catch (reason) {
       if (!isCurrent(currentRequestId)) return;
 
@@ -163,7 +171,11 @@ export function createPeopleWorkspace(scope: PeopleWorkspaceScope): PeopleWorksp
     get isPrototype(): boolean {
       return scope.isPrototype();
     },
+    get canCreate(): boolean {
+      return scope.canCreate?.() ?? scope.isPrototype();
+    },
     people: scope.isPrototype() ? pilotPeople : readonly(people),
+    ready: readonly(ready),
     reload,
     reset
   };

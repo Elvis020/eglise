@@ -366,3 +366,44 @@ test('custom welfare dropdown-only edits trigger the unsaved guard', async ({ pa
   await page.getByRole('option', { name: 'Emergency assistance', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'Repeat', exact: true })).toHaveCount(0);
 });
+
+test('keeps mobile form actions reachable above navigation and clears them while typing', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto('/people/add');
+  const saveButton = page.getByRole('button', { name: 'Save person', exact: true });
+  const name = page.getByLabel('Full name', { exact: true });
+  const navigation = page.getByRole('navigation', { name: 'Mobile quick navigation' });
+  const actions = page.locator('.mobile-task-actions');
+
+  await expect(navigation.getByRole('link', { name: 'Home' })).toHaveAttribute(
+    'aria-current',
+    'page'
+  );
+  await expect(actions).toHaveCSS('position', 'sticky');
+  await expect(saveButton).toBeInViewport();
+  const [saveBounds, navigationBounds] = await Promise.all([
+    saveButton.boundingBox(),
+    navigation.boundingBox()
+  ]);
+
+  expect(saveBounds!.height).toBeGreaterThanOrEqual(44);
+  expect(saveBounds!.y).toBeGreaterThan(450);
+  expect(saveBounds!.y + saveBounds!.height).toBeLessThanOrEqual(navigationBounds!.y);
+  await expect(
+    saveButton.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+
+      return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    })
+  ).resolves.toBe(true);
+
+  await name.focus();
+  await expect(actions).not.toHaveCSS('position', 'sticky');
+  await name.press('Tab');
+  await page.locator('h1').focus();
+  await expect(actions).toHaveCSS('position', 'sticky');
+  await page.setViewportSize({ width: 740, height: 390 });
+  await expect(actions).not.toHaveCSS('position', 'sticky');
+});

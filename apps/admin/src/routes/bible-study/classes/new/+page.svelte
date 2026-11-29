@@ -7,6 +7,7 @@
   const workspace = useStudyWorkspace();
   const workspaceError = workspace.error;
   const workspaceLoading = workspace.loading;
+  const workspaceReady = workspace.ready;
   let error = $state('');
   let saving = $state(false);
   let draft = $state<StudyClassDraft>({
@@ -19,7 +20,7 @@
   });
 
   async function save(): Promise<void> {
-    if (!workspace.canManage || saving || (!workspace.isPilot && $workspaceLoading)) return;
+    if (!workspace.canManage || saving || (!workspace.isPilot && !$workspaceReady)) return;
 
     error = '';
     if (!draft.groupName.trim() || !draft.startsOn || draft.duration < 1) {
@@ -72,7 +73,7 @@
     <a class="button secondary" href="/bible-study">Return to Bible Study</a>
   {:else}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    {#if !workspace.isPilot && ($workspaceLoading || $workspaceError)}
+    {#if !workspace.isPilot && (!$workspaceReady || $workspaceError)}
       <div class="notice" role={$workspaceError ? 'alert' : 'status'}>
         <p>
           {$workspaceError ||
@@ -89,8 +90,9 @@
     <div class="panel">
       <StudyClassForm
         bind:draft
-        disabled={saving || (!workspace.isPilot && $workspaceLoading)}
+        disabled={saving}
         onsubmit={save}
+        submitDisabled={!workspace.isPilot && !$workspaceReady}
         submitLabel={saving ? 'Creating class…' : 'Create class'}
       />
     </div>

@@ -98,11 +98,7 @@ test('uses directory totals as working type filters', async ({ page }) => {
   ).toBeVisible();
   await expect(summary.locator('[data-summary="visitors"]')).toContainText('Visitors');
   await expect(summary.locator('[data-summary="first-timers"]')).toContainText('First-timers');
-  const heatmap = summary.locator('[data-summary="neighbourhood-heatmap"]');
-
-  await expect(heatmap).toBeDisabled();
-  await expect(heatmap).toContainText('Neighbourhood heatmap');
-  await expect(heatmap).toContainText('Coming soon');
+  await expect(summary.getByText('Neighbourhood heatmap')).toHaveCount(0);
 
   await next.click();
   await expect(page.getByText('Showing 11–20 of 25 records')).toBeVisible();
@@ -121,6 +117,14 @@ test('uses directory totals as working type filters', async ({ page }) => {
   await expect(membership).toHaveText('Not members');
   await expect(page.getByRole('button', { name: 'Clear filters' })).toBeVisible();
 
+  await membership.click();
+  await page.getByRole('option', { name: 'Visitors', exact: true }).click();
+  await expect(membership).toHaveText('Visitors');
+  await expect(summary.locator('[data-summary="visitors"]')).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(summary.locator('[data-summary="directory"]')).toHaveAttribute(
     'aria-pressed',
@@ -134,7 +138,7 @@ test('uses directory totals as working type filters', async ({ page }) => {
     viewportWidth: document.documentElement.clientWidth
   }));
 
-  expect(pageLayout.documentWidth).toBe(pageLayout.viewportWidth);
+  expect(pageLayout.documentWidth).toBeLessThanOrEqual(pageLayout.viewportWidth);
 });
 
 test('uses a decorative profile placeholder beside each visible person name', async ({ page }) => {
@@ -230,7 +234,7 @@ test('collapses desktop navigation while preserving active module semantics', as
     };
   });
 
-  expect(layout.documentWidth).toBe(layout.viewportWidth);
+  expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
   expect(layout.transform).toBe('none');
   expect(layout.clipPath).toBe('none');
 
@@ -742,15 +746,22 @@ test('anchors the sample import prompt to the bottom of the directory workspace'
 
   const footerPosition = await page.evaluate(() => {
     const content = document.querySelector<HTMLElement>('#main-content');
+    const directoryPanel = document.querySelector<HTMLElement>('.directory-page > .panel');
+    const pagination = document.querySelector<HTMLElement>('.directory-page .directory-pagination');
     const prompt = document.querySelector<HTMLElement>('.directory-page .import-prompt');
 
     return {
       contentBottom: content?.getBoundingClientRect().bottom ?? 0,
+      panelBottom: directoryPanel?.getBoundingClientRect().bottom ?? 0,
+      paginationBottom: pagination?.getBoundingClientRect().bottom ?? 0,
       promptBottom: prompt?.getBoundingClientRect().bottom ?? 0
     };
   });
 
   expect(footerPosition.promptBottom).toBeCloseTo(footerPosition.contentBottom, 0);
+  expect(
+    Math.abs(footerPosition.paginationBottom - (footerPosition.panelBottom - 16))
+  ).toBeLessThanOrEqual(1);
 });
 
 test('keeps fixed ten-row pagination on a tall desktop while keeping the directory footer visible', async ({
@@ -785,7 +796,7 @@ test('keeps fixed ten-row pagination on a tall desktop while keeping the directo
     };
   });
 
-  expect(fittedLayout.documentWidth).toBe(fittedLayout.viewportWidth);
+  expect(fittedLayout.documentWidth).toBeLessThanOrEqual(fittedLayout.viewportWidth);
   expect(fittedLayout.actionRight).toBeGreaterThan(fittedLayout.contentRight - 72);
 });
 
@@ -837,17 +848,17 @@ test('uses a single thin forest focus cue for directory inputs and comboboxes', 
   );
 
   await search.focus();
-  await expect(search).toHaveCSS('outline-style', 'none');
-  await expect(search).toHaveCSS('box-shadow', 'rgba(49, 84, 59, 0.12) 0px 0px 0px 2px');
+  await expect(search).toHaveCSS('outline-style', 'solid');
+  await expect(search).toHaveCSS('outline-color', 'rgb(184, 99, 69)');
   await expect(search).toHaveCSS('border-top-width', '2px');
-  await expect(search).toHaveCSS('border-top-color', 'rgb(111, 139, 117)');
+  await expect(search).toHaveCSS('border-top-color', 'rgb(184, 99, 69)');
   await expect(search).toHaveJSProperty('offsetHeight', Math.round(searchHeightBeforeFocus));
 
   await membership.focus();
-  await expect(membership).toHaveCSS('outline-style', 'none');
-  await expect(membership).toHaveCSS('box-shadow', 'rgba(49, 84, 59, 0.12) 0px 0px 0px 2px');
+  await expect(membership).toHaveCSS('outline-style', 'solid');
+  await expect(membership).toHaveCSS('outline-color', 'rgb(184, 99, 69)');
   await expect(membership).toHaveCSS('border-top-width', '2px');
-  await expect(membership).toHaveCSS('border-top-color', 'rgb(111, 139, 117)');
+  await expect(membership).toHaveCSS('border-top-color', 'rgb(184, 99, 69)');
   await expect(membership).toHaveJSProperty(
     'offsetHeight',
     Math.round(membershipHeightBeforeFocus)
@@ -1109,8 +1120,12 @@ test('records then corrects a membership record with a removal note', async ({ p
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'Save membership record' }).click();
   await expect(page.getByText('Membership record saved.')).toBeVisible();
-  await expect(page.getByText('1 Sept 2026')).toBeVisible();
-  await expect(page.getByText('30 Sept 2026', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 Sept 2026', { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole('region', { name: 'Relationship roadmap' }).getByText('30 Sept 2026', {
+      exact: true
+    })
+  ).toBeVisible();
 
   await page.getByRole('link', { name: 'Correct membership' }).click();
   await expect(page).toHaveURL('/people/kojo-boateng/membership');
@@ -1384,6 +1399,13 @@ test('keeps uploaded-record review and duplicate controls within mobile and tabl
   });
   await expect(page.getByRole('heading', { name: 'Review workbook rows' })).toBeVisible();
   await expect(page.getByText('Phone number needs correction.')).toBeVisible();
+  const confirm = page.getByRole('button', { name: 'Confirm import' });
+  const help = page.locator('#confirm-import-help');
+
+  await expect(confirm).toBeDisabled();
+  await expect(help).toHaveText(/Decide how to handle 1 matching\s+name/);
+  await confirm.scrollIntoViewIfNeeded();
+  await expect(help).toBeInViewport();
   await page.getByLabel('Create separately').check();
   for (const width of [320, 390, 960]) {
     await page.setViewportSize({ width, height: 844 });

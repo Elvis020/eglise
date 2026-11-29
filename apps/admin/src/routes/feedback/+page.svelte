@@ -1,5 +1,6 @@
 <script lang="ts">
   import FeedbackWorkspace from '$lib/components/FeedbackWorkspace.svelte';
+  import PageSkeleton from '$lib/components/PageSkeleton.svelte';
   import { useFeedbackWorkspaceContext } from '$lib/feedback-context';
 
   const feedbackWorkspace = useFeedbackWorkspaceContext();
@@ -12,5 +13,5 @@
     <FeedbackWorkspace {context} onunreadchange={feedbackWorkspace.updateUnread} />
   {/key}
 {:else}
-  <section class="page"><p class="status" role="status">Loading feedback…</p></section>
+  <PageSkeleton routeId="/feedback" />
 {/if}

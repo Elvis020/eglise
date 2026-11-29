@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { buildAttendanceReport } from '$lib/reports';
 import type { AttendanceEvent } from '$lib/attendance';
+import { eventPdfFilename, reportLines } from '$lib/report-pdf';
 
 const events: AttendanceEvent[] = [
   {
@@ -62,5 +63,21 @@ describe('attendance reporting', () => {
     expect(report.end).toBe('2026-10-11');
     expect(report.events.map((event) => event.id)).toEqual(['completed-with-both-sources']);
     expect(buildAttendanceReport(events, 'month', '2026-08-01').events).toEqual([]);
+  });
+
+  it('keeps hosted activity export copy neutral', () => {
+    const report = buildAttendanceReport(
+      [{ ...events[0], sampleSource: 'hosted-directory' }],
+      'month',
+      '2026-10-11'
+    );
+
+    expect(reportLines(report, [])).not.toContain(
+      'Sample activity from the hosted synthetic directory is included in these totals.'
+    );
+  });
+
+  it('gives each event download a date and readable event title', () => {
+    expect(eventPdfFilename(events[0])).toBe('attendance-2026-10-05-sunday-service.pdf');
   });
 });

@@ -67,7 +67,7 @@
         ></textarea>
       </div>
     </div>
-    <div class="form-actions care-school-topic-entry-actions">
+    <div class="form-actions care-school-topic-entry-actions mobile-task-actions">
       <a class="button secondary" href="/care-school"
         ><IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />Cancel</a
       >
@@ -100,12 +100,6 @@
     border-radius: 8px;
     color: var(--text-primary);
     background: #fffdf8;
-    resize: vertical;
-  }
-  .care-school-topic-entry-form textarea:focus {
-    outline: 0;
-    border-color: #6f8b75;
-    box-shadow: 0 0 0 2px rgb(49 84 59 / 12%);
   }
   .care-school-topic-entry-actions {
     justify-content: flex-end;
