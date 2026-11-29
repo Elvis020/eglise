@@ -118,7 +118,7 @@
           <textarea bind:value={summary} id="announcement-summary" rows="3"></textarea>
         </div>
       </div>
-      <div class="form-actions mobile-task-actions">
+      <div class="form-actions">
         <button class="button primary" type="submit">
           <IconPlus aria-hidden="true" size={18} stroke={1.8} />Save draft
         </button>
@@ -129,17 +129,23 @@
   <section aria-labelledby="announcement-register-title" class="announcements-register">
     <p class="eyebrow">Register</p>
     <h2 id="announcement-register-title">Drafts awaiting review</h2>
-    <div role="list">
-      {#each $announcements as announcement}
-        <article role="listitem">
-          <strong>{announcement.title}</strong>
-          <span>{announcement.summary}</span>
-          <small>
-            {audienceLabels[announcement.audience]} · {channelLabels[announcement.channel]}
-          </small>
-        </article>
-      {/each}
-    </div>
+    {#if $announcements.length === 0}
+      <p class="empty-state-copy">
+        No announcement drafts yet. Save one above to review with staff.
+      </p>
+    {:else}
+      <div role="list">
+        {#each $announcements as announcement}
+          <article role="listitem">
+            <strong>{announcement.title}</strong>
+            <span>{announcement.summary}</span>
+            <small>
+              {audienceLabels[announcement.audience]} · {channelLabels[announcement.channel]}
+            </small>
+          </article>
+        {/each}
+      </div>
+    {/if}
   </section>
 
   <section aria-labelledby="announcement-decisions-title" class="announcements-decisions">
@@ -184,10 +190,7 @@
 <style>
   .announcements-page {
     display: grid;
-    width: 100%;
-    max-width: none;
     gap: 40px;
-    margin: 0;
   }
   .announcements-page-head,
   .announcements-boundary,
@@ -284,7 +287,7 @@
     border: 2px solid var(--border);
     border-radius: 8px;
     color: var(--text-primary);
-    background: #fffdf8;
+    background: var(--surface-raised);
     font: inherit;
   }
   .announcements-register {
@@ -309,7 +312,6 @@
   }
   .announcements-register small {
     font-size: 14px;
-    text-transform: capitalize;
   }
   @media (max-width: 960px) {
     .announcements-page {

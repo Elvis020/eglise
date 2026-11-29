@@ -1,4 +1,5 @@
 <script lang="ts">
+  import IconAlertCircle from '@tabler/icons-svelte-runes/icons/alert-circle';
   import IconChevronRight from '@tabler/icons-svelte-runes/icons/chevron-right';
   import IconPencil from '@tabler/icons-svelte-runes/icons/pencil';
 
@@ -40,9 +41,12 @@
     ><span title={member.stageRemark}>{member.stageRemark || '—'}</span></td
   >
   <td data-label="Status">
-    <span class:review-due={due && member.status === 'active'} class="status-label"
-      >{statusLabel()}</span
-    >
+    <span class:review-due={due && member.status === 'active'} class="status-label">
+      {#if due && member.status === 'active'}
+        <IconAlertCircle aria-hidden="true" size={15} stroke={2} />
+      {/if}
+      <span>{statusLabel()}</span>
+    </span>
   </td>
   <td data-label="Actions">
     <div class="row-actions">
@@ -52,9 +56,7 @@
         type="button"
         onclick={(event) => onopen(member, event.currentTarget, true)}
       >
-        <IconPencil aria-hidden="true" size={17} stroke={2} /><span class="sr-only"
-          >Edit stage remark</span
-        >
+        <IconPencil aria-hidden="true" size={17} stroke={2} />
       </button>
       <button
         aria-label={`Review ${personName}`}
@@ -62,9 +64,7 @@
         type="button"
         onclick={(event) => onopen(member, event.currentTarget)}
       >
-        <IconChevronRight aria-hidden="true" size={18} stroke={2} /><span class="sr-only"
-          >Review learner</span
-        >
+        <IconChevronRight aria-hidden="true" size={18} stroke={2} />
       </button>
     </div>
   </td>
@@ -72,7 +72,8 @@
 
 <style>
   .learner-button {
-    display: inline;
+    display: inline-flex;
+    align-items: center;
     max-width: 100%;
     padding: 0;
     overflow: hidden;
@@ -97,10 +98,13 @@
     outline-offset: 3px;
   }
   .status-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     color: var(--text-secondary);
   }
   .review-due {
-    color: var(--warning);
+    color: #7c5312;
     font-weight: 600;
   }
   .remark-cell span {
@@ -130,6 +134,9 @@
     background: var(--surface);
   }
   @media (max-width: 960px) {
+    .learner-button {
+      min-height: 44px;
+    }
     .row-actions {
       justify-content: flex-start;
     }

@@ -68,8 +68,10 @@
 
     const bounds = trigger.getBoundingClientRect();
     const navigation = document.querySelector('.mobile-bottom-navigation')?.getBoundingClientRect();
+    const topbar = document.querySelector('.mobile-topbar')?.getBoundingClientRect();
     const visualViewport = window.visualViewport;
-    const viewportTop = visualViewport?.offsetTop ?? 0;
+    const baseTop = visualViewport?.offsetTop ?? 0;
+    const viewportTop = topbar?.height ? Math.max(baseTop, topbar.bottom) : baseTop;
     const viewportBottom = visualViewport
       ? visualViewport.offsetTop + visualViewport.height - 8
       : window.innerHeight - 8;
@@ -116,7 +118,11 @@
     await tick();
     position();
 
-    const field = creating ? root?.querySelector<HTMLInputElement>('.inline-person input') : search;
+    const field = creating
+      ? root?.querySelector<HTMLElement>(
+          '.inline-person button[role="combobox"], .inline-person input'
+        )
+      : search;
 
     field?.focus({ preventScroll: true });
   }
@@ -359,7 +365,7 @@
   }
   .study-people-menu {
     position: fixed;
-    z-index: 30;
+    z-index: 40;
     display: flex;
     box-sizing: border-box;
     margin: 0;
@@ -383,8 +389,6 @@
   }
   .study-people-menu-header h3 {
     margin: 0;
-  }
-  .study-people-menu-header h3 {
     font-family: var(--font-display);
     font-size: 20px;
     font-weight: 400;
@@ -441,7 +445,7 @@
   }
   .study-people-results small {
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: 14px;
     font-style: normal;
   }
   .study-people-menu-footer {

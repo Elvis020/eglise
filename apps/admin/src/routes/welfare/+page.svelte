@@ -185,6 +185,13 @@
   function handlePaymentDialogClose(): void {
     selectedPayment = null;
     error = '';
+    const trigger = paymentTrigger;
+
+    paymentTrigger = null;
+    void tick().then(() => {
+      if (trigger?.isConnected) trigger.focus();
+      else document.querySelector<HTMLInputElement>('#welfare-search')?.focus();
+    });
   }
 
   function closePaymentDialog(): void {
@@ -202,11 +209,6 @@
     }
 
     paymentDialog.close();
-    selectedPayment = null;
-    await tick();
-    if (paymentTrigger?.isConnected) paymentTrigger.focus();
-    else document.querySelector<HTMLInputElement>('#welfare-search')?.focus();
-    paymentTrigger = null;
     showToast('Support payment recorded.');
   }
 
@@ -235,6 +237,7 @@
   <section class="page workflow-page records-viewport-page">
     <header class="page-head">
       <div>
+        <p class="eyebrow">Care &amp; formation</p>
         <h1 tabindex="-1">Welfare</h1>
         {#if $directoryReady}
           <p class="welfare-prototype-note" role={$directoryError ? 'alert' : undefined}>
@@ -955,8 +958,14 @@
     }
 
     .payment-dialog-content {
-      max-height: min(84dvh, calc(100dvh - env(safe-area-inset-top)));
-      padding: 16px;
+      max-height: min(84dvh, calc(100dvh - env(safe-area-inset-top, 0px)));
+      padding: 16px max(16px, env(safe-area-inset-right, 0px))
+        calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+    }
+
+    .welfare-payment-dialog {
+      inset: auto 0 0;
+      margin: 0;
     }
   }
 
@@ -1000,17 +1009,6 @@
       margin: 0;
       font-size: 16px;
       text-align: right;
-    }
-  }
-
-  @media (max-width: 640px) {
-    .welfare-payment-dialog {
-      inset: auto 0 0;
-      margin: 0;
-    }
-
-    .payment-dialog-content {
-      padding-bottom: calc(16px + env(safe-area-inset-bottom));
     }
   }
 </style>

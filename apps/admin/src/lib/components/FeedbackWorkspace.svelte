@@ -99,6 +99,7 @@
   let displayedActivity = 0;
   let active = true;
   let threadDialog = $state<HTMLDialogElement>();
+  let threadBackdropPointerDown = false;
   let desktop = $state(browser && window.matchMedia('(min-width: 961px)').matches);
 
   const totalPages = $derived(Math.max(1, Math.ceil(total / feedbackPageSize)));
@@ -1084,8 +1085,12 @@
           event.preventDefault();
           closeThread();
         }}
+        onpointerdown={(event) => {
+          threadBackdropPointerDown = event.target === event.currentTarget;
+        }}
         onclick={(event) => {
-          if (event.target === event.currentTarget) closeThread();
+          if (threadBackdropPointerDown && event.target === event.currentTarget) closeThread();
+          threadBackdropPointerDown = false;
         }}
       >
         <div class="feedback-content feedback-thread">
@@ -1094,7 +1099,11 @@
             <button class="feedback-back" onclick={closeThread} type="button"
               ><IconArrowLeft aria-hidden="true" size={18} />All feedback</button
             >
-            <div class="feedback-conversation-navigation" aria-label="Conversation navigation">
+            <div
+              class="feedback-conversation-navigation"
+              role="group"
+              aria-label="Conversation navigation"
+            >
               <button
                 aria-label="Previous conversation"
                 aria-keyshortcuts="ArrowLeft"
@@ -1464,7 +1473,7 @@
     background: color-mix(in srgb, var(--info) 10%, transparent);
   }
   .feedback-resolved {
-    color: var(--success);
+    color: #3f5b2e;
   }
   .feedback-open,
   .feedback-resolved {
@@ -1769,7 +1778,7 @@
     width: 100%;
     min-height: 44px;
     padding: 10px 12px;
-    border: 1px solid var(--border);
+    border: 2px solid var(--border);
     border-radius: 8px;
     color: var(--text-primary);
     background: var(--surface-raised);
@@ -1926,14 +1935,11 @@
       padding: 16px 0 calc(16px + env(safe-area-inset-bottom));
       background: transparent;
     }
-    .feedback-form-actions > :global(*),
     .feedback-reply-form :global(.pending-button) {
       width: 100%;
     }
     .feedback-form-actions {
-      align-items: stretch;
-      flex-direction: column-reverse;
-      padding: 16px 0 0;
+      padding: 12px 0;
     }
     .feedback-resolution-actions {
       align-items: stretch;

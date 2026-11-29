@@ -242,6 +242,8 @@
   <PageSkeleton routeId="/people/[id]" />
 {:else if $workspaceError}
   <section class="page">
+    <Breadcrumbs items={[{ label: 'People & Membership', href: '/people' }]} />
+    <h1 tabindex="-1">Person record unavailable</h1>
     <div class="notice" role="alert">
       <p>{$workspaceError}</p>
       <button class="button secondary" type="button" onclick={() => void workspace.reload()}
@@ -366,8 +368,8 @@
   }
 
   .roadmap-retry {
-    min-height: 32px;
-    padding: 0;
+    min-height: 36px;
+    padding: 4px 0;
     border: 0;
     color: var(--primary);
     background: transparent;
@@ -383,7 +385,7 @@
   }
 
   .roadmap-retry:focus-visible {
-    outline: 2px solid var(--accent-warm);
+    outline: 2px solid var(--info);
     outline-offset: 3px;
   }
 
@@ -393,6 +395,9 @@
   }
 
   .roadmap-history summary {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
     color: var(--primary);
     font-size: 14px;
     font-weight: 700;
@@ -432,6 +437,9 @@
   }
 
   .record-options summary {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
     color: var(--primary);
     font-size: 14px;
     font-weight: 700;
@@ -446,6 +454,9 @@
   }
 
   .record-options a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
     color: var(--primary);
     font-size: 14px;
     font-weight: 700;
@@ -456,7 +467,14 @@
     margin: 0;
   }
 
-  @media (max-width: 640px) {
+  @media (max-width: 960px) {
+    .roadmap-retry,
+    .roadmap-history summary,
+    .record-options summary,
+    .record-options a {
+      min-height: 44px;
+    }
+
     .relationship-roadmap-head {
       align-items: start;
       flex-direction: column;

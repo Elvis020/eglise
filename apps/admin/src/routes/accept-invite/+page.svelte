@@ -172,13 +172,14 @@
         <div class="field">
           <label for="invite-password">Create password</label>
           <PasswordField
+            ariaDescribedby="invite-password-help"
             autocomplete="new-password"
             id="invite-password"
             minlength={12}
             name="password"
             required
           />
-          <p class="help">Use at least 12 characters.</p>
+          <p class="help" id="invite-password-help">Use at least 12 characters.</p>
         </div>
 
         {#if form?.error}
@@ -309,8 +310,8 @@
   .field-error {
     margin: 0;
     color: var(--danger);
-    font-size: 12px;
-    line-height: 1.3;
+    font-size: 14px;
+    line-height: 1.35;
   }
   .invite-note {
     display: grid;
@@ -319,7 +320,7 @@
     align-items: start;
     margin-top: 20px;
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: 14px;
   }
   .invite-note p {
     margin: 0;
@@ -353,9 +354,10 @@
     color: var(--text-secondary);
     text-align: center;
   }
-  @media (max-width: 560px) {
+  @media (max-width: 960px) {
     .invite-page {
-      padding: 24px 16px;
+      padding: calc(24px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px))
+        calc(24px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
     }
     .invite-brand,
     .invite-panel {

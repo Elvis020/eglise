@@ -11,15 +11,18 @@
     renameAttendanceEventType,
     retireAttendanceEventType
   } from '$lib/attendance';
-  import { showErrorToast, showToast } from '$lib/toast';
+  import { showToast } from '$lib/toast';
 
   let newTypeName = $state('');
+  let typeError = $state('');
 
   function addType(): void {
+    typeError = '';
     const created = addAttendanceEventType(newTypeName);
 
     if (!created) {
-      showErrorToast('Enter a new, unique service or event type.');
+      typeError = 'Enter a new, unique service or event type.';
+      document.getElementById('new-attendance-type')?.focus();
 
       return;
     }
@@ -28,10 +31,11 @@
   }
 
   function retireType(id: string): void {
+    typeError = '';
     if (retireAttendanceEventType(id)) {
       showToast('Service or event type retired. Past events keep their recorded type.');
     } else {
-      showErrorToast('Keep at least one active service or event type.');
+      typeError = 'Keep at least one active service or event type.';
     }
   }
 </script>
@@ -107,14 +111,20 @@
       >
         <label class="sr-only" for="new-attendance-type">New service or event type</label>
         <input
+          aria-describedby={typeError ? 'attendance-type-error' : undefined}
+          aria-invalid={Boolean(typeError)}
           id="new-attendance-type"
           bind:value={newTypeName}
+          oninput={() => (typeError = '')}
           placeholder="Add a service or event type"
         />
         <button class="button secondary" type="submit"
           ><IconPlus aria-hidden="true" size={18} stroke={1.8} />Add type</button
         >
       </form>
+      {#if typeError}
+        <p class="field-error" id="attendance-type-error" role="alert">{typeError}</p>
+      {/if}
     </div>
   </section>
 </section>

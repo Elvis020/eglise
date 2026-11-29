@@ -17,13 +17,15 @@
     oncancel,
     submitLabel = 'Save person',
     disabled = false,
-    directory = people
+    directory = people,
+    idPrefix = ''
   }: {
     onsave: (person: Person) => void | Promise<void>;
     oncancel: () => void;
     submitLabel?: string;
     disabled?: boolean;
     directory?: Readable<Person[]>;
+    idPrefix?: string;
   } = $props();
   let name = $state('');
   let kind = $state<PersonKind>('visitor');
@@ -56,7 +58,7 @@
     await tick();
 
     if (Object.keys(errors).length) {
-      document.getElementById(Object.keys(errors)[0])?.focus();
+      document.getElementById(`${idPrefix}${Object.keys(errors)[0]}`)?.focus();
 
       return;
     }
@@ -82,7 +84,7 @@
 <section class="inline-person" aria-label="Add person">
   <h3>Add person</h3>
   <div class="workflow-fields">
-    <PersonDetailsFields bind:name bind:kind bind:phone bind:neighbourhood {errors} />
+    <PersonDetailsFields bind:name bind:kind bind:phone bind:neighbourhood {errors} {idPrefix} />
   </div>
   {#if reviewed && duplicate}
     <div class="review-notice" role="status">

@@ -215,6 +215,9 @@
   }
   .study-material-table-wrap {
     overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-raised);
   }
   .study-material-table {
     width: 100%;
@@ -224,9 +227,13 @@
   }
   .study-material-table th,
   .study-material-table td {
-    padding: 16px;
+    padding: 14px 16px;
     border-bottom: 1px solid var(--border);
     vertical-align: top;
+  }
+  .study-material-table tbody tr:last-child th,
+  .study-material-table tbody tr:last-child td {
+    border-bottom: 0;
   }
   .study-material-table thead th {
     color: var(--text-secondary);
@@ -234,7 +241,7 @@
     font-weight: 600;
   }
   .study-material-table tbody th {
-    font-weight: 600;
+    font-weight: 400;
   }
   .study-material-empty-state {
     display: grid;
@@ -275,14 +282,21 @@
       display: block;
     }
     .bible-study-page-head .bible-study-actions {
-      display: inline-flex;
+      display: grid;
+      gap: 8px;
       margin-top: 16px;
+    }
+    .bible-study-page-head .bible-study-actions .button {
+      margin-top: 0;
     }
     .bible-study-boundary > p {
       margin-top: 12px;
     }
     .study-material-table-wrap {
       overflow: visible;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
     }
     .study-material-table,
     .study-material-table tbody,

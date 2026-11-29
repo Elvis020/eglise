@@ -164,6 +164,16 @@
       data.workspace?.role === 'people_administrator'
   });
   const feedbackSource = $derived(feedbackSourceForPath(page.url.pathname));
+  const isMobileDrawerRouteActive = $derived(
+    page.url.pathname.startsWith('/attendance') ||
+      page.url.pathname.startsWith('/reports') ||
+      page.url.pathname.startsWith('/welfare') ||
+      page.url.pathname.startsWith('/bible-study') ||
+      page.url.pathname.startsWith('/care-school') ||
+      page.url.pathname.startsWith('/resources') ||
+      page.url.pathname.startsWith('/announcements') ||
+      page.url.pathname.startsWith('/workspace')
+  );
   const mobileWorkspaceLabel = $derived(
     page.url.pathname.startsWith('/attendance')
       ? 'Attendance'
@@ -482,10 +492,10 @@
 
     const content = document.getElementById('main-content');
 
-    routeAnimation = content?.animate?.([{ opacity: 0.86 }, { opacity: 1 }], {
+    routeAnimation = content?.animate?.([{ opacity: 0.78 }, { opacity: 1 }], {
       id: 'route-enter',
-      duration: 160,
-      easing: 'cubic-bezier(0.16, 1, 0.3, 1)'
+      duration: 180,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
     });
   });
 
@@ -647,8 +657,8 @@
 {#if routeProgressVisible}
   {#if !skeletonDestination}
     <div aria-hidden="true" class="route-progress"></div>
+    <p class="sr-only" role="status">Loading page</p>
   {/if}
-  <p class="sr-only" role="status">Loading page</p>
 {/if}
 
 {#if isAuthenticationRoute || isErrorRoute}
@@ -900,6 +910,8 @@
         aria-controls="mobile-navigation"
         aria-expanded={mobileNavigationOpen}
         class="mobile-quick-menu"
+        class:active-section={isMobileDrawerRouteActive}
+        data-active={isMobileDrawerRouteActive ? 'true' : undefined}
         disabled={!sessionReady}
         onclick={openMobileNavigation}
         type="button"

@@ -407,3 +407,40 @@ test('keeps mobile form actions reachable above navigation and clears them while
   await page.setViewportSize({ width: 740, height: 390 });
   await expect(actions).not.toHaveCSS('position', 'sticky');
 });
+
+test('marks mobile Menu active inside drawer routes and keeps breadcrumbs calm on desktop and phones', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/welfare');
+
+  const navigation = page.getByRole('navigation', { name: 'Mobile quick navigation' });
+  const menuButton = navigation.getByRole('button', { name: 'Menu', exact: true });
+
+  await expect(menuButton).toHaveAttribute('data-active', 'true');
+
+  await page.goto('/people');
+  await expect(menuButton).not.toHaveAttribute('data-active', 'true');
+
+  await page.goto('/people/kojo-boateng/edit');
+  const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' });
+  const earlierAncestor = breadcrumb.locator('li.breadcrumb-ancestor');
+  const parentLink = breadcrumb.getByRole('link', { name: 'Kojo Boateng', exact: true });
+
+  await expect(earlierAncestor).toBeHidden();
+  await expect(parentLink).toBeVisible();
+  expect((await parentLink.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(earlierAncestor).toBeVisible();
+  await expect(
+    breadcrumb.getByRole('link', { name: 'People & Membership', exact: true })
+  ).toBeVisible();
+
+  await page.goto('/people/add');
+  const singleParent = page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'People & Membership', exact: true });
+
+  await expect(singleParent).toHaveCSS('border-top-width', '0px');
+});

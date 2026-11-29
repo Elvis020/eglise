@@ -364,9 +364,7 @@
     .notes-field {
       grid-column: auto;
     }
-  }
 
-  @media (max-width: 640px) {
     .welfare-leave-dialog {
       inset: auto 0 0;
       margin: 0;

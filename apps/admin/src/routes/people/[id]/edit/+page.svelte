@@ -173,6 +173,7 @@
     <form
       class="panel person-entry-form"
       bind:this={form}
+      tabindex="-1"
       onsubmit={(event) => {
         event.preventDefault();
         void save();
@@ -213,6 +214,8 @@
   <PageSkeleton routeId="/people/[id]/edit" />
 {:else if $workspaceError}
   <section class="page">
+    <Breadcrumbs items={[{ label: 'People & Membership', href: '/people' }]} />
+    <h1 tabindex="-1">Person details unavailable</h1>
     <div class="notice" role="alert">
       <p>{$workspaceError}</p>
       <button class="button secondary" type="button" onclick={() => void workspace.reload()}

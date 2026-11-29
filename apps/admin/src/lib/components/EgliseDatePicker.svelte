@@ -42,12 +42,15 @@
     'November',
     'December'
   ];
-  const weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
   let root: HTMLDivElement;
   let input: HTMLInputElement;
   let toggle: HTMLButtonElement;
+  let popup = $state<HTMLDivElement>();
   let isOpen = $state(false);
+  let openUpward = $state(false);
+  let alignRight = $state(false);
   let activeView = $state<CalendarView>('days');
   let inputValue = $state(toDisplayDate(parseIsoDate(value)));
   let inputHasUncommittedValue = $state(false);
@@ -125,10 +128,15 @@
     return toIsoDate(first) === toIsoDate(second);
   }
 
+  function mondayIndex(date: Date): number {
+    return (date.getDay() + 6) % 7;
+  }
+
   function buildCalendarDays(month: Date): CalendarDay[] {
-    const firstVisibleDay = new Date(month.getFullYear(), month.getMonth(), 1 - month.getDay());
+    const startOffset = mondayIndex(month);
+    const firstVisibleDay = new Date(month.getFullYear(), month.getMonth(), 1 - startOffset);
     const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-    const weekCount = Math.ceil((month.getDay() + daysInMonth) / 7);
+    const weekCount = Math.ceil((startOffset + daysInMonth) / 7);
 
     return Array.from({ length: weekCount * 7 }, (_, index) => {
       const date = new Date(
@@ -145,6 +153,25 @@
     viewDate = startOfMonth(date);
   }
 
+  function updatePopupPlacement(): void {
+    if (!root) return;
+
+    const bounds = root.getBoundingClientRect();
+    const navigationBounds = document
+      .querySelector('.mobile-bottom-navigation')
+      ?.getBoundingClientRect();
+    const topbarBounds = document.querySelector('.mobile-topbar')?.getBoundingClientRect();
+    const visibleTop = topbarBounds?.height ? topbarBounds.bottom : 8;
+    const visibleBottom = navigationBounds?.height ? navigationBounds.top : window.innerHeight;
+    const popupHeight = popup?.offsetHeight || 340;
+    const popupWidth = popup?.offsetWidth || 320;
+    const spaceBelow = visibleBottom - bounds.bottom - 8;
+    const spaceAbove = bounds.top - visibleTop - 8;
+
+    openUpward = spaceBelow < popupHeight && spaceAbove > spaceBelow;
+    alignRight = bounds.left + popupWidth > window.innerWidth - 8 && bounds.right >= popupWidth;
+  }
+
   function open(): void {
     if (disabled) return;
 
@@ -153,13 +180,14 @@
     activeView = 'days';
     isOpen = true;
 
-    if (window.matchMedia('(max-width: 640px)').matches) {
+    if (window.matchMedia('(max-width: 960px)').matches) {
       root.scrollIntoView({
-        block: 'start',
+        block: 'nearest',
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
       });
     }
 
+    void tick().then(updatePopupPlacement);
     focusActiveControl();
   }
 
@@ -235,10 +263,17 @@
   }
 
   function moveFocusToMonth(year: number, month: number): void {
-    const lastDayOfMonth = new Date(year, month + 1, 0).getDate();
-    const nextDate = new Date(year, month, Math.min(focusedDate.getDate(), lastDayOfMonth));
+    const targetMonthStart = new Date(year, month, 1);
+    const currentToday = today();
 
-    if (!allowFuture && nextDate > today()) return;
+    if (!allowFuture && targetMonthStart > startOfMonth(currentToday)) return;
+
+    const lastDayOfMonth = new Date(year, month + 1, 0).getDate();
+    let nextDate = new Date(year, month, Math.min(focusedDate.getDate(), lastDayOfMonth));
+
+    if (!allowFuture && nextDate > currentToday) {
+      nextDate = currentToday;
+    }
 
     focusedDate = nextDate;
     setViewDate(nextDate);
@@ -342,11 +377,11 @@
         break;
       case 'Home':
         event.preventDefault();
-        moveFocus(-focusedDate.getDay());
+        moveFocus(-mondayIndex(focusedDate));
         break;
       case 'End':
         event.preventDefault();
-        moveFocus(6 - focusedDate.getDay());
+        moveFocus(6 - mondayIndex(focusedDate));
         break;
       case 'PageUp':
         event.preventDefault();
@@ -368,10 +403,71 @@
     }
   }
 
+  function handlePeriodKeydown(event: KeyboardEvent): void {
+    const currentButton = event.currentTarget as HTMLButtonElement;
+    const container = currentButton.parentElement;
+
+    if (!container) return;
+
+    const buttons = [...container.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+    const currentIndex = buttons.indexOf(currentButton);
+
+    if (currentIndex === -1 || !buttons.length) return;
+
+    let nextIndex = -1;
+
+    switch (event.key) {
+      case 'ArrowLeft':
+        nextIndex = Math.max(0, currentIndex - 1);
+        break;
+      case 'ArrowRight':
+        nextIndex = Math.min(buttons.length - 1, currentIndex + 1);
+        break;
+      case 'ArrowUp':
+        nextIndex = Math.max(0, currentIndex - 3);
+        break;
+      case 'ArrowDown':
+        nextIndex = Math.min(buttons.length - 1, currentIndex + 3);
+        break;
+      case 'Home':
+        nextIndex = 0;
+        break;
+      case 'End':
+        nextIndex = buttons.length - 1;
+        break;
+    }
+
+    if (nextIndex !== -1) {
+      event.preventDefault();
+      buttons[nextIndex]?.focus();
+    }
+  }
+
   function handlePickerKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
       event.preventDefault();
       close(true);
+
+      return;
+    }
+
+    if (event.key === 'Tab' && popup) {
+      const focusable = [
+        ...popup.querySelectorAll<HTMLButtonElement>('button:not(:disabled):not([tabindex="-1"])')
+      ];
+
+      if (!focusable.length) return;
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     }
   }
 
@@ -431,8 +527,11 @@
 
   {#if isOpen}
     <div
+      bind:this={popup}
       aria-label="Calendar"
       class="eglise-date-picker-popup"
+      class:align-right={alignRight}
+      class:open-upward={openUpward}
       id={`${id}-calendar`}
       role="dialog"
       tabindex="-1"
@@ -514,6 +613,7 @@
                 viewDate.getFullYear() === today().getFullYear() &&
                 monthIndex > today().getMonth()}
               type="button"
+              onkeydown={handlePeriodKeydown}
               onclick={() => chooseMonth(monthIndex)}>{month.slice(0, 3)}</button
             >
           {/each}
@@ -531,6 +631,7 @@
               data-year={year}
               disabled={!allowFuture && year > today().getFullYear()}
               type="button"
+              onkeydown={handlePeriodKeydown}
               onclick={() => chooseYear(year)}>{year}</button
             >
           {/each}
@@ -564,7 +665,7 @@
     background: transparent;
   }
   .eglise-date-picker-toggle:hover:not(:disabled) {
-    background: #e7ede3;
+    background: var(--surface);
   }
   .eglise-date-picker-error {
     margin: 8px 0 0;
@@ -573,15 +674,23 @@
   }
   .eglise-date-picker-popup {
     position: absolute;
-    z-index: 20;
+    z-index: 40;
     top: calc(100% + 4px);
     left: 0;
-    width: min(320px, calc(100vw - 48px));
+    width: min(320px, calc(100vw - 32px));
     padding: 12px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 12px;
     background: var(--surface-raised);
     box-shadow: 0 8px 20px #24271f26;
+  }
+  .eglise-date-picker-popup.open-upward {
+    top: auto;
+    bottom: calc(100% + 4px);
+  }
+  .eglise-date-picker-popup.align-right {
+    right: 0;
+    left: auto;
   }
   .eglise-date-picker-controls {
     display: grid;
@@ -602,7 +711,7 @@
   }
   .eglise-date-picker-controls button:hover:not(:disabled),
   .eglise-date-picker-heading:hover {
-    background: #e7ede3;
+    background: var(--surface);
   }
   .eglise-date-picker-heading {
     width: auto !important;
@@ -643,13 +752,17 @@
     background: transparent;
   }
   .eglise-date-picker-grid button:hover:not(:disabled),
+  .eglise-date-picker-period-grid button:hover:not(:disabled) {
+    border-color: var(--border);
+    background: var(--surface);
+  }
   .eglise-date-picker-grid button:focus-visible,
-  .eglise-date-picker-period-grid button:hover:not(:disabled),
   .eglise-date-picker-period-grid button:focus-visible,
   .eglise-date-picker-controls button:focus-visible {
-    outline: 0;
-    border-color: #6f8b75;
-    background: #e7ede3;
+    border-color: var(--primary);
+    background: var(--surface);
+    outline: 2px solid var(--info);
+    outline-offset: -2px;
   }
   .eglise-date-picker-grid button.outside-month,
   .eglise-date-picker-period-grid button.outside-period {
@@ -677,6 +790,10 @@
   }
 
   @media (max-width: 960px) {
+    .eglise-date-picker {
+      scroll-margin-top: 96px;
+    }
+
     .eglise-date-picker input {
       padding-right: 52px;
     }
@@ -689,11 +806,13 @@
     }
 
     .eglise-date-picker-popup {
-      width: min(344px, calc(100vw - 32px));
+      width: min(344px, calc(100vw - 16px));
+      padding: 10px 6px;
     }
 
     .eglise-date-picker-controls {
       grid-template-columns: 44px minmax(0, 1fr) auto 44px;
+      margin-bottom: 6px;
     }
 
     .eglise-date-picker-controls button {
@@ -704,21 +823,7 @@
     .eglise-date-picker-grid button,
     .eglise-date-picker-period-grid button {
       min-height: 44px;
-    }
-  }
-
-  @media (max-width: 640px) {
-    .eglise-date-picker {
-      scroll-margin-top: 96px;
-    }
-
-    .eglise-date-picker-popup {
-      width: min(328px, calc(100vw - 32px));
-      padding: 8px;
-    }
-
-    .eglise-date-picker-controls {
-      margin-bottom: 6px;
+      padding: 0;
     }
   }
 </style>

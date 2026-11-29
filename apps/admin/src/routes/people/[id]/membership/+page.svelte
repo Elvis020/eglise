@@ -324,6 +324,7 @@
       <form
         class="panel membership-workflow-form"
         bind:this={form}
+        tabindex="-1"
         novalidate
         oninput={() => (dirty = true)}
         onsubmit={(event) => {
@@ -410,13 +411,17 @@
             <div class="field membership-reference-field">
               <label for="correction-note">Correction note</label>
               <input
+                aria-describedby={membershipError ? 'correction-note-error' : undefined}
+                aria-invalid={Boolean(membershipError)}
                 id="correction-note"
                 bind:value={correctionNote}
                 placeholder="Why the record is being corrected"
               />
             </div>
           </div>
-          {#if membershipError}<p class="error" role="alert">{membershipError}</p>{/if}
+          {#if membershipError}<p class="error" id="correction-note-error" role="alert">
+              {membershipError}
+            </p>{/if}
           <div class="form-actions membership-workflow-actions mobile-task-actions">
             <button class="button secondary" type="button" onclick={returnToAssimilation}>
               <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
@@ -430,6 +435,7 @@
             This changes the record from recognised member to not recorded. The correction note
             remains visible.
           </p>
+          {#if membershipError}<p class="error" role="alert">{membershipError}</p>{/if}
           <div class="form-actions membership-workflow-actions mobile-task-actions">
             <button class="button secondary" type="button" onclick={returnToRemovalNote}>
               <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
@@ -453,6 +459,8 @@
   <PageSkeleton routeId="/people/[id]/membership" />
 {:else if $workspaceError}
   <section class="page">
+    <Breadcrumbs items={[{ label: 'People & Membership', href: '/people' }]} />
+    <h1 tabindex="-1">Membership record unavailable</h1>
     <div class="notice" role="alert">
       <p>{$workspaceError}</p>
       <button class="button secondary" type="button" onclick={() => void workspace.reload()}

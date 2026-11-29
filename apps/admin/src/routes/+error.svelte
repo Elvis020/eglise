@@ -102,7 +102,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .not-found-page {
+    .not-found-content {
       animation: none;
     }
   }

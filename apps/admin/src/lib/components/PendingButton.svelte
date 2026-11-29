@@ -33,10 +33,11 @@
   {onclick}
   {type}
 >
+  <span aria-live="polite" class="sr-only">{pending ? pendingVisibleLabel : ''}</span>
   {#if pending}
-    <span aria-live="polite" class="pending-button-pending-label">
+    <span aria-hidden="true" class="pending-button-pending-label">
       {pendingVisibleLabel}
-      <span aria-hidden="true" class="pending-button-dots">
+      <span class="pending-button-dots">
         <span></span><span></span><span></span>
       </span>
     </span>

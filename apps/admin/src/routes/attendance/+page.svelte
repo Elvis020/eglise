@@ -83,7 +83,16 @@
       </div>
     </header>
 
-    {#if peopleWorkspace.isPrototype || $directoryReady}
+    {#if !peopleWorkspace.isPrototype && $directoryError}
+      <div class="notice" role="alert">
+        <p>{$directoryError}</p>
+        <button
+          class="button secondary"
+          type="button"
+          onclick={() => void peopleWorkspace.reload().catch(() => {})}>Retry directory</button
+        >
+      </div>
+    {:else if peopleWorkspace.isPrototype || $directoryReady}
       <CalendarPeriodFilter />
 
       <section aria-label="Attendance period summary" class="attendance-period-metrics">

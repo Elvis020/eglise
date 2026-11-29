@@ -6,6 +6,7 @@
   import EgliseSelect, { type EgliseSelectOption } from '$lib/components/EgliseSelect.svelte';
   import {
     MAX_STUDY_DURATION,
+    formatStudyDate,
     readStudyClassDates,
     type StudyDurationUnit,
     type StudyLevel
@@ -21,16 +22,20 @@
   };
   let {
     draft = $bindable(),
+    cancelHref,
     disableLevel = false,
     disabled = false,
     onsubmit,
+    stickyMobileActions = true,
     submitDisabled = false,
     submitLabel = 'Save class'
   }: {
     draft: StudyClassDraft;
+    cancelHref?: string;
     disableLevel?: boolean;
     disabled?: boolean;
     onsubmit: () => void;
+    stickyMobileActions?: boolean;
     submitDisabled?: boolean;
     submitLabel?: string;
   } = $props();
@@ -79,10 +84,13 @@
     <div class="field">
       <label for="study-class-level">Study level</label><EgliseSelect
         bind:value={draft.level}
+        ariaDescribedby={disableLevel ? 'study-class-level-help' : undefined}
         disabled={disableLevel || disabled}
         id="study-class-level"
         options={levelOptions}
-      />{#if disableLevel}<p class="help">The level stays fixed once people have enrolled.</p>{/if}
+      />{#if disableLevel}<p class="help" id="study-class-level-help">
+          The level stays fixed once people have enrolled.
+        </p>{/if}
     </div>
     <div class="field">
       <label for="study-class-start">Start date</label><EgliseDatePicker
@@ -105,6 +113,7 @@
             <IconMinus size={16} aria-hidden="true" />
           </button>
           <input
+            aria-describedby="study-class-duration-help"
             bind:value={draft.duration}
             {disabled}
             id="study-class-duration"
@@ -125,28 +134,29 @@
       <div class="field duration-unit">
         <label for="study-class-duration-unit">Duration unit</label>
         <EgliseSelect
+          ariaDescribedby="study-class-duration-help"
           bind:value={draft.durationUnit}
           {disabled}
           id="study-class-duration-unit"
           options={durationOptions}
         />
       </div>
-      <p class="help">
+      <p class="help" id="study-class-duration-help">
         {endsOn
-          ? `Shared class end: ${endsOn}`
+          ? `Shared class end: ${formatStudyDate(endsOn)}`
           : 'Enter a start date and duration to preview the shared end.'}
       </p>
     </div>
     <div class="field study-class-remark">
-      <label for="study-class-remark">Class remark <span>(optional)</span></label><textarea
-        bind:value={draft.remark}
-        {disabled}
-        id="study-class-remark"
-        rows="3"
-      ></textarea>
+      <label for="study-class-remark"
+        >Class remark <span class="field-optional">Optional</span></label
+      ><textarea bind:value={draft.remark} {disabled} id="study-class-remark" rows="3"></textarea>
     </div>
   </div>
-  <div class="form-actions mobile-task-actions">
+  <div class:mobile-task-actions={stickyMobileActions} class="form-actions">
+    {#if cancelHref}
+      <a class="button secondary" href={cancelHref}>Cancel</a>
+    {/if}
     <button class="button primary" disabled={disabled || submitDisabled} type="submit"
       >{submitLabel}</button
     >
@@ -177,7 +187,7 @@
     grid-template-columns: 28px minmax(0, 1fr) 28px;
     border: 2px solid var(--border);
     border-radius: 8px;
-    background: #fffdf8;
+    background: var(--surface-raised);
   }
   .duration-stepper button {
     display: grid;

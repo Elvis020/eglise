@@ -273,6 +273,8 @@
   <PageSkeleton routeId="/people/[id]/record" />
 {:else if $workspaceError}
   <section class="page">
+    <Breadcrumbs items={[{ label: 'People & Membership', href: '/people' }]} />
+    <h1 tabindex="-1">Record unavailable</h1>
     <div class="notice" role="alert">
       <p>{$workspaceError}</p>
       <button class="button secondary" type="button" onclick={() => void workspace.reload()}
@@ -282,6 +284,7 @@
   </section>
 {:else}
   <section class="page">
+    <Breadcrumbs items={[{ label: 'People & Membership', href: '/people' }]} />
     <h1 tabindex="-1">Person not found</h1>
     <p class="page-intro">This person is not in the current directory.</p>
     <a class="button secondary" href="/people">
@@ -387,7 +390,7 @@
     margin: 0;
   }
 
-  @media (max-width: 640px) {
+  @media (max-width: 960px) {
     .record-management-state {
       align-items: start;
       flex-direction: column;

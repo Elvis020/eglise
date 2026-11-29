@@ -252,7 +252,10 @@
           accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           onchange={readFile}
           disabled={isReading}
-          aria-describedby="people-workbook-help people-workbook-error"
+          aria-invalid={Boolean(uploadError)}
+          aria-describedby={uploadError
+            ? 'people-workbook-help people-workbook-error'
+            : 'people-workbook-help'}
         />
         <p id="people-workbook-help" class="help">
           .xlsx only, up to {maximumFileSizeMegabytes} MB and {PEOPLE_IMPORT_MAX_ROWS} people.

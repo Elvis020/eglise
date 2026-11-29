@@ -11,6 +11,9 @@
     value = $bindable(),
     options,
     disabled = false,
+    ariaInvalid = false,
+    ariaDescribedby,
+    ariaLabel,
     menuMode = 'inline',
     onchange
   }: {
@@ -18,6 +21,9 @@
     value: string;
     options: EgliseSelectOption[];
     disabled?: boolean;
+    ariaInvalid?: boolean;
+    ariaDescribedby?: string;
+    ariaLabel?: string;
     menuMode?: 'floating' | 'inline';
     onchange?: (value: string) => void;
   } = $props();
@@ -28,6 +34,7 @@
   let listbox = $state<HTMLUListElement>();
   let root: HTMLDivElement;
   let floatingMenuStyle = $state('');
+  let resolvedLabel = $state<string | undefined>(undefined);
 
   let listboxId = $derived(`${id}-listbox`);
 
@@ -42,9 +49,18 @@
     return `${id}-option-${index}`;
   }
 
+  function resolveListboxLabel(): string | undefined {
+    if (ariaLabel) return ariaLabel;
+
+    const labelEl = document.querySelector<HTMLLabelElement>(`label[for="${CSS.escape(id)}"]`);
+
+    return labelEl?.textContent?.trim() || undefined;
+  }
+
   function open(index = selectedIndex()): void {
     if (disabled) return;
 
+    resolvedLabel = resolveListboxLabel();
     activeIndex = index;
     isOpen = true;
 
@@ -61,19 +77,25 @@
     const navigationBounds = document
       .querySelector('.mobile-bottom-navigation')
       ?.getBoundingClientRect();
-    const visibleBottom = navigationBounds?.height ? navigationBounds.top : window.innerHeight;
+    const topbarBounds = document.querySelector('.mobile-topbar')?.getBoundingClientRect();
+    const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+    const viewportWidth = window.visualViewport?.width ?? window.innerWidth;
+    const visibleTop = topbarBounds?.height ? topbarBounds.bottom + 4 : 8;
+    const visibleBottom = navigationBounds?.height ? navigationBounds.top : viewportHeight;
     const spaceBelow = visibleBottom - triggerBounds.bottom - 8;
-    const spaceAbove = triggerBounds.top - 8;
+    const spaceAbove = triggerBounds.top - visibleTop - 4;
     const openUpward = spaceBelow < Math.min(menuHeight, 160) && spaceAbove > spaceBelow;
     const availableHeight = Math.max(80, openUpward ? spaceAbove : spaceBelow);
     const top = openUpward
-      ? Math.max(8, triggerBounds.top - Math.min(menuHeight, availableHeight) - 4)
+      ? Math.max(visibleTop, triggerBounds.top - Math.min(menuHeight, availableHeight) - 4)
       : triggerBounds.bottom + 4;
+    const width = Math.min(triggerBounds.width, viewportWidth - 16);
+    const left = Math.max(8, Math.min(triggerBounds.left, viewportWidth - width - 8));
 
     floatingMenuStyle = [
-      `left: ${Math.max(8, triggerBounds.left)}px`,
+      `left: ${left}px`,
       `top: ${top}px`,
-      `width: ${triggerBounds.width}px`,
+      `width: ${width}px`,
       `max-height: ${Math.min(menuHeight, availableHeight)}px`
     ].join('; ');
   }
@@ -136,6 +158,25 @@
       case 'Tab':
         if (isOpen) choose(activeIndex, false);
         break;
+      default:
+        if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+          const prefix = event.key.toLocaleLowerCase();
+          const start = isOpen ? activeIndex + 1 : 0;
+          const matchIndex = options.findIndex(
+            (option, index) => index >= start && option.label.toLocaleLowerCase().startsWith(prefix)
+          );
+          const wrappedIndex =
+            matchIndex !== -1
+              ? matchIndex
+              : options.findIndex((option) => option.label.toLocaleLowerCase().startsWith(prefix));
+
+          if (wrappedIndex !== -1) {
+            event.preventDefault();
+            if (isOpen) activeIndex = wrappedIndex;
+            else choose(wrappedIndex, false);
+          }
+        }
+        break;
     }
   }
 
@@ -197,8 +238,11 @@
     bind:this={button}
     aria-activedescendant={isOpen ? optionId(activeIndex) : undefined}
     aria-controls={listboxId}
+    aria-describedby={ariaDescribedby || undefined}
     aria-expanded={isOpen}
     aria-haspopup="listbox"
+    aria-invalid={ariaInvalid || undefined}
+    aria-label={ariaLabel}
     class="eglise-select-trigger"
     {disabled}
     {id}
@@ -219,7 +263,8 @@
       class:eglise-select-listbox-floating={menuMode === 'floating'}
       id={listboxId}
       role="listbox"
-      aria-labelledby={id}
+      aria-label={resolvedLabel}
+      aria-labelledby={resolvedLabel ? undefined : id}
       style={menuMode === 'floating' ? floatingMenuStyle : undefined}
     >
       {#each options as option, index}

@@ -59,7 +59,11 @@
                 </th>
                 <td data-label="Type">{resourceKindLabel(resource.kind)}</td>
                 <td data-label="Link">
-                  <a href={resource.url} rel="noreferrer" target="_blank"
+                  <a
+                    aria-label={`Open link for ${resource.title} (opens in a new tab)`}
+                    href={resource.url}
+                    rel="noreferrer"
+                    target="_blank"
                     >Open link <IconArrowUpRight aria-hidden="true" size={16} stroke={1.8} /></a
                   >
                 </td>
@@ -121,6 +125,9 @@
   }
   .resources-table-wrap {
     overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-raised);
   }
   .resources-table {
     width: 100%;
@@ -130,9 +137,13 @@
   }
   .resources-table th,
   .resources-table td {
-    padding: 16px;
+    padding: 14px 16px;
     border-bottom: 1px solid var(--border);
     vertical-align: top;
+  }
+  .resources-table tbody tr:last-child th,
+  .resources-table tbody tr:last-child td {
+    border-bottom: 0;
   }
   .resources-table thead th {
     color: var(--text-secondary);
@@ -144,7 +155,7 @@
   }
   .resources-table tbody th strong {
     display: block;
-    font-weight: 600;
+    font-weight: 400;
   }
   .resources-table small {
     display: block;
@@ -205,6 +216,12 @@
     }
     .resources-table-wrap {
       overflow: visible;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+    }
+    .resources-table a {
+      min-height: 44px;
     }
     .resources-table,
     .resources-table tbody,

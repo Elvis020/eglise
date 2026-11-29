@@ -116,7 +116,7 @@
       grid-column: 2;
       grid-row: 2;
       min-width: 0;
-      font-size: 13px;
+      font-size: 14px;
       text-align: center;
     }
 
@@ -162,7 +162,7 @@
       grid-row: 1;
       min-width: 0;
       color: var(--text-primary);
-      font-size: 13px;
+      font-size: 14px;
       font-weight: 600;
       line-height: 1.25;
       text-align: center;

@@ -174,6 +174,9 @@
     <PageSkeleton routeId="/reports/[eventId]" />
   {:else}
     <section class="page report-detail-page">
+      <Breadcrumbs
+        items={[{ label: 'Reports', href: reportHref }, { label: 'Report unavailable' }]}
+      />
       <section class="empty-state" aria-labelledby="missing-report-heading">
         <p class="eyebrow">Reports</p>
         <h1 id="missing-report-heading" tabindex="-1">Report unavailable</h1>

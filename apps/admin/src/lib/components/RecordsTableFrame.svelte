@@ -18,9 +18,36 @@
   } = $props();
 
   let scrollBody = $state<HTMLDivElement>();
+  let isScrollable = $state(false);
 
   $effect(() => {
     if (scrollKey !== undefined && scrollBody) scrollBody.scrollTop = 0;
+  });
+
+  $effect(() => {
+    if (!scrollBody) {
+      isScrollable = false;
+
+      return;
+    }
+
+    const element = scrollBody;
+    const measure = () => {
+      isScrollable =
+        element.scrollHeight > element.clientHeight + 1 ||
+        element.scrollWidth > element.clientWidth + 1;
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+
+    observer.observe(element);
+    window.addEventListener('resize', measure);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
   });
 </script>
 
@@ -33,7 +60,7 @@
       class="records-table-scroll"
       role="region"
       aria-label={scrollLabel}
-      tabindex="0"
+      tabindex={isScrollable ? 0 : undefined}
     >
       {@render children?.()}
     </div>

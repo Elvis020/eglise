@@ -156,8 +156,8 @@
     font-size: 14px;
   }
   .field-error {
-    font-size: 12px;
-    line-height: 1.3;
+    font-size: 14px;
+    line-height: 1.35;
   }
   :global(.recovery-submit) {
     min-height: 46px;

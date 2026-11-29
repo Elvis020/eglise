@@ -319,13 +319,24 @@
       </header>
       <a class="button secondary" href="/bible-study">Return to Bible Study materials</a>
     {:else if $workspaceError && !studyClass}
+      <header class="page-head">
+        <div>
+          <h1 tabindex="-1">Bible Study class unavailable</h1>
+        </div>
+      </header>
       <div class="study-load-error" role="alert">
         <p>{$workspaceError}</p>
         <button class="button secondary" type="button" onclick={() => workspace.reload()}
           >Retry loading class</button
         >
       </div>
-    {:else if !studyClass}<p class="empty-state-copy">
+    {:else if !studyClass}
+      <header class="page-head">
+        <div>
+          <h1 tabindex="-1">Bible Study class not found</h1>
+        </div>
+      </header>
+      <p class="empty-state-copy">
         This class was not found. <a href="/bible-study">Return to Bible Study</a>
       </p>
     {:else}
@@ -376,6 +387,7 @@
             disableLevel={studyClass.members.length > 0}
             disabled={busy}
             onsubmit={saveClass}
+            stickyMobileActions={false}
             submitLabel={busy ? 'Saving class…' : 'Save class details'}
           />
         </section>{/if}

@@ -372,10 +372,10 @@
       </div>
 
       <div class="settings-actions">
-        <button class="button secondary" onclick={() => void goto('/people')} type="button">
+        <a class="button secondary" href="/people">
           <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
           Back to people
-        </button>
+        </a>
         <button class="button primary" type="submit">
           <IconDeviceFloppy aria-hidden="true" size={18} stroke={1.8} />
           Save church name
@@ -586,6 +586,9 @@
                             </PendingButton>
                           </form>
                         {:else if row.status === 'active'}
+                          <label class="sr-only" for={`member-role-${row.userId}`}>
+                            Access for {row.fullName}
+                          </label>
                           <EgliseSelect
                             disabled
                             id={`member-role-${row.userId}`}
@@ -885,7 +888,6 @@
     background: var(--surface-raised);
   }
   .access-table {
-    min-width: 960px;
     width: 100%;
     border-collapse: collapse;
     table-layout: fixed;
@@ -980,7 +982,7 @@
   .icon-action:hover:not(:disabled),
   .icon-action:focus-visible {
     border-color: var(--primary);
-    background: #e7ede3;
+    background: var(--surface);
   }
   .icon-action:disabled {
     opacity: 0.5;
@@ -1081,17 +1083,17 @@
       display: none;
     }
     .access-table tbody {
-      display: grid;
-      gap: 16px;
+      display: block;
     }
     .access-table tr {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
-      padding: 16px;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      background: var(--surface-raised);
+      padding: 16px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .compact-action {
+      min-height: 44px;
     }
     .access-table th,
     .access-table td {

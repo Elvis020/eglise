@@ -133,8 +133,7 @@
                       <a
                         class="record-row-title reports-event-link"
                         href={reportEventHref(event.id)}
-                        aria-label={`View report for ${event.label}`}
-                        >{event.label}<span class="sr-only"> — view report</span></a
+                        aria-label={`View report for ${event.label}`}>{event.label}</a
                       >
                     </th>
                     <td data-label="Date">{event.date}</td>

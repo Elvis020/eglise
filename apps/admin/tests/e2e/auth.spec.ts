@@ -99,7 +99,7 @@ test('keeps authentication validation beneath the affected field', async ({ page
   await expect(email).toHaveAttribute('aria-invalid', 'true');
   await expect(error).toHaveText('Enter a valid email address.');
   await expect(error).toHaveCSS('color', 'rgb(168, 69, 53)');
-  await expect(error).toHaveCSS('font-size', '12px');
+  await expect(error).toHaveCSS('font-size', '14px');
 
   const [emailBox, errorBox] = await Promise.all([email.boundingBox(), error.boundingBox()]);
 
@@ -108,7 +108,7 @@ test('keeps authentication validation beneath the affected field', async ({ page
 
   if (emailBox && errorBox) {
     expect(errorBox.y).toBeGreaterThanOrEqual(emailBox.y + emailBox.height);
-    expect(errorBox.height).toBeLessThanOrEqual(15);
+    expect(errorBox.height).toBeLessThanOrEqual(20);
   }
 
   await email.fill('admin@church.org');

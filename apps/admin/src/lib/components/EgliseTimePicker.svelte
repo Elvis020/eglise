@@ -8,6 +8,7 @@
     disabled = false,
     ariaInvalid = false,
     ariaDescribedby,
+    label = 'Choose time',
     onchange
   }: {
     id: string;
@@ -15,6 +16,7 @@
     disabled?: boolean;
     ariaInvalid?: boolean;
     ariaDescribedby?: string;
+    label?: string;
     onchange?: (value: string) => void;
   } = $props();
 
@@ -24,7 +26,10 @@
   let root: HTMLDivElement;
   let input: HTMLInputElement;
   let toggle: HTMLButtonElement;
+  let popup = $state<HTMLDivElement>();
   let isOpen = $state(false);
+  let openUpward = $state(false);
+  let alignRight = $state(false);
   let inputValue = $state(formatTime(parseTime(value)));
   let inputHasUncommittedValue = $state(false);
   let inputError = $state('');
@@ -86,11 +91,37 @@
     onchange?.(value);
   }
 
+  function updatePopupPlacement(): void {
+    if (!root) return;
+
+    const bounds = root.getBoundingClientRect();
+    const navigationBounds = document
+      .querySelector('.mobile-bottom-navigation')
+      ?.getBoundingClientRect();
+    const topbarBounds = document.querySelector('.mobile-topbar')?.getBoundingClientRect();
+    const visibleTop = topbarBounds?.height ? topbarBounds.bottom : 8;
+    const visibleBottom = navigationBounds?.height ? navigationBounds.top : window.innerHeight;
+    const popupHeight = popup?.offsetHeight || 290;
+    const popupWidth = popup?.offsetWidth || 360;
+    const spaceBelow = visibleBottom - bounds.bottom - 8;
+    const spaceAbove = bounds.top - visibleTop - 8;
+
+    openUpward = spaceBelow < popupHeight && spaceAbove > spaceBelow;
+    alignRight = bounds.left + popupWidth > window.innerWidth - 8 && bounds.right >= popupWidth;
+  }
+
   function open(): void {
     if (disabled) return;
 
     isOpen = true;
+    if (window.matchMedia('(max-width: 960px)').matches) {
+      root.scrollIntoView({
+        block: 'nearest',
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+      });
+    }
     void tick().then(() => {
+      updatePopupPlacement();
       root.querySelector<HTMLButtonElement>('[data-time-selected="true"]')?.focus();
     });
   }
@@ -123,10 +154,73 @@
     if (isOpen && event.target instanceof Node && !root.contains(event.target)) close();
   }
 
+  function handleOptionGridKeydown(event: KeyboardEvent): void {
+    const currentButton = event.currentTarget as HTMLButtonElement;
+    const container = currentButton.parentElement;
+
+    if (!container) return;
+
+    const buttons = [...container.querySelectorAll<HTMLButtonElement>('button')];
+    const currentIndex = buttons.indexOf(currentButton);
+
+    if (currentIndex === -1 || !buttons.length) return;
+
+    const columns = window.matchMedia('(max-width: 400px)').matches ? 2 : 3;
+    let nextIndex = -1;
+
+    switch (event.key) {
+      case 'ArrowLeft':
+        nextIndex = Math.max(0, currentIndex - 1);
+        break;
+      case 'ArrowRight':
+        nextIndex = Math.min(buttons.length - 1, currentIndex + 1);
+        break;
+      case 'ArrowUp':
+        nextIndex = Math.max(0, currentIndex - columns);
+        break;
+      case 'ArrowDown':
+        nextIndex = Math.min(buttons.length - 1, currentIndex + columns);
+        break;
+      case 'Home':
+        nextIndex = 0;
+        break;
+      case 'End':
+        nextIndex = buttons.length - 1;
+        break;
+    }
+
+    if (nextIndex !== -1) {
+      event.preventDefault();
+      buttons[nextIndex]?.focus();
+    }
+  }
+
   function handlePickerKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
       event.preventDefault();
       close(true);
+
+      return;
+    }
+
+    if (event.key === 'Tab' && popup) {
+      const hourSelected =
+        popup.querySelector<HTMLButtonElement>(
+          '[data-time-column="hour"] [data-time-selected="true"]'
+        ) ?? popup.querySelector<HTMLButtonElement>('[data-time-column="hour"] button');
+      const minuteSelected =
+        popup.querySelector<HTMLButtonElement>(
+          '[data-time-column="minute"] [data-time-selected="true"]'
+        ) ?? popup.querySelector<HTMLButtonElement>('[data-time-column="minute"] button');
+
+      if (!hourSelected || !minuteSelected) return;
+
+      const inHours = Boolean(
+        (document.activeElement as HTMLElement | null)?.closest('[data-time-column="hour"]')
+      );
+
+      event.preventDefault();
+      (inHours ? minuteSelected : hourSelected).focus();
     }
   }
 </script>
@@ -179,8 +273,11 @@
 
   {#if isOpen}
     <div
-      aria-label="Choose a start time"
+      bind:this={popup}
+      aria-label={label}
       class="eglise-time-picker-popup"
+      class:align-right={alignRight}
+      class:open-upward={openUpward}
       id={`${id}-picker`}
       role="dialog"
       tabindex="-1"
@@ -188,29 +285,33 @@
     >
       <p>Choose hour and minute</p>
       <div class="eglise-time-picker-columns">
-        <section aria-label="Hours" class="eglise-time-picker-column">
+        <section aria-label="Hours" class="eglise-time-picker-column" data-time-column="hour">
           <h3>Hour</h3>
-          <div class="eglise-time-picker-options">
+          <div class="eglise-time-picker-options" role="group" aria-label="Hour choices">
             {#each hours as hour}
               <button
                 aria-label={`${formatNumber(hour)} hours`}
                 aria-pressed={selectedTime.hour === hour}
                 data-time-selected={selectedTime.hour === hour}
+                tabindex={selectedTime.hour === hour ? 0 : -1}
                 type="button"
+                onkeydown={handleOptionGridKeydown}
                 onclick={() => chooseHour(hour)}>{formatNumber(hour)}</button
               >
             {/each}
           </div>
         </section>
-        <section aria-label="Minutes" class="eglise-time-picker-column">
+        <section aria-label="Minutes" class="eglise-time-picker-column" data-time-column="minute">
           <h3>Minute</h3>
-          <div class="eglise-time-picker-options">
+          <div class="eglise-time-picker-options" role="group" aria-label="Minute choices">
             {#each minutes as minute}
               <button
                 aria-label={`${formatNumber(minute)} minutes`}
                 aria-pressed={selectedTime.minute === minute}
                 data-time-selected={selectedTime.minute === minute}
+                tabindex={selectedTime.minute === minute ? 0 : -1}
                 type="button"
+                onkeydown={handleOptionGridKeydown}
                 onclick={() => chooseMinute(minute)}>{formatNumber(minute)}</button
               >
             {/each}
@@ -245,7 +346,7 @@
     background: transparent;
   }
   .eglise-time-picker-toggle:hover:not(:disabled) {
-    background: #e7ede3;
+    background: var(--surface);
   }
   .eglise-time-picker-error {
     margin: 8px 0 0;
@@ -254,15 +355,23 @@
   }
   .eglise-time-picker-popup {
     position: absolute;
-    z-index: 20;
+    z-index: 40;
     top: calc(100% + 4px);
     left: 0;
-    width: min(360px, 100vw - 32px);
+    width: min(360px, calc(100vw - 32px));
     padding: 14px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 12px;
     background: var(--surface-raised);
     box-shadow: 0 8px 20px #24271f26;
+  }
+  .eglise-time-picker-popup.open-upward {
+    top: auto;
+    bottom: calc(100% + 4px);
+  }
+  .eglise-time-picker-popup.align-right {
+    right: 0;
+    left: auto;
   }
   .eglise-time-picker-popup > p {
     margin: 0 0 10px;
@@ -280,7 +389,7 @@
   .eglise-time-picker-column h3 {
     margin: 0 0 6px;
     color: var(--text-secondary);
-    font: 600 13px var(--font-ui);
+    font: 600 14px var(--font-ui);
   }
   .eglise-time-picker-options {
     display: grid;
@@ -289,7 +398,7 @@
     gap: 4px;
     overflow-y: auto;
     padding-right: 2px;
-    scrollbar-color: #b9b9b6 transparent;
+    scrollbar-color: var(--border) transparent;
     scrollbar-width: thin;
   }
   .eglise-time-picker-options::-webkit-scrollbar {
@@ -297,7 +406,7 @@
   }
   .eglise-time-picker-options::-webkit-scrollbar-thumb {
     border-radius: 999px;
-    background: #b9b9b6;
+    background: var(--border);
   }
   .eglise-time-picker-options button {
     min-height: 36px;
@@ -313,6 +422,10 @@
   }
 
   @media (max-width: 960px) {
+    .eglise-time-picker {
+      scroll-margin-top: 96px;
+    }
+
     .eglise-time-picker input {
       padding-right: 52px;
     }
@@ -325,7 +438,7 @@
     }
 
     .eglise-time-picker-popup {
-      width: min(360px, calc(100vw - 32px));
+      width: min(360px, calc(100vw - 24px));
     }
 
     .eglise-time-picker-options button {
@@ -333,10 +446,9 @@
     }
   }
 
-  @media (max-width: 480px) {
-    .eglise-time-picker-popup {
-      right: 0;
-      left: auto;
+  @media (max-width: 400px) {
+    .eglise-time-picker-options {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 </style>

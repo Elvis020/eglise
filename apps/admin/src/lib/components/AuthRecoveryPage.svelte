@@ -40,7 +40,8 @@
     display: grid;
     width: 100%;
     min-height: 100svh;
-    padding: 32px 20px;
+    padding: calc(32px + env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px))
+      calc(32px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
     place-content: center;
     background:
       linear-gradient(120deg, transparent 0 48%, rgb(184 99 69 / 6%) 48% 48.2%, transparent 48.2%),
@@ -50,7 +51,8 @@
     display: grid;
     grid-template-columns: 40px minmax(0, 1fr);
     gap: 10px;
-    width: min(440px, calc(100vw - 40px));
+    width: min(440px, 100%);
+    min-height: 44px;
     align-items: center;
     margin: 0 auto 28px;
     color: var(--primary);
@@ -62,7 +64,7 @@
     height: 40px;
   }
   .recovery-panel {
-    width: min(440px, calc(100vw - 40px));
+    width: min(440px, 100%);
     padding: 36px 32px 32px;
     border: 1px solid var(--border);
     border-radius: 12px;
@@ -93,9 +95,10 @@
     font-size: 14px;
     text-align: center;
   }
-  @media (max-width: 520px) {
+  @media (max-width: 960px) {
     .recovery-page {
-      padding: 24px 16px;
+      padding: calc(24px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px))
+        calc(24px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
       place-content: start center;
     }
     .recovery-brand {

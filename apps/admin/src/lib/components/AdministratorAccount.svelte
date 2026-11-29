@@ -29,6 +29,13 @@
   let accountMenu: HTMLDivElement;
   let menuTrigger: HTMLButtonElement;
 
+  function openMenu(): void {
+    menuOpen = true;
+    void tick().then(() => {
+      accountMenu.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus();
+    });
+  }
+
   function closeMenu(restoreFocus = false): void {
     menuOpen = false;
 
@@ -44,16 +51,42 @@
   }
 
   function handleMenuKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && menuOpen) {
+    if (!menuOpen) return;
+
+    if (event.key === 'Escape') {
       event.preventDefault();
       closeMenu(true);
+
+      return;
+    }
+
+    const items = [
+      ...accountMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')
+    ];
+
+    if (!items.length) return;
+
+    const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      items[(currentIndex + 1 + items.length) % items.length]?.focus();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      items[(currentIndex - 1 + items.length) % items.length]?.focus();
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      items[0]?.focus();
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      items[items.length - 1]?.focus();
     }
   }
 </script>
 
 <svelte:window onkeydown={handleMenuKeydown} onpointerdown={handleWindowPointerdown} />
 
-<div bind:this={accountMenu} class="administrator-account" aria-label="Administrator account">
+<div bind:this={accountMenu} class="administrator-account">
   <button
     bind:this={menuTrigger}
     aria-controls="administrator-menu"
@@ -61,7 +94,7 @@
     aria-haspopup="menu"
     aria-label="Open administrator menu"
     class="administrator-menu-trigger"
-    onclick={() => (menuOpen = !menuOpen)}
+    onclick={() => (menuOpen ? closeMenu() : openMenu())}
     type="button"
   >
     <AdministratorAvatar email={administratorEmail} name={administratorName} size={40} />

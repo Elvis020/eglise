@@ -45,7 +45,7 @@
   }
 </script>
 
-<div class="calendar-filter" aria-label="Calendar period">
+<div class="calendar-filter" role="group" aria-label="Calendar period">
   <div class="field">
     <label for="calendar-period">Reporting period</label>
     <EgliseSelect
@@ -148,7 +148,7 @@
     text-underline-offset: 3px;
   }
 
-  @media (max-width: 480px) {
+  @media (max-width: 960px) {
     .period-step-actions {
       align-items: stretch;
     }

@@ -88,12 +88,12 @@
 
   input {
     width: 100%;
-    min-height: 46px;
+    min-height: 44px;
     padding: 9px 11px;
     border: 2px solid var(--border);
     border-radius: 8px;
     color: var(--text-primary);
-    background: #fffdf8;
+    background: var(--surface-raised);
     transition:
       border-color 120ms cubic-bezier(0.2, 0, 0, 1),
       box-shadow 120ms cubic-bezier(0.2, 0, 0, 1);
@@ -115,11 +115,12 @@
 
   .password-field-toggle {
     position: absolute;
-    top: 1px;
-    right: 1px;
+    top: 0;
+    right: 0;
     display: grid;
-    width: 42px;
-    height: calc(100% - 2px);
+    width: 44px;
+    min-height: 44px;
+    height: 100%;
     place-items: center;
     padding: 0;
     border: 0;

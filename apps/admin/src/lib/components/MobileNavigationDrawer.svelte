@@ -112,7 +112,6 @@
     onStateChange(false);
     flushSync();
     dismiss();
-    onReturnFocus();
   }
 
   function handleResize(): void {

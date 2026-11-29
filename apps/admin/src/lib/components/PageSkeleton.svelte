@@ -108,7 +108,6 @@
 <svelte:element
   this={section ? 'section' : 'div'}
   aria-busy="true"
-  aria-label={loadingLabel}
   class:page={!section}
   class:route-skeleton={!section}
   class:route-skeleton-navigation={!section && navigation}
@@ -251,6 +250,17 @@
   }
   .route-skeleton {
     mask-image: linear-gradient(black calc(100% - 16px), transparent);
+  }
+  .route-skeleton-navigation {
+    animation: skeleton-enter 140ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes skeleton-enter {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
 
   .bone {

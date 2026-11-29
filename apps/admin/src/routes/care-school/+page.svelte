@@ -113,6 +113,9 @@
   }
   .care-school-topic-table-wrap {
     overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-raised);
   }
   .care-school-topic-table {
     width: 100%;
@@ -122,9 +125,13 @@
   }
   .care-school-topic-table th,
   .care-school-topic-table td {
-    padding: 16px;
+    padding: 14px 16px;
     border-bottom: 1px solid var(--border);
     vertical-align: top;
+  }
+  .care-school-topic-table tbody tr:last-child th,
+  .care-school-topic-table tbody tr:last-child td {
+    border-bottom: 0;
   }
   .care-school-topic-table thead th {
     color: var(--text-secondary);
@@ -132,7 +139,7 @@
     font-weight: 600;
   }
   .care-school-topic-table tbody th {
-    font-weight: 600;
+    font-weight: 400;
   }
   .care-school-topic-empty-state {
     display: grid;
@@ -181,6 +188,9 @@
     }
     .care-school-topic-table-wrap {
       overflow: visible;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
     }
     .care-school-topic-table,
     .care-school-topic-table tbody,

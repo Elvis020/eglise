@@ -3,6 +3,7 @@
   import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
   import StudyClassForm, { type StudyClassDraft } from '$lib/components/StudyClassForm.svelte';
   import { useStudyWorkspace } from '$lib/study-workspace';
+  import { showToast } from '$lib/toast';
 
   const workspace = useStudyWorkspace();
   const workspaceError = workspace.error;
@@ -41,6 +42,7 @@
         remark: draft.remark.trim(),
         level: Number(draft.level) as 1 | 2 | 3
       });
+      showToast('Bible Study class created.');
       await goto('/bible-study');
     } catch (reason) {
       error = reason instanceof Error ? reason.message : 'The class could not be saved.';
@@ -90,6 +92,7 @@
     <div class="panel">
       <StudyClassForm
         bind:draft
+        cancelHref="/bible-study"
         disabled={saving}
         onsubmit={save}
         submitDisabled={!workspace.isPilot && !$workspaceReady}
