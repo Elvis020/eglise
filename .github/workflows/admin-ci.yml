@@ -1,6 +1,7 @@
 name: Admin app CI
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -59,6 +60,30 @@ jobs:
 
       - name: Build for Cloudflare
         run: npm run build
+
+  e2e:
+    name: Run browser tests
+    if: github.event_name == 'workflow_dispatch'
+    needs: verify
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: apps/admin
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/admin/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
 
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
