@@ -24,7 +24,7 @@
     form,
     googleOpenAccess = false,
     mode,
-    next = '/people',
+    next = '/home-v2',
     oauthError = null,
     resetSuccess = false
   }: {
@@ -230,7 +230,7 @@
     }
 
     try {
-      await goto('/people');
+      await goto('/home-v2');
     } finally {
       isSubmitting = false;
     }
@@ -240,11 +240,7 @@
 <svelte:head><title>{title} | {$prototypeSession.churchName}</title></svelte:head>
 
 <main class="auth-page" id="main-content">
-  <a
-    class="auth-brand"
-    href="/people"
-    aria-label={`${$prototypeSession.churchName} People and Membership`}
-  >
+  <a class="auth-brand" href="/home-v2" aria-label={`${$prototypeSession.churchName} home`}>
     <EgliseChurchMark />
     <span class="auth-church-name" title={$prototypeSession.churchName}
       >{$prototypeSession.churchName}</span

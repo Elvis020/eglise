@@ -547,7 +547,7 @@ describe('Google OAuth endpoints', () => {
   });
 
   it('returns a friendly cancellation error when the user cancels Google sign-in', async () => {
-    const cookies = createCookieJar({ [OAUTH_NEXT_COOKIE_NAME]: '/people' });
+    const cookies = createCookieJar({ [OAUTH_NEXT_COOKIE_NAME]: '/home-v2' });
 
     await expect(
       authCallback({

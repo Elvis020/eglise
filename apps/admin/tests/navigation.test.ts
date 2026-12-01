@@ -8,13 +8,13 @@ describe('safeNextPath', () => {
   });
 
   it('rejects external, protocol-relative, and backslash redirect targets', () => {
-    expect(safeNextPath('https://attacker.example')).toBe('/people');
-    expect(safeNextPath('//attacker.example')).toBe('/people');
-    expect(safeNextPath('/\\attacker.example')).toBe('/people');
-    expect(safeNextPath('/people\u0000')).toBe('/people');
-    expect(safeNextPath('http://[')).toBe('/people');
-    expect(safeNextPath('/a/..//attacker.example')).toBe('/people');
-    expect(safeNextPath('/.//attacker.example')).toBe('/people');
-    expect(safeNextPath('/%2e//attacker.example')).toBe('/people');
+    expect(safeNextPath('https://attacker.example')).toBe('/home-v2');
+    expect(safeNextPath('//attacker.example')).toBe('/home-v2');
+    expect(safeNextPath('/\\attacker.example')).toBe('/home-v2');
+    expect(safeNextPath('/people\u0000')).toBe('/home-v2');
+    expect(safeNextPath('http://[')).toBe('/home-v2');
+    expect(safeNextPath('/a/..//attacker.example')).toBe('/home-v2');
+    expect(safeNextPath('/.//attacker.example')).toBe('/home-v2');
+    expect(safeNextPath('/%2e//attacker.example')).toBe('/home-v2');
   });
 });

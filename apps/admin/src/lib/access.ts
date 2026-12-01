@@ -27,3 +27,39 @@ export function canManageWorkspaceAccess(role: WorkspaceRole): boolean {
 export function canUsePeopleCapability(role: WorkspaceRole, capability: PeopleCapability): boolean {
   return peopleCapabilities[role].includes(capability);
 }
+
+export type PeopleAccessContext = {
+  canEdit: boolean;
+  canImport: boolean;
+  canManageMembership: boolean;
+  canManageRecords: boolean;
+  role: WorkspaceRole;
+  storage: 'prototype' | 'shared-directory';
+};
+
+export function buildPeopleAccess(
+  authMode: 'prototype' | 'supabase',
+  role: WorkspaceRole | undefined
+): PeopleAccessContext | null {
+  if (authMode === 'prototype') {
+    return {
+      canEdit: true,
+      canImport: true,
+      canManageMembership: true,
+      canManageRecords: true,
+      role: 'owner',
+      storage: 'prototype'
+    };
+  }
+
+  if (!role) return null;
+
+  return {
+    canEdit: canUsePeopleCapability(role, 'edit'),
+    canImport: canUsePeopleCapability(role, 'import'),
+    canManageMembership: canUsePeopleCapability(role, 'manage_membership'),
+    canManageRecords: canUsePeopleCapability(role, 'manage_records'),
+    role,
+    storage: 'shared-directory'
+  };
+}

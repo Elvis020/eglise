@@ -114,7 +114,7 @@ export function deriveGoogleProfileFullName(user: GoogleAuthUser): string {
 export function buildLoginErrorRedirect(errorCode: GoogleLoginErrorCode, next: string): string {
   const params = new URLSearchParams({ error: errorCode });
 
-  if (next && next !== '/people') {
+  if (next && next !== '/home-v2') {
     params.set('next', next);
   }
 
