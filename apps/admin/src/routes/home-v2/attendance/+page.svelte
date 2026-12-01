@@ -1,0 +1,931 @@
+<script lang="ts">
+  import { browser } from '$app/environment';
+  import { page } from '$app/state';
+  import { tick } from 'svelte';
+  import IconCalendarCheck from '@tabler/icons-svelte-runes/icons/calendar-check';
+  import IconPlus from '@tabler/icons-svelte-runes/icons/plus';
+  import IconX from '@tabler/icons-svelte-runes/icons/x';
+
+  import { calendarSelection } from '$lib/calendar-period';
+  import CalendarPeriodFilter from '$lib/components/CalendarPeriodFilter.svelte';
+  import DirectoryPagination from '$lib/components/DirectoryPagination.svelte';
+  import EgliseSelect, { type EgliseSelectOption } from '$lib/components/EgliseSelect.svelte';
+  import RecordsTableFrame from '$lib/components/RecordsTableFrame.svelte';
+  import { clampPage, pageItems } from '$lib/directory';
+  import { lockPageScroll } from '$lib/page-scroll';
+  import {
+    effectiveAttendanceCount,
+    ensureCurrentV2Attendance,
+    filterV2Attendance,
+    midweekChannelLabel,
+    summarizeV2Attendance,
+    v2AttendanceEntries,
+    v2AttendanceKindLabel,
+    v2AttendanceKinds,
+    v2ServiceDayLabel,
+    v2ServiceDays,
+    wordDigestClasses,
+    wordDigestClassLabel,
+    type V2AttendanceEntry,
+    type V2AttendanceKind,
+    type V2ServiceDay
+  } from '$lib/v2-attendance';
+
+  ensureCurrentV2Attendance();
+
+  const PAGE_SIZE = 200;
+
+  const serviceDayOptions: EgliseSelectOption[] = [
+    { label: 'All services', value: 'all' },
+    ...v2ServiceDays
+  ];
+
+  const kindOptions: EgliseSelectOption[] = [
+    { label: 'All entry types', value: 'all' },
+    ...v2AttendanceKinds
+  ];
+
+  let query = $state('');
+  let serviceDayFilter = $state<'all' | V2ServiceDay>(
+    (() => {
+      const param = page.url.searchParams.get('serviceDay');
+
+      return v2ServiceDays.some((item) => item.value === param) ? (param as V2ServiceDay) : 'all';
+    })()
+  );
+  let kindFilter = $state<'all' | V2AttendanceKind>(
+    (() => {
+      const param = page.url.searchParams.get('kind');
+
+      return v2AttendanceKinds.some((item) => item.value === param)
+        ? (param as V2AttendanceKind)
+        : 'all';
+    })()
+  );
+  let currentPage = $state(1);
+  let selectedEntry = $state<V2AttendanceEntry | null>(null);
+  let detailDialog = $state<HTMLDialogElement>();
+  let detailBackdropPointerDown = false;
+  let lastTriggerButton: HTMLButtonElement | null = null;
+  let desktop = $state(browser && window.matchMedia('(min-width: 961px)').matches);
+
+  const selection = $derived(calendarSelection(page.url.searchParams));
+
+  const newAttendanceHref = $derived.by(() => {
+    const params = new URLSearchParams();
+    const period = page.url.searchParams.get('period');
+    const date = page.url.searchParams.get('date');
+
+    if (period) params.set('period', period);
+    if (date) params.set('date', date);
+    if (serviceDayFilter !== 'all') params.set('serviceDay', serviceDayFilter);
+    if (kindFilter !== 'all') params.set('kind', kindFilter);
+
+    const search = params.toString();
+
+    return search ? `/home-v2/attendance/new?${search}` : '/home-v2/attendance/new';
+  });
+
+  const filteredEntries = $derived(
+    filterV2Attendance($v2AttendanceEntries, {
+      anchor: selection.anchor,
+      kind: kindFilter,
+      period: selection.period,
+      query,
+      serviceDay: serviceDayFilter
+    })
+  );
+
+  const summary = $derived(summarizeV2Attendance(filteredEntries));
+  const totalAttendance = $derived(
+    summary.sundayServicesTotal +
+      summary.wordDigestTotal +
+      summary.midweekTotal +
+      summary.fridayTotal
+  );
+
+  function sharePercent(part: number, total: number): number {
+    if (total <= 0 || part <= 0) return 0;
+
+    return Math.round((part / total) * 100);
+  }
+
+  $effect(() => {
+    void selection.anchor;
+    void selection.period;
+    void serviceDayFilter;
+    void kindFilter;
+    void query;
+    currentPage = 1;
+  });
+
+  const safePage = $derived(clampPage(currentPage, filteredEntries.length, PAGE_SIZE));
+  const pagedEntries = $derived(pageItems(filteredEntries, safePage, PAGE_SIZE));
+  const hasActiveFilters = $derived(
+    Boolean(query.trim()) || serviceDayFilter !== 'all' || kindFilter !== 'all'
+  );
+
+  function formatDate(isoDate: string): string {
+    return new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric'
+    }).format(new Date(`${isoDate}T12:00:00`));
+  }
+
+  function clearFilters(): void {
+    query = '';
+    serviceDayFilter = 'all';
+    kindFilter = 'all';
+  }
+
+  function openDetail(entry: V2AttendanceEntry, trigger: HTMLButtonElement): void {
+    lastTriggerButton = trigger;
+    selectedEntry = entry;
+  }
+
+  function closeDetail(): void {
+    selectedEntry = null;
+    void tick().then(() => {
+      lastTriggerButton?.focus();
+    });
+  }
+
+  function handleDetailDialogClick(event: MouseEvent & { currentTarget: HTMLDialogElement }): void {
+    const clickedBackdrop = detailBackdropPointerDown && event.target === event.currentTarget;
+
+    detailBackdropPointerDown = false;
+    if (desktop && clickedBackdrop) closeDetail();
+  }
+
+  function handleDetailDialogCancel(event: Event): void {
+    event.preventDefault();
+    closeDetail();
+  }
+
+  $effect(() => {
+    if (!browser) return;
+
+    const media = window.matchMedia('(min-width: 961px)');
+    const sync = () => (desktop = media.matches);
+
+    sync();
+    media.addEventListener('change', sync);
+
+    return () => media.removeEventListener('change', sync);
+  });
+
+  $effect(() => {
+    const dialog = detailDialog;
+
+    if (!dialog || !selectedEntry) return;
+
+    if (!desktop) {
+      dialog.show();
+
+      return () => dialog.close();
+    }
+
+    const releaseScroll = lockPageScroll();
+
+    dialog.showModal();
+
+    return () => {
+      dialog.close();
+      releaseScroll();
+    };
+  });
+</script>
+
+<svelte:head><title>Attendance &amp; Word Digest | Eglise</title></svelte:head>
+
+<section class="page workflow-page v2-attendance-page records-viewport-page">
+  <header class="page-head">
+    <div>
+      <p class="eyebrow">People</p>
+      <h1 tabindex="-1">Attendance &amp; Word Digest</h1>
+      <p class="page-intro">
+        Record Sunday services, Word Digest classes, Wednesday Bible study, and Friday services.
+      </p>
+    </div>
+    <a class="button primary" href={newAttendanceHref}>
+      <IconPlus aria-hidden="true" size={18} stroke={1.8} />
+      Record attendance
+    </a>
+  </header>
+
+  <dl class="att-kpi-grid" aria-label="Attendance totals for period">
+    <div class="att-kpi-card att-kpi-total">
+      <div class="att-kpi-head">
+        <dt>Sunday services</dt>
+        <span class="att-kpi-share"
+          >{sharePercent(summary.sundayServicesTotal, totalAttendance)}%</span
+        >
+      </div>
+      <dd>{summary.sundayServicesTotal}</dd>
+      <div class="att-share-track" aria-hidden="true">
+        <span
+          class="att-share-fill sunday"
+          style:width={`${sharePercent(summary.sundayServicesTotal, totalAttendance)}%`}
+        ></span>
+      </div>
+    </div>
+    <div class="att-kpi-card">
+      <div class="att-kpi-head">
+        <dt>Word Digest</dt>
+        <span class="att-kpi-share">{sharePercent(summary.wordDigestTotal, totalAttendance)}%</span>
+      </div>
+      <dd>{summary.wordDigestTotal}</dd>
+      <div class="att-share-track" aria-hidden="true">
+        <span
+          class="att-share-fill digest"
+          style:width={`${sharePercent(summary.wordDigestTotal, totalAttendance)}%`}
+        ></span>
+      </div>
+    </div>
+    <div class="att-kpi-card">
+      <div class="att-kpi-head">
+        <dt>Mid-Week study</dt>
+        <span class="att-kpi-share">{sharePercent(summary.midweekTotal, totalAttendance)}%</span>
+      </div>
+      <dd>{summary.midweekTotal}</dd>
+      <div class="att-share-track" aria-hidden="true">
+        <span
+          class="att-share-fill midweek"
+          style:width={`${sharePercent(summary.midweekTotal, totalAttendance)}%`}
+        ></span>
+      </div>
+    </div>
+    <div class="att-kpi-card">
+      <div class="att-kpi-head">
+        <dt>Friday services</dt>
+        <span class="att-kpi-share">{sharePercent(summary.fridayTotal, totalAttendance)}%</span>
+      </div>
+      <dd>{summary.fridayTotal}</dd>
+      <div class="att-share-track" aria-hidden="true">
+        <span
+          class="att-share-fill friday"
+          style:width={`${sharePercent(summary.fridayTotal, totalAttendance)}%`}
+        ></span>
+      </div>
+    </div>
+  </dl>
+
+  <section class="word-digest-strip" aria-labelledby="word-digest-classes-heading">
+    <h2 id="word-digest-classes-heading">Word Digest by class</h2>
+    <div class="word-digest-grid">
+      {#each wordDigestClasses as item}
+        <div class="word-digest-card">
+          <span>{item.label}</span>
+          <strong>{summary.wordDigestByClass[item.value]}</strong>
+        </div>
+      {/each}
+    </div>
+  </section>
+
+  <section
+    class="workflow-section v2-attendance-register"
+    aria-labelledby="v2-attendance-register-heading"
+  >
+    <h2 id="v2-attendance-register-heading" class="sr-only">Attendance register</h2>
+
+    <RecordsTableFrame
+      compact
+      scrollLabel="Attendance register"
+      scrollKey={`${selection.period}:${selection.anchor}:${serviceDayFilter}:${kindFilter}:${query}:${safePage}`}
+    >
+      {#snippet toolbar()}
+        <div class="att-table-toolbar">
+          <div class="att-toolbar-filters">
+            <div class="att-toolbar-period">
+              <CalendarPeriodFilter compact />
+            </div>
+            <div class="att-toolbar-selects">
+              <div class="field att-compact-field">
+                <label class="sr-only" for="v2-attendance-day">Service</label>
+                <EgliseSelect
+                  id="v2-attendance-day"
+                  bind:value={serviceDayFilter}
+                  menuMode="floating"
+                  options={serviceDayOptions}
+                />
+              </div>
+              <div class="field att-compact-field">
+                <label class="sr-only" for="v2-attendance-kind">Entry type</label>
+                <EgliseSelect
+                  id="v2-attendance-kind"
+                  bind:value={kindFilter}
+                  menuMode="floating"
+                  options={kindOptions}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      {/snippet}
+
+      {#if pagedEntries.length}
+        <table class="directory v2-attendance-table">
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              <th scope="col">Service</th>
+              <th scope="col">Type / details</th>
+              <th scope="col" class="att-count-heading">Attendance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each pagedEntries as entry (entry.id)}
+              <tr
+                class="att-row"
+                class:selected={selectedEntry?.id === entry.id}
+                onclick={(event) => {
+                  const trigger = event.currentTarget.querySelector('button');
+
+                  if (trigger) openDetail(entry, trigger);
+                }}
+              >
+                <td data-label="Date">{formatDate(entry.date)}</td>
+                <th data-label="Service" scope="row">
+                  <button
+                    class="att-row-trigger"
+                    type="button"
+                    onclick={(event) => {
+                      event.stopPropagation();
+                      openDetail(entry, event.currentTarget);
+                    }}
+                  >
+                    {entry.serviceName}
+                  </button>
+                </th>
+                <td data-label="Type / details">
+                  {#if entry.kind === 'word-digest'}
+                    <span class="att-type-tag">{wordDigestClassLabel(entry.wordDigestClass)}</span>
+                    <span class="att-facilitator-inline">Facilitator: {entry.facilitator}</span>
+                  {:else if entry.kind === 'midweek-bible-study'}
+                    <span class="att-type-tag">{midweekChannelLabel(entry.midweekChannel)}</span>
+                  {:else}
+                    <span class="att-type-tag">{v2AttendanceKindLabel(entry.kind)}</span>
+                  {/if}
+                </td>
+                <td class="att-count-cell" data-label="Attendance">
+                  {effectiveAttendanceCount(entry)}
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {:else}
+        <div class="v2-attendance-empty">
+          <span class="v2-attendance-empty-icon" aria-hidden="true">
+            <IconCalendarCheck size={24} stroke={1.6} />
+          </span>
+          <div class="v2-attendance-empty-copy">
+            <h2>
+              {hasActiveFilters
+                ? 'No matching attendance entries.'
+                : 'No attendance for this period.'}
+            </h2>
+            <p>
+              {hasActiveFilters
+                ? 'Try clearing your filters to see all entries in this period.'
+                : 'Switch to another reporting period or record a new attendance entry.'}
+            </p>
+          </div>
+          {#if hasActiveFilters}
+            <div class="v2-attendance-empty-actions">
+              <button class="button secondary" onclick={clearFilters} type="button">
+                Clear filters
+              </button>
+            </div>
+          {/if}
+        </div>
+      {/if}
+
+      {#snippet footer()}
+        {#if filteredEntries.length > PAGE_SIZE}
+          <DirectoryPagination
+            bind:page={currentPage}
+            pageSize={PAGE_SIZE}
+            total={filteredEntries.length}
+          />
+        {/if}
+      {/snippet}
+    </RecordsTableFrame>
+  </section>
+
+  {#if selectedEntry}
+    <dialog
+      bind:this={detailDialog}
+      aria-labelledby="att-detail-heading"
+      class="att-detail-dialog"
+      oncancel={handleDetailDialogCancel}
+      onclick={handleDetailDialogClick}
+      onpointerdown={(event) => {
+        detailBackdropPointerDown = event.target === event.currentTarget;
+      }}
+    >
+      <article class="att-detail-panel">
+        <header class="att-detail-header">
+          <div>
+            <p class="eyebrow">Attendance entry</p>
+            <h2 id="att-detail-heading">{selectedEntry.serviceName}</h2>
+          </div>
+          <button
+            aria-label="Close attendance details"
+            class="att-detail-close"
+            onclick={closeDetail}
+            type="button"
+          >
+            <IconX aria-hidden="true" size={18} stroke={1.8} />
+          </button>
+        </header>
+
+        <div class="att-detail-count-card">
+          <span class="att-type-tag">{v2AttendanceKindLabel(selectedEntry.kind)}</span>
+          <p class="att-detail-count">{effectiveAttendanceCount(selectedEntry)}</p>
+        </div>
+
+        <dl class="att-detail-list">
+          <div>
+            <dt>Date</dt>
+            <dd>{formatDate(selectedEntry.date)}</dd>
+          </div>
+          <div>
+            <dt>Service schedule</dt>
+            <dd>{v2ServiceDayLabel(selectedEntry.serviceDay)}</dd>
+          </div>
+          {#if selectedEntry.wordDigestClass}
+            <div>
+              <dt>Word Digest class</dt>
+              <dd>{wordDigestClassLabel(selectedEntry.wordDigestClass)}</dd>
+            </div>
+          {/if}
+          {#if selectedEntry.facilitator}
+            <div>
+              <dt>Facilitator</dt>
+              <dd>{selectedEntry.facilitator}</dd>
+            </div>
+          {/if}
+          {#if selectedEntry.midweekChannel}
+            <div>
+              <dt>Group or location type</dt>
+              <dd>{midweekChannelLabel(selectedEntry.midweekChannel)}</dd>
+            </div>
+          {/if}
+          <div>
+            <dt>Venue</dt>
+            <dd>{selectedEntry.venue || 'Not specified'}</dd>
+          </div>
+          <div>
+            <dt>Note</dt>
+            <dd>{selectedEntry.note || 'No note added.'}</dd>
+          </div>
+        </dl>
+      </article>
+    </dialog>
+  {/if}
+</section>
+
+<style>
+  .v2-attendance-page {
+    display: grid;
+    gap: 14px;
+    align-content: start;
+  }
+
+  .v2-attendance-page.records-viewport-page,
+  .v2-attendance-page.records-viewport-page .v2-attendance-register {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .att-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0;
+  }
+
+  .att-kpi-card {
+    display: grid;
+    gap: 6px;
+    align-content: start;
+    padding: 16px 18px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-raised);
+  }
+
+  .att-kpi-total {
+    border-color: color-mix(in srgb, var(--primary) 28%, var(--border));
+    background: color-mix(in srgb, var(--primary) 4%, var(--surface-raised));
+  }
+
+  .att-kpi-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .att-kpi-card dt {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .att-kpi-share {
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .att-kpi-card dd {
+    margin: 0;
+    color: var(--text-primary);
+    font: 600 24px/1.15 var(--font-ui);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .att-kpi-total dd {
+    color: var(--primary);
+  }
+
+  .att-share-track {
+    height: 4px;
+    margin-top: 2px;
+    border-radius: 999px;
+    background: #eae4d5;
+    overflow: hidden;
+  }
+
+  .att-share-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+  }
+
+  .att-share-fill.sunday {
+    background: var(--primary);
+  }
+
+  .att-share-fill.digest {
+    background: var(--info);
+  }
+
+  .att-share-fill.midweek {
+    background: var(--accent-warm);
+  }
+
+  .att-share-fill.friday {
+    background: var(--success);
+  }
+
+  .word-digest-strip {
+    display: grid;
+    gap: 8px;
+  }
+
+  .word-digest-strip h2 {
+    margin: 0;
+    color: var(--text-secondary);
+    font: 600 13px/1.3 var(--font-ui);
+  }
+
+  .word-digest-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .word-digest-card {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-raised);
+  }
+
+  .word-digest-card span {
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+
+  .word-digest-card strong {
+    color: var(--primary);
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .att-table-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 12px;
+    padding: 13px 16px;
+    border-bottom: 1px solid #e6e0d2;
+    background: var(--surface-raised);
+  }
+
+  .att-toolbar-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .att-toolbar-period {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .att-toolbar-selects {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
+
+  .att-compact-field {
+    gap: 0;
+    min-width: 176px;
+  }
+
+  .att-compact-field :global(.eglise-select-trigger) {
+    min-height: 38px;
+    height: 38px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    font-size: 13.5px;
+  }
+
+  .att-compact-field :global(.eglise-select-listbox li) {
+    min-height: 36px;
+    padding: 7px 12px;
+    font-size: 13.5px;
+    white-space: nowrap;
+  }
+
+  .v2-attendance-table th[scope='row'] {
+    font-weight: 400;
+  }
+
+  .v2-attendance-table :global(th),
+  .v2-attendance-table :global(td) {
+    padding: 9px 14px;
+    vertical-align: middle;
+  }
+
+  .att-count-heading {
+    text-align: right;
+  }
+
+  .att-row {
+    cursor: pointer;
+    transition: background-color 140ms ease;
+  }
+
+  .att-row:hover,
+  .att-row.selected {
+    background: #f4efe3;
+  }
+
+  .att-row-trigger {
+    display: inline-block;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-weight: 550;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .att-row-trigger:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  .att-type-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 8px;
+    border: 1px solid #e2dccd;
+    border-radius: 6px;
+    background: #f4efe3;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .att-facilitator-inline {
+    margin-left: 8px;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+  }
+
+  .att-count-cell {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .att-detail-dialog {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: min(440px, 100vw);
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0 0 0 auto;
+    padding: 0;
+    border: 0;
+    border-left: 1px solid var(--border);
+    background: var(--surface-raised);
+    box-shadow: -12px 0 36px rgb(36 39 31 / 12%);
+  }
+
+  .att-detail-dialog::backdrop {
+    background: rgb(36 39 31 / 28%);
+  }
+
+  .att-detail-panel {
+    display: grid;
+    gap: 20px;
+    align-content: start;
+    height: 100%;
+    padding: 24px;
+    overflow: auto;
+  }
+
+  .att-detail-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .att-detail-header h2 {
+    margin: 4px 0 0;
+    font-family: var(--font-display);
+    font-size: 24px;
+    font-weight: 400;
+    color: var(--text-primary);
+  }
+
+  .att-detail-close {
+    display: inline-grid;
+    width: 36px;
+    height: 36px;
+    flex: 0 0 auto;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+
+  .att-detail-close:hover {
+    background: var(--surface);
+  }
+
+  .att-detail-count-card {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+    padding: 16px 18px;
+    border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--border));
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--primary) 4%, var(--surface-raised));
+  }
+
+  .att-detail-count {
+    margin: 0;
+    color: var(--primary);
+    font: 600 28px/1.15 var(--font-ui);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .att-detail-list {
+    display: grid;
+    gap: 14px;
+    margin: 0;
+  }
+
+  .att-detail-list div {
+    display: grid;
+    gap: 4px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #ebe5d6;
+  }
+
+  .att-detail-list div:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .att-detail-list dt {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  .att-detail-list dd {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: 15px;
+    line-height: 1.45;
+  }
+
+  .v2-attendance-empty {
+    display: grid;
+    gap: 14px;
+    min-height: 100%;
+    align-content: center;
+    justify-items: center;
+    padding: 48px 24px;
+    text-align: center;
+    color: var(--text-secondary);
+  }
+
+  .v2-attendance-empty-icon {
+    display: grid;
+    width: 48px;
+    height: 48px;
+    place-items: center;
+    border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--border));
+    border-radius: 50%;
+    color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 7%, var(--surface-raised));
+  }
+
+  .v2-attendance-empty-copy {
+    display: grid;
+    gap: 6px;
+    max-width: 30rem;
+  }
+
+  .v2-attendance-empty h2 {
+    margin: 0;
+    color: var(--text-primary);
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 400;
+  }
+
+  .v2-attendance-empty p {
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 1.45;
+  }
+
+  .v2-attendance-empty-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 2px;
+  }
+
+  @media (max-width: 1120px) {
+    .att-kpi-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .word-digest-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 600px) {
+    .att-kpi-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .word-digest-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>
