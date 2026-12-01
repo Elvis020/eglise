@@ -423,7 +423,7 @@ test('paginates report events, preserves the report page, and keeps the PDF peri
   }
 
   await previous.click();
-  await expect(pagination.getByText('Showing 1–8 of 19 records')).toBeVisible();
+  await expect(pagination.getByText('1–8 of 19')).toBeVisible();
   await expect(previous).toBeDisabled();
 });
 
