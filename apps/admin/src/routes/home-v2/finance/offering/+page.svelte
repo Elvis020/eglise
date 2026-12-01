@@ -357,6 +357,8 @@
                 class="offering-row"
                 class:selected={selectedRecord?.id === record.id}
                 onclick={(event) => {
+                  if ((event.target as HTMLElement).closest('a, button')) return;
+
                   const trigger = event.currentTarget.querySelector('button');
 
                   if (trigger) openDetail(record, trigger);
@@ -386,7 +388,6 @@
                       aria-label={`Edit ${record.serviceName} ${offeringCategoryLabel(record.category)}`}
                       class="button secondary compact-button offering-edit-link"
                       href={editOfferingHref(record.id)}
-                      onclick={(event) => event.stopPropagation()}
                     >
                       <IconPencil aria-hidden="true" size={15} stroke={1.8} />
                       Edit

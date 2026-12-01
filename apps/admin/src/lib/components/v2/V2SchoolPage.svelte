@@ -161,12 +161,18 @@
             </thead>
             <tbody>
               {#each filteredEnrollments as item (item.id)}
-                <tr class="school-row" onclick={() => void goto(participantHref(item.id))}>
+                <tr
+                  class="school-row"
+                  onclick={(event) => {
+                    if ((event.target as HTMLElement).closest('a, button')) return;
+
+                    void goto(participantHref(item.id));
+                  }}
+                >
                   <th data-label="Participant" scope="row">
                     <a
                       class="school-row-trigger"
                       href={participantHref(item.id)}
-                      onclick={(event) => event.stopPropagation()}
                       title={item.partnerName
                         ? `${item.participantName} & ${item.partnerName}`
                         : item.participantName}

@@ -206,7 +206,7 @@
   }
   .duration-stepper input {
     min-width: 0;
-    min-height: 42px;
+    min-height: 40px;
     padding-inline: 0;
     border: 0;
     appearance: textfield;
