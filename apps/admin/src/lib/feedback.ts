@@ -38,11 +38,14 @@ export const feedbackSources: { value: FeedbackSource; label: string }[] = [
 ];
 
 export const feedbackPageSize = 10;
+export const v2FeedbackPageSize = 200;
 
 export type FeedbackItem = {
   id: string;
   type: FeedbackType;
   source: FeedbackSource;
+  areaLabel?: string | null;
+  authorRole?: string | null;
   subject: string;
   body: string;
   authorName: string;
@@ -76,9 +79,17 @@ export type FeedbackDetail = {
 };
 type FeedbackList = { items: FeedbackItem[]; total: number; page: number };
 type FeedbackPresence = { hasFeedback: boolean };
+export type FeedbackListOptions = {
+  pageSize?: number;
+  roleFilter?: string;
+  viewerRole?: string;
+};
+
 type CreateFeedback = {
   type: FeedbackType;
   source: FeedbackSource;
+  areaLabel?: string;
+  authorRole?: string;
   subject: string;
   body: string;
   mutationId: string;
@@ -102,7 +113,75 @@ type PrototypeFeedbackDetail = FeedbackDetail & {
 const feedbackTypeValues = new Set<FeedbackType>(feedbackTypes.map(({ value }) => value));
 const feedbackSourceValues = new Set<FeedbackSource>(feedbackSources.map(({ value }) => value));
 const prototypeStoragePrefix = 'eglise-feedback-prototype-v1:';
+const v2MetaStoragePrefix = 'eglise-feedback-v2-meta-v1:';
 const feedbackDraftPrefix = 'eglise:feedback-draft:v1';
+
+type LocalV2FeedbackMeta = {
+  areaLabel?: string;
+  authorRole?: string;
+};
+
+function readLocalV2Meta(workspaceId: string): Record<string, LocalV2FeedbackMeta> {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return {};
+
+  try {
+    const raw = window.localStorage.getItem(
+      `${v2MetaStoragePrefix}${encodeURIComponent(workspaceId)}`
+    );
+
+    return raw ? (JSON.parse(raw) as Record<string, LocalV2FeedbackMeta>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalV2Meta(workspaceId: string, id: string, meta: LocalV2FeedbackMeta): void {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return;
+  if (!meta.areaLabel && !meta.authorRole) return;
+
+  try {
+    const current = readLocalV2Meta(workspaceId);
+
+    current[id] = meta;
+    window.localStorage.setItem(
+      `${v2MetaStoragePrefix}${encodeURIComponent(workspaceId)}`,
+      JSON.stringify(current)
+    );
+  } catch {
+    // Metadata fallback is best-effort when browser storage is restricted.
+  }
+}
+
+function hydrateItemWithLocalMeta(workspaceId: string, item: FeedbackItem): FeedbackItem {
+  const meta = readLocalV2Meta(workspaceId)[item.id];
+
+  if (!meta) return item;
+
+  return {
+    ...item,
+    areaLabel: item.areaLabel ?? meta.areaLabel ?? null,
+    authorRole: item.authorRole ?? meta.authorRole ?? null
+  };
+}
+
+export function matchesFeedbackRoleVisibility(
+  item: Pick<FeedbackItem, 'authorRole'>,
+  options?: FeedbackListOptions
+): boolean {
+  if (!options?.viewerRole) return true;
+
+  const itemRole = item.authorRole || 'admin';
+
+  if (options.viewerRole === 'admin') {
+    if (options.roleFilter && options.roleFilter !== 'all') {
+      return itemRole === options.roleFilter;
+    }
+
+    return true;
+  }
+
+  return item.authorRole === options.viewerRole;
+}
 
 function isBrowser(): boolean {
   return typeof window !== 'undefined' && typeof window.sessionStorage !== 'undefined';
@@ -386,22 +465,34 @@ function prototypeClient(context: FeedbackContext) {
       return Object.keys(store.details).length > 0;
     },
 
-    async list(status: 'open' | 'all', page: number): Promise<FeedbackList> {
+    async list(
+      status: 'open' | 'all',
+      page: number,
+      options?: FeedbackListOptions
+    ): Promise<FeedbackList> {
       const store = readPrototypeStore(context);
       const items = Object.values(store.details)
         .map((detail) => publicItem(store, detail))
-        .filter((item) => status === 'all' || item.resolvedAt === null)
+        .filter(
+          (item) =>
+            (status === 'all' || item.resolvedAt === null) &&
+            matchesFeedbackRoleVisibility(item, options)
+        )
         .sort(
           (left, right) =>
             right.updatedAt.localeCompare(left.updatedAt) || right.id.localeCompare(left.id)
         );
+      const effectivePageSize =
+        options?.pageSize && Number.isInteger(options.pageSize) && options.pageSize > 0
+          ? options.pageSize
+          : feedbackPageSize;
       const requestedPage = Number.isInteger(page) && page > 0 ? page : 1;
-      const pageCount = Math.max(1, Math.ceil(items.length / feedbackPageSize));
+      const pageCount = Math.max(1, Math.ceil(items.length / effectivePageSize));
       const safePage = Math.min(requestedPage, pageCount);
-      const start = (safePage - 1) * feedbackPageSize;
+      const start = (safePage - 1) * effectivePageSize;
 
       return {
-        items: items.slice(start, start + feedbackPageSize),
+        items: items.slice(start, start + effectivePageSize),
         total: items.length,
         page: safePage
       };
@@ -415,10 +506,12 @@ function prototypeClient(context: FeedbackContext) {
       return structuredClone(publicDetail(readPrototypeStore(context), detail));
     },
 
-    async unreadCount(): Promise<number> {
+    async unreadCount(options?: FeedbackListOptions): Promise<number> {
       const store = readPrototypeStore(context);
 
-      return Object.values(store.details).filter((detail) => unread(store, detail)).length;
+      return Object.values(store.details).filter(
+        (detail) => unread(store, detail) && matchesFeedbackRoleVisibility(detail.item, options)
+      ).length;
     },
 
     async markRead(id: string, activityVersion: number): Promise<number> {
@@ -452,6 +545,8 @@ function prototypeClient(context: FeedbackContext) {
           id,
           type: input.type,
           source: input.source,
+          areaLabel: input.areaLabel ?? null,
+          authorRole: input.authorRole ?? null,
           subject: input.subject,
           body: input.body,
           authorName: context.authorName,
@@ -538,17 +633,66 @@ export function createFeedbackClient(context: FeedbackContext) {
       return result.hasFeedback;
     },
 
-    list(status: 'open' | 'all', page: number): Promise<FeedbackList> {
+    async list(
+      status: 'open' | 'all',
+      page: number,
+      options?: FeedbackListOptions
+    ): Promise<FeedbackList> {
       const search = new URLSearchParams({ status, page: String(page) });
 
-      return apiRequest<FeedbackList>(`/api/feedback?${search}`);
+      if (options?.pageSize && Number.isInteger(options.pageSize) && options.pageSize > 0) {
+        search.set('pageSize', String(options.pageSize));
+      }
+      if (options?.viewerRole) search.set('viewerRole', options.viewerRole);
+      if (options?.roleFilter && options.roleFilter !== 'all') {
+        search.set('roleFilter', options.roleFilter);
+      }
+
+      const response = await apiRequest<FeedbackList>(`/api/feedback?${search}`);
+      const hydrated = response.items.map((item) =>
+        hydrateItemWithLocalMeta(context.workspaceId, item)
+      );
+
+      if (!options?.viewerRole) {
+        return { ...response, items: hydrated };
+      }
+
+      const effectivePageSize =
+        options?.pageSize && Number.isInteger(options.pageSize) && options.pageSize > 0
+          ? options.pageSize
+          : feedbackPageSize;
+      const isCompleteSlice = hydrated.length < effectivePageSize;
+      const filtered = hydrated.filter((item) => matchesFeedbackRoleVisibility(item, options));
+      const removedCount = hydrated.length - filtered.length;
+
+      return {
+        items: filtered,
+        page: response.page,
+        total: isCompleteSlice
+          ? filtered.length
+          : Math.max(filtered.length, response.total - removedCount)
+      };
     },
 
-    detail(id: string): Promise<FeedbackDetail> {
-      return apiRequest<FeedbackDetail>(`/api/feedback/${encodeURIComponent(id)}`);
+    async detail(id: string): Promise<FeedbackDetail> {
+      const response = await apiRequest<FeedbackDetail>(`/api/feedback/${encodeURIComponent(id)}`);
+
+      return {
+        ...response,
+        item: hydrateItemWithLocalMeta(context.workspaceId, response.item)
+      };
     },
 
-    async unreadCount(): Promise<number> {
+    async unreadCount(options?: FeedbackListOptions): Promise<number> {
+      if (options?.viewerRole && options.viewerRole !== 'admin') {
+        const result = await this.list('all', 1, {
+          pageSize: v2FeedbackPageSize,
+          viewerRole: options.viewerRole
+        });
+
+        return result.items.filter((item) => item.isUnread).length;
+      }
+
       const result = await apiRequest<{ unreadCount: number }>('/api/feedback?summary=unread');
 
       return result.unreadCount;
@@ -567,12 +711,19 @@ export function createFeedbackClient(context: FeedbackContext) {
       return result.unreadCount;
     },
 
-    create(input: CreateFeedback): Promise<{ id: string }> {
-      return apiRequest<{ id: string }>('/api/feedback', {
+    async create(input: CreateFeedback): Promise<{ id: string }> {
+      const created = await apiRequest<{ id: string }>('/api/feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input)
       });
+
+      writeLocalV2Meta(context.workspaceId, created.id, {
+        areaLabel: input.areaLabel,
+        authorRole: input.authorRole
+      });
+
+      return created;
     },
 
     reply(id: string, input: ReplyFeedback): Promise<{ id: string }> {

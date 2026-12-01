@@ -339,4 +339,42 @@ describe('production feedback client', () => {
     await expect(client.list('open', 1)).resolves.toEqual({ items: [], total: 0, page: 1 });
     expect(fetchMock).toHaveBeenCalledWith('/api/feedback?status=open&page=1', expect.any(Object));
   });
+
+  it('allows Admin to view feedback across all roles while scoping other roles to their own feedback', async () => {
+    const client = createFeedbackClient(context);
+
+    await client.create({
+      areaLabel: 'Attendance',
+      authorRole: 'facilitator',
+      body: 'Need an extra row for latecomers.',
+      mutationId: '11111111-1111-4111-8111-111111111111',
+      source: 'attendance',
+      subject: 'Latecomers count',
+      type: 'improvement'
+    });
+    await client.create({
+      areaLabel: 'Sunday service',
+      authorRole: 'owner',
+      body: 'Add year-to-date comparison.',
+      mutationId: '22222222-2222-4222-8222-222222222222',
+      source: 'reports',
+      subject: 'Sunday summary',
+      type: 'comment'
+    });
+
+    const facilitatorView = await client.list('all', 1, { viewerRole: 'facilitator' });
+    const schoolView = await client.list('all', 1, { viewerRole: 'school_facilitator' });
+    const ownerView = await client.list('all', 1, { viewerRole: 'owner' });
+    const adminAllView = await client.list('all', 1, { viewerRole: 'admin' });
+    const adminFilteredView = await client.list('all', 1, {
+      roleFilter: 'facilitator',
+      viewerRole: 'admin'
+    });
+
+    expect(facilitatorView.items.map((item) => item.subject)).toEqual(['Latecomers count']);
+    expect(schoolView.items).toHaveLength(0);
+    expect(ownerView.items.map((item) => item.subject)).toEqual(['Sunday summary']);
+    expect(adminAllView.items).toHaveLength(2);
+    expect(adminFilteredView.items.map((item) => item.subject)).toEqual(['Latecomers count']);
+  });
 });
