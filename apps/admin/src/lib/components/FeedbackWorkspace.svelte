@@ -28,13 +28,24 @@
     type FeedbackReply,
     isFeedbackSource,
     type FeedbackSource,
-    type FeedbackType
+    type FeedbackType,
+    v2FeedbackPageSize
   } from '$lib/feedback';
   import { showToast } from '$lib/toast';
+  import {
+    canViewAllV2Feedback,
+    getV2RoleMeta,
+    isV2Role,
+    v2FeedbackAreaForPath,
+    v2FeedbackAreasForRole,
+    v2RoleDefinitions,
+    type V2Role
+  } from '$lib/v2-roles';
 
   type View = 'list' | 'new' | 'thread';
   type Status = 'open' | 'all';
   type Draft = {
+    areaValue: string;
     body: string;
     mutationId: string;
     source: FeedbackSource;
@@ -44,26 +55,80 @@
   type ReplyDraft = { body: string; mutationId: string };
 
   let {
+    basePath = '/feedback',
     context,
-    onunreadchange
+    onunreadchange,
+    v2Role
   }: {
+    basePath?: string;
     context: FeedbackContext;
     onunreadchange?: (
       context: Pick<FeedbackContext, 'userId' | 'workspaceId'>,
       count?: number
     ) => void;
+    v2Role?: V2Role;
   } = $props();
 
   const draftPrefix = 'eglise:feedback-draft:v1';
   const client = $derived(createFeedbackClient(context));
   const requestedSource = $derived(appPage.url.searchParams.get('source'));
+  const requestedArea = $derived(appPage.url.searchParams.get('area'));
   const source = $derived<FeedbackSource>(
     isFeedbackSource(requestedSource) ? requestedSource : 'feedback'
   );
-  const sourceOptions = feedbackSources.map((entry) => ({
-    value: entry.value,
-    label: entry.label
-  }));
+  const v2Areas = $derived(v2Role ? v2FeedbackAreasForRole(v2Role) : []);
+  const sourceOptions = $derived(
+    v2Role
+      ? v2Areas.map((entry) => ({
+          value: entry.value,
+          label: entry.label
+        }))
+      : feedbackSources.map((entry) => ({
+          value: entry.value,
+          label: entry.label
+        }))
+  );
+  const activeRoleLabel = $derived(v2Role ? getV2RoleMeta(v2Role).label : '');
+  const isAdminViewer = $derived(Boolean(v2Role && canViewAllV2Feedback(v2Role)));
+
+  let roleFilter = $state<'all' | V2Role>('all');
+
+  const activePageSize = $derived(v2Role ? v2FeedbackPageSize : feedbackPageSize);
+  const listOptions = $derived(
+    v2Role
+      ? {
+          pageSize: v2FeedbackPageSize,
+          roleFilter: isAdminViewer ? roleFilter : undefined,
+          viewerRole: v2Role
+        }
+      : undefined
+  );
+
+  function clampAreaValue(candidate: string | undefined): string {
+    if (!v2Role) {
+      return isFeedbackSource(candidate) ? candidate : source;
+    }
+
+    if (candidate && v2Areas.some((entry) => entry.value === candidate)) {
+      return candidate;
+    }
+
+    return v2FeedbackAreaForPath(requestedArea ?? '', v2Role).value;
+  }
+
+  function itemAreaLabel(item: Pick<FeedbackItem, 'areaLabel' | 'source'>): string {
+    if (item.areaLabel) return item.areaLabel;
+
+    return feedbackSources.find((entry) => entry.value === item.source)?.label ?? 'General';
+  }
+
+  function itemRoleLabel(item: Pick<FeedbackItem, 'authorRole'>): string {
+    if (item.authorRole && isV2Role(item.authorRole)) {
+      return getV2RoleMeta(item.authorRole).label;
+    }
+
+    return 'Admin';
+  }
 
   let view = $state<View>('list');
   let status = $state<Status>('all');
@@ -102,7 +167,7 @@
   let threadBackdropPointerDown = false;
   let desktop = $state(browser && window.matchMedia('(min-width: 961px)').matches);
 
-  const totalPages = $derived(Math.max(1, Math.ceil(total / feedbackPageSize)));
+  const totalPages = $derived(Math.max(1, Math.ceil(total / activePageSize)));
   const canResolve = $derived(Boolean(context.canResolve));
   const hasNoFeedback = $derived(!listPending && !listError && items.length === 0);
   const selectedItemIndex = $derived(items.findIndex((item) => item.id === selectedId));
@@ -116,7 +181,9 @@
   );
 
   function draftKey(): string {
-    return `${draftPrefix}:${context.workspaceId}:${context.userId}:new:inbox`;
+    return v2Role
+      ? `${draftPrefix}:${context.workspaceId}:${context.userId}:new:v2:${v2Role}`
+      : `${draftPrefix}:${context.workspaceId}:${context.userId}:new:inbox`;
   }
 
   function replyKey(id: string): string {
@@ -140,10 +207,14 @@
   }
 
   function emptyDraft(): Draft {
+    const initialAreaValue = clampAreaValue(v2Role ? (requestedArea ?? undefined) : source);
+    const chosenV2Area = v2Role ? v2Areas.find((entry) => entry.value === initialAreaValue) : null;
+
     return {
+      areaValue: initialAreaValue,
       body: '',
       mutationId: makeMutationId(),
-      source,
+      source: chosenV2Area ? chosenV2Area.source : source,
       subject: '',
       type: feedbackTypes[0].value
     };
@@ -244,25 +315,27 @@
     conversation?: { id: string; ready: Promise<void> }
   ): Promise<void> {
     const request = ++listRequest;
+    const scopeKey = `${v2Role ?? 'v1'}:${isAdminViewer ? roleFilter : 'self'}`;
+    const currentListOptions = listOptions;
 
-    listPending = loadedListKey !== `${nextStatus}:${nextPage}`;
+    listPending = loadedListKey !== `${scopeKey}:${nextStatus}:${nextPage}`;
     listError = '';
     page = nextPage;
     status = nextStatus;
 
     try {
-      let result = await client.list(nextStatus, nextPage);
+      let result = await client.list(nextStatus, nextPage, currentListOptions);
 
       if (conversation && !result.items.some((item) => item.id === conversation.id)) {
         await conversation.ready;
         if (!active || request !== listRequest) return;
 
         if (selected?.id === conversation.id && (nextStatus === 'all' || !selected.resolvedAt)) {
-          const lastPage = Math.ceil(result.total / feedbackPageSize);
+          const lastPage = Math.ceil(result.total / activePageSize);
 
           for (let candidatePage = 1; candidatePage <= lastPage; candidatePage += 1) {
             if (candidatePage === result.page) continue;
-            const candidate = await client.list(nextStatus, candidatePage);
+            const candidate = await client.list(nextStatus, candidatePage, currentListOptions);
 
             if (!active || request !== listRequest || currentThreadId() !== conversation.id) return;
             if (candidate.items.some((item) => item.id === conversation.id)) {
@@ -278,13 +351,13 @@
       items = result.items;
       total = result.total;
       page = result.page;
-      loadedListKey = `${nextStatus}:${result.page}`;
+      loadedListKey = `${scopeKey}:${nextStatus}:${result.page}`;
 
       const url = new URL(appPage.url);
       const queryPage = url.searchParams.get('page');
       const canonicalPage = result.page > 1 ? String(result.page) : null;
 
-      if (url.pathname === '/feedback' && queryPage !== canonicalPage) {
+      if (url.pathname === basePath && queryPage !== canonicalPage) {
         if (canonicalPage) url.searchParams.set('page', canonicalPage);
         else url.searchParams.delete('page');
         replaceState(url, appPage.state);
@@ -370,6 +443,8 @@
 
     try {
       const count = await receiptClient.markRead(id, activityVersion);
+      const scopedCount =
+        v2Role && !isAdminViewer ? await receiptClient.unreadCount({ viewerRole: v2Role }) : count;
 
       if (
         !active ||
@@ -388,7 +463,7 @@
 
       selected = { ...selected, isUnread: false };
       items = items.map((item) => (item.id === id ? { ...item, isUnread: false } : item));
-      onunreadchange?.(unreadContext, count);
+      onunreadchange?.(unreadContext, scopedCount);
     } catch {
       // The thread is already visible. A read-receipt failure must not hide it or its reply composer.
     }
@@ -460,7 +535,7 @@
       let target: FeedbackItem | undefined = adjacent;
 
       if (!target) {
-        const result = await client.list(currentStatus, nextPage);
+        const result = await client.list(currentStatus, nextPage, listOptions);
 
         if (result.page === nextPage)
           target = direction === 1 ? result.items[0] : result.items.at(-1);
@@ -509,7 +584,7 @@
 
   async function restoreInboxFocus(id: string): Promise<void> {
     await tick();
-    if (!active || view !== 'list' || appPage.url.pathname !== '/feedback') return;
+    if (!active || view !== 'list' || appPage.url.pathname !== basePath) return;
 
     const row = document.querySelector<HTMLAnchorElement>(`[data-feedback-id="${CSS.escape(id)}"]`);
     const currentFilter = document.querySelector<HTMLAnchorElement>(
@@ -536,11 +611,16 @@
     const key = draftKey();
     const submissionSource = source;
     const mutationId = draft.mutationId;
+    const chosenV2Area = v2Role
+      ? (v2Areas.find((entry) => entry.value === draft.areaValue) ?? v2Areas[0])
+      : null;
 
     try {
       await client.create({
         type: draft.type,
-        source: draft.source,
+        source: chosenV2Area ? chosenV2Area.source : draft.source,
+        areaLabel: chosenV2Area ? chosenV2Area.label : undefined,
+        authorRole: v2Role,
         subject,
         body,
         mutationId
@@ -677,12 +757,16 @@
     if (requestedStatus === 'open') search.set('status', 'open');
     if (requestedPage > 1) search.set('page', String(requestedPage));
     if (options.compose) search.set('compose', '1');
-    if (requestedSource !== 'feedback') search.set('source', requestedSource);
+    if (v2Role) {
+      if (requestedArea) search.set('area', requestedArea);
+    } else if (requestedSource !== 'feedback') {
+      search.set('source', requestedSource);
+    }
     if (options.thread) search.set('thread', options.thread);
 
     const query = search.toString();
 
-    return query ? `/feedback?${query}` : '/feedback';
+    return query ? `${basePath}?${query}` : basePath;
   }
 
   async function navigate(
@@ -711,6 +795,24 @@
   function currentThreadId(): string | null {
     return appPage.url.searchParams.get('thread');
   }
+
+  $effect(() => {
+    if (!isAdminViewer && roleFilter !== 'all') {
+      roleFilter = 'all';
+    }
+  });
+
+  $effect(() => {
+    if (view !== 'new') return;
+
+    const clampedArea = clampAreaValue(draft.areaValue);
+    const chosenV2Area = v2Role ? v2Areas.find((entry) => entry.value === clampedArea) : null;
+    const nextSource = chosenV2Area ? chosenV2Area.source : (clampedArea as FeedbackSource);
+
+    if (clampedArea !== draft.areaValue || nextSource !== draft.source) {
+      draft = { ...draft, areaValue: clampedArea, source: nextSource };
+    }
+  });
 
   $effect(() => {
     if (browser && view === 'new') saveDraft(draftKey(), draft);
@@ -744,14 +846,18 @@
   $effect(() => {
     const requestedStatus = appPage.url.searchParams.get('status') === 'open' ? 'open' : 'all';
     const pageNumber = Number(appPage.url.searchParams.get('page'));
-    const requestedPage = Number.isSafeInteger(pageNumber) && pageNumber > 0 ? pageNumber : 1;
+    const requestedPage = v2Role
+      ? 1
+      : Number.isSafeInteger(pageNumber) && pageNumber > 0
+        ? pageNumber
+        : 1;
     const requestedThread = appPage.url.searchParams.get('thread');
     const requestedView: View = requestedThread
       ? 'thread'
       : appPage.url.searchParams.get('compose') === '1'
         ? 'new'
         : 'list';
-    const nextKey = `${context.workspaceId}:${context.userId}:${requestedView}:${requestedStatus}:${requestedPage}:${requestedThread ?? ''}:${source}`;
+    const nextKey = `${context.workspaceId}:${context.userId}:${v2Role ?? 'v1'}:${isAdminViewer ? roleFilter : 'self'}:${requestedView}:${requestedStatus}:${requestedPage}:${requestedThread ?? ''}:${v2Role ? (requestedArea ?? '') : source}`;
 
     if (nextKey === routeKey) return;
 
@@ -769,7 +875,15 @@
       selected = undefined;
       selectedId = '';
       replies = [];
-      draft = readDraft(draftKey(), emptyDraft());
+      const loaded = readDraft(draftKey(), emptyDraft());
+      const clampedArea = clampAreaValue(loaded.areaValue ?? loaded.source);
+      const chosenV2Area = v2Role ? v2Areas.find((entry) => entry.value === clampedArea) : null;
+
+      draft = {
+        ...loaded,
+        areaValue: clampedArea,
+        source: chosenV2Area ? chosenV2Area.source : (clampedArea as FeedbackSource)
+      };
       view = 'new';
 
       return;
@@ -855,7 +969,11 @@
   data-testid="feedback-workspace"
 >
   <section class="feedback-panel">
-    <header class:feedback-inbox-hidden={view === 'thread'} class="page-head feedback-header">
+    <header
+      class:feedback-compose-header={view === 'new'}
+      class:feedback-inbox-hidden={view === 'thread'}
+      class="page-head feedback-header"
+    >
       <div>
         <p class="eyebrow">
           {context.prototype ? 'Prototype feedback · session-only demo' : 'Workspace feedback'}
@@ -874,29 +992,71 @@
       <div
         class:feedback-inbox-hidden={view === 'thread'}
         class:feedback-inbox-empty={view === 'list' && hasNoFeedback}
+        class:v2-fill={Boolean(v2Role) && !hasNoFeedback}
         class="feedback-content feedback-inbox-content"
       >
         <RecordsTableFrame
           compact
           scrollLabel="Feedback conversations"
-          scrollKey={`${status}:${page}`}
+          scrollKey={`${v2Role ?? 'v1'}:${roleFilter}:${status}:${page}`}
         >
           {#snippet toolbar()}
-            <nav class="feedback-status-tabs" aria-label="Feedback status">
-              <a
-                aria-current={status === 'open' ? 'page' : undefined}
-                class:active={status === 'open'}
-                href={feedbackPath({ page: 1, status: 'open' })}>Open</a
-              >
-              <a
-                aria-current={status === 'all' ? 'page' : undefined}
-                class:active={status === 'all'}
-                href={feedbackPath({ page: 1, status: 'all' })}>All</a
-              >
-            </nav>
+            <div class="feedback-toolbar">
+              <div class="feedback-toolbar-filters">
+                <nav class="feedback-status-tabs" aria-label="Feedback status">
+                  <span
+                    aria-hidden="true"
+                    class:slide-all={status === 'all'}
+                    class="feedback-status-thumb"
+                  ></span>
+                  <a
+                    aria-current={status === 'open' ? 'page' : undefined}
+                    class:active={status === 'open'}
+                    href={feedbackPath({ page: 1, status: 'open' })}>Open</a
+                  >
+                  <a
+                    aria-current={status === 'all' ? 'page' : undefined}
+                    class:active={status === 'all'}
+                    href={feedbackPath({ page: 1, status: 'all' })}>All</a
+                  >
+                </nav>
+
+                {#if isAdminViewer}
+                  <div class="feedback-role-filters" role="group" aria-label="Filter by role">
+                    <button
+                      aria-pressed={roleFilter === 'all'}
+                      class="feedback-role-chip"
+                      class:active={roleFilter === 'all'}
+                      onclick={() => (roleFilter = 'all')}
+                      type="button">All roles</button
+                    >
+                    {#each v2RoleDefinitions as roleDef}
+                      <button
+                        aria-pressed={roleFilter === roleDef.value}
+                        class="feedback-role-chip"
+                        class:active={roleFilter === roleDef.value}
+                        onclick={() => (roleFilter = roleDef.value)}
+                        type="button">{roleDef.label}</button
+                      >
+                    {/each}
+                  </div>
+                {/if}
+              </div>
+
+              {#if !listPending && !listError && total > 0}
+                <p class="feedback-count-summary">
+                  {total}
+                  {total === 1 ? 'conversation' : 'conversations'}
+                </p>
+              {/if}
+            </div>
           {/snippet}
           {#if listPending}
-            <PageSkeleton routeId="/feedback" section="feedback-list" />
+            <PageSkeleton
+              routeId="/feedback"
+              section="feedback-list"
+              showRoleColumn={isAdminViewer}
+            />
           {:else if listError}
             <div class="feedback-state" role="alert">
               <p>{listError}</p>
@@ -913,6 +1073,11 @@
                 <h2>No {status === 'open' ? 'open ' : ''}feedback yet.</h2>
                 {#if status === 'open'}
                   <p>Resolved feedback is in All.</p>
+                {:else if v2Role && !isAdminViewer}
+                  <p>
+                    Questions, issues, and suggestions submitted from the {activeRoleLabel} role will
+                    appear here.
+                  </p>
                 {:else}
                   <p>Questions, issues, and suggestions from this workspace will appear here.</p>
                 {/if}
@@ -928,17 +1093,31 @@
               {/if}
             </div>
           {:else}
-            <table class="responsive-table feedback-inbox">
+            <table class:admin-view={isAdminViewer} class="responsive-table feedback-inbox">
+              <colgroup>
+                <col class="feedback-col-subject" />
+                <col class="feedback-col-area" />
+                {#if isAdminViewer}
+                  <col class="feedback-col-role" />
+                {/if}
+                <col class="feedback-col-from" />
+                <col class="feedback-col-updated" />
+                <col class="feedback-col-status" />
+              </colgroup>
               <thead>
                 <tr>
                   <th scope="col">Subject</th>
                   <th scope="col">Area</th>
+                  {#if isAdminViewer}
+                    <th scope="col">Role</th>
+                  {/if}
                   <th scope="col">From</th>
-                  <th scope="col">Status</th>
+                  <th scope="col">Updated</th>
+                  <th class="feedback-status-heading" scope="col">Status</th>
                 </tr>
               </thead>
               <tbody>
-                {#each items as item (item.id)}
+                {#each items as item, index (item.id)}
                   <tr class="feedback-inbox-row record-row">
                     <th data-label="Subject" scope="row">
                       <a
@@ -948,31 +1127,47 @@
                         href={feedbackPath({ status, thread: item.id })}
                         onclick={openInboxLink}
                       >
-                        <span class:unread={item.isUnread} class="record-row-title"
-                          >{item.subject}</span
-                        >
-                        <small>{typeLabel(item.type)}</small>
+                        <span class="feedback-subject-line">
+                          <span
+                            aria-hidden="true"
+                            class:unread={item.isUnread}
+                            class="feedback-row-index"
+                          >
+                            {String((page - 1) * activePageSize + index + 1).padStart(2, '0')}
+                          </span>
+                          <span
+                            class:unread={item.isUnread}
+                            class="record-row-title"
+                            title={item.subject}>{item.subject}</span
+                          >
+                        </span>
                       </a>
                     </th>
-                    <td data-label="Area"
-                      ><span class="feedback-cell-main"
-                        >{feedbackSources.find((entry) => entry.value === item.source)?.label ??
-                          'General'}</span
-                      ></td
-                    >
+                    <td data-label="Area">
+                      <span class="feedback-area-tag">{itemAreaLabel(item)}</span>
+                    </td>
+                    {#if isAdminViewer}
+                      <td data-label="Role">
+                        <span class="feedback-role-tag">{itemRoleLabel(item)}</span>
+                      </td>
+                    {/if}
                     <td data-label="From">
-                      <span class="feedback-cell-main">{item.authorName}</span>
-                      <span class="feedback-cell-secondary"
-                        >Updated {formatDate(item.updatedAt)}</span
+                      <span class="feedback-author-name" title={item.authorName}
+                        >{item.authorName}</span
                       >
                     </td>
-                    <td data-label="Status">
+                    <td data-label="Updated">
+                      <span class="feedback-date-cell">{formatDate(item.updatedAt)}</span>
+                    </td>
+                    <td class="feedback-status-cell" data-label="Status">
                       {#if item.resolvedAt}
-                        <span class="feedback-resolved"
-                          ><IconCheck aria-hidden="true" size={14} />Resolved</span
+                        <span class="feedback-status-pill resolved"
+                          ><IconCheck aria-hidden="true" size={13} stroke={2.2} />Resolved</span
                         >
                       {:else}
-                        <span class="feedback-open">Open</span>
+                        <span class="feedback-status-pill open"
+                          ><span class="feedback-status-dot" aria-hidden="true"></span>Open</span
+                        >
                       {/if}
                     </td>
                   </tr>
@@ -981,7 +1176,7 @@
             </table>
           {/if}
           {#snippet footer()}
-            {#if !listPending && !listError && totalPages > 1}
+            {#if !v2Role && !listPending && !listError && totalPages > 1}
               <footer class="records-table-pagination">
                 <DirectoryPagination
                   bind:page={() => page, (nextPage) => void navigate({ page: nextPage })}
@@ -1016,25 +1211,53 @@
           </p>
         </div>
         {#if formError}<p class="error" role="alert">{formError}</p>{/if}
-        <div class="field">
-          <label for="feedback-type">Category</label>
-          <EgliseSelect
-            disabled={writePending !== null}
-            id="feedback-type"
-            value={draft.type}
-            options={feedbackTypes}
-            onchange={(type) => updateDraft({ type: type as FeedbackType })}
-          />
-        </div>
-        <div class="field">
-          <label for="feedback-page">Area</label>
-          <EgliseSelect
-            disabled={writePending !== null}
-            id="feedback-page"
-            value={draft.source}
-            options={sourceOptions}
-            onchange={(nextSource) => updateDraft({ source: nextSource as FeedbackSource })}
-          />
+        <div class:three-col={Boolean(v2Role)} class="feedback-form-meta-grid">
+          {#if v2Role}
+            <div class="field">
+              <label for="feedback-role">Role</label>
+              <input
+                class="feedback-role-input"
+                id="feedback-role"
+                readonly
+                type="text"
+                value={activeRoleLabel}
+              />
+            </div>
+          {/if}
+          <div class="field">
+            <label for="feedback-type">Category</label>
+            <EgliseSelect
+              disabled={writePending !== null}
+              id="feedback-type"
+              value={draft.type}
+              options={feedbackTypes}
+              onchange={(type) => updateDraft({ type: type as FeedbackType })}
+            />
+          </div>
+          <div class="field">
+            <label for="feedback-page">Area</label>
+            <EgliseSelect
+              disabled={writePending !== null}
+              id="feedback-page"
+              value={v2Role ? draft.areaValue : draft.source}
+              options={sourceOptions}
+              onchange={(nextValue) => {
+                if (v2Role) {
+                  const chosen = v2Areas.find((entry) => entry.value === nextValue);
+
+                  updateDraft({
+                    areaValue: nextValue,
+                    source: chosen?.source ?? draft.source
+                  });
+                } else {
+                  updateDraft({
+                    areaValue: nextValue,
+                    source: nextValue as FeedbackSource
+                  });
+                }
+              }}
+            />
+          </div>
         </div>
         <div class="field">
           <label for="feedback-subject">Subject</label>
@@ -1055,7 +1278,7 @@
             disabled={writePending !== null}
             maxlength="2000"
             oninput={(event) => updateDraft({ body: event.currentTarget.value })}
-            rows="7"
+            rows="6"
             id="feedback-message">{draft.body}</textarea
           >
           <p id="feedback-message-help" class="field-help">{draft.body.length}/2000</p>
@@ -1167,16 +1390,18 @@
                 <div>
                   <div class="feedback-list-topline">
                     <span class="feedback-type">{typeLabel(selected.type)}</span>
-                    <span class="feedback-area"
-                      >{feedbackSources.find((entry) => entry.value === selected?.source)?.label ??
-                        'General'}</span
-                    >
+                    <span class="feedback-area-tag">{itemAreaLabel(selected)}</span>
+                    {#if v2Role}
+                      <span class="feedback-role-tag">{itemRoleLabel(selected)}</span>
+                    {/if}
                     {#if selected.resolvedAt}
-                      <span class="feedback-resolved"
-                        ><IconCheck aria-hidden="true" size={14} />Resolved</span
+                      <span class="feedback-status-pill resolved"
+                        ><IconCheck aria-hidden="true" size={13} stroke={2.2} />Resolved</span
                       >
                     {:else}
-                      <span class="feedback-open">Open</span>
+                      <span class="feedback-status-pill open"
+                        ><span class="feedback-status-dot" aria-hidden="true"></span>Open</span
+                      >
                     {/if}
                   </div>
                   <h3 bind:this={threadHeading} tabindex="-1">{selected.subject}</h3>
@@ -1297,7 +1522,7 @@
                 disabled={writePending !== null}
                 maxlength="2000"
                 oninput={(event) => updateReplyDraft(event.currentTarget.value)}
-                rows="4"
+                rows="5"
                 value={replyDraft.body}
                 id="feedback-reply"
               ></textarea>
@@ -1340,7 +1565,14 @@
     flex-direction: column;
   }
   .feedback-header {
-    margin-bottom: 28px;
+    margin-bottom: 18px;
+  }
+  .feedback-header.feedback-compose-header {
+    margin-bottom: 8px;
+  }
+  .feedback-header.feedback-compose-header .page-intro,
+  .feedback-header.feedback-compose-header .eyebrow {
+    display: none;
   }
   .feedback-header h1,
   .feedback-content h2 {
@@ -1388,42 +1620,182 @@
     color: var(--text-secondary);
     font-size: 14px;
   }
-  .feedback-status-tabs {
+  .feedback-toolbar {
     display: flex;
-    gap: 4px;
-    padding: 0 16px;
-    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    padding: 8px 16px;
+    border-bottom: 1px solid #e6e0d2;
+    background: var(--surface-raised);
+  }
+  .feedback-toolbar-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+  }
+  .feedback-status-tabs {
+    position: relative;
+    display: inline-grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 3px;
+    border: 1px solid #e2dccd;
+    border-radius: 8px;
+    background: #efebe0;
+  }
+  .feedback-status-thumb {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    left: 3px;
+    width: calc(50% - 3px);
+    border-radius: 6px;
+    background: var(--surface-raised);
+    box-shadow: 0 1px 2px rgb(36 39 31 / 8%);
+    pointer-events: none;
+    transform: translateX(0);
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .feedback-status-thumb.slide-all {
+    transform: translateX(100%);
   }
   .feedback-status-tabs a {
+    position: relative;
+    z-index: 1;
     display: inline-flex;
-    min-height: 44px;
+    min-width: 60px;
+    min-height: 32px;
     align-items: center;
+    justify-content: center;
     padding: 0 12px;
     border: 0;
-    border-bottom: 2px solid transparent;
+    border-radius: 6px;
     color: var(--text-secondary);
     background: transparent;
+    font-size: 13px;
     font-weight: 600;
     text-decoration: none;
+    transition: color 140ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  .feedback-status-tabs a:hover {
+    color: var(--text-primary);
   }
   .feedback-status-tabs a.active {
-    border-bottom-color: var(--primary);
+    color: var(--text-primary);
+  }
+  .feedback-role-filters {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .feedback-role-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 0 11px;
+    border: 1px solid #e2dccd;
+    border-radius: 6px;
+    color: var(--text-secondary);
+    background: transparent;
+    font-size: 12.5px;
+    font-weight: 550;
+    transition:
+      background-color 120ms cubic-bezier(0.2, 0, 0, 1),
+      border-color 120ms cubic-bezier(0.2, 0, 0, 1),
+      color 120ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .feedback-status-thumb,
+    .feedback-status-tabs a,
+    .feedback-role-chip {
+      transition: none;
+    }
+  }
+  .feedback-role-chip:hover {
+    color: var(--text-primary);
+    background: #f3efe4;
+  }
+  .feedback-role-chip.active {
+    border-color: color-mix(in srgb, var(--primary) 38%, var(--border));
     color: var(--primary);
+    background: #e9efe6;
+    font-weight: 600;
+  }
+  .feedback-count-summary {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
   }
   .feedback-inbox {
     width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    background: var(--surface-raised);
   }
-  .feedback-inbox :global(th),
-  .feedback-inbox :global(td) {
+  .feedback-col-subject {
+    width: 44%;
+  }
+  .feedback-col-area {
+    width: 18%;
+  }
+  .feedback-col-from {
+    width: 18%;
+  }
+  .feedback-col-updated {
+    width: 88px;
+  }
+  .feedback-col-status {
+    width: 108px;
+  }
+  .feedback-inbox.admin-view .feedback-col-subject {
+    width: 37%;
+  }
+  .feedback-inbox.admin-view .feedback-col-area {
+    width: 17%;
+  }
+  .feedback-inbox.admin-view .feedback-col-role {
+    width: 13%;
+  }
+  .feedback-inbox.admin-view .feedback-col-from {
+    width: 15%;
+  }
+  .feedback-inbox thead th {
+    padding: 12px 14px;
+    border-bottom: 1px solid #e6e0d2;
+    color: var(--text-secondary);
+    background: #faf7ef;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .feedback-inbox thead th.feedback-status-heading {
+    text-align: right;
+  }
+  .feedback-inbox tbody th,
+  .feedback-inbox tbody td {
+    padding: 15px 14px;
+    border-bottom: 1px solid #eee9dc;
     vertical-align: middle;
+  }
+  .feedback-inbox tbody tr:last-child th,
+  .feedback-inbox tbody tr:last-child td {
+    border-bottom: 0;
   }
   .feedback-inbox-row {
     position: relative;
     cursor: pointer;
+    transition: background-color 110ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  .feedback-inbox-row:hover {
+    background: #f5f1e7;
   }
   .feedback-row-link {
-    display: grid;
-    gap: 3px;
+    display: block;
     position: static;
     color: var(--text-primary);
     text-decoration: none;
@@ -1440,48 +1812,141 @@
     outline: 2px solid var(--info);
     outline-offset: -2px;
   }
-  .feedback-cell-main,
-  .feedback-cell-secondary,
-  .feedback-row-link small {
-    display: block;
-    color: var(--text-secondary);
-    font-size: 14px;
+  .feedback-subject-line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
   }
-  .feedback-cell-secondary,
-  .feedback-row-link small {
-    margin-top: 3px;
+  .feedback-row-index {
+    display: inline-grid;
+    min-width: 26px;
+    height: 22px;
+    flex: none;
+    place-items: center;
+    padding: 0 5px;
+    border: 1px solid #e3ddd0;
+    border-radius: 5px;
+    color: #787466;
+    background: #f3f0e7;
+    font-size: 11.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .feedback-row-index.unread {
+    border-color: #e4b6a3;
+    color: var(--accent-warm);
+    background: #fbeee8;
+    font-weight: 700;
   }
   .feedback-row-link :global(.record-row-title) {
-    overflow-wrap: anywhere;
+    display: block;
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14.5px;
+    font-weight: 550;
+    color: var(--text-primary);
+  }
+  .feedback-row-link :global(.record-row-title.unread) {
+    font-weight: 650;
+  }
+  .feedback-area-tag {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    padding: 3px 9px;
+    border: 1px solid #e2dccd;
+    border-radius: 6px;
+    color: #3a4034;
+    background: #f5f2e9;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.35;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .feedback-role-tag {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    padding: 2px 8px;
+    border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--border));
+    border-radius: 6px;
+    color: var(--primary);
+    background: #ecf1e9;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .feedback-author-name {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-primary);
+    font-size: 13.5px;
+    font-weight: 500;
+  }
+  .feedback-date-cell {
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .feedback-status-cell {
+    text-align: right;
+  }
+  .feedback-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+  .feedback-status-pill.open {
+    border: 1px solid #e8d2ab;
+    color: #845410;
+    background: #faefd9;
+  }
+  .feedback-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #c88728;
+  }
+  .feedback-status-pill.resolved {
+    border: 1px solid #cce0c4;
+    color: #2d5336;
+    background: #eaf2e6;
   }
   .feedback-list-topline {
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 6px 8px;
   }
-  .feedback-type,
-  .feedback-resolved {
+  .feedback-type {
     display: inline-flex;
     gap: 4px;
     align-items: center;
     width: fit-content;
-    font-size: 12px;
-    font-weight: 650;
-  }
-  .feedback-type {
-    padding: 2px 7px;
+    padding: 2px 8px;
     border-radius: 999px;
     color: var(--info);
     background: color-mix(in srgb, var(--info) 10%, transparent);
-  }
-  .feedback-resolved {
-    color: #3f5b2e;
-  }
-  .feedback-open,
-  .feedback-resolved {
-    font-size: 14px;
-    font-weight: 600;
-  }
-  .feedback-open {
-    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 650;
   }
   .feedback-state {
     display: grid;
@@ -1535,12 +2000,14 @@
   .feedback-back {
     display: inline-flex;
     gap: 6px;
-    min-height: 44px;
+    min-height: 36px;
     align-items: center;
+    width: fit-content;
     padding: 0;
     border: 0;
     color: var(--primary);
     background: transparent;
+    font-size: 14px;
     font-weight: 650;
   }
   .feedback-thread .feedback-back {
@@ -1548,14 +2015,27 @@
   }
   .feedback-form {
     display: grid;
-    gap: 18px;
+    gap: 9px;
+    padding: 14px 20px;
+  }
+  .feedback-form-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .feedback-form-meta-grid.three-col {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .feedback-form h2 {
-    font-size: 26px;
+    font-size: 22px;
+  }
+  .feedback-form .field-help {
+    font-size: 12px;
+    line-height: 1.2;
   }
   .feedback-form-actions {
     justify-content: flex-end;
-    padding-top: 6px;
+    padding-top: 2px;
   }
   .feedback-thread {
     display: grid;
@@ -1684,10 +2164,14 @@
   .feedback-thread-summary.confirming-resolution {
     flex-wrap: wrap;
   }
-  .feedback-area,
   .feedback-message-meta {
     color: var(--text-secondary);
     font-size: 14px;
+  }
+  .feedback-role-input {
+    color: var(--text-secondary);
+    background: var(--surface);
+    cursor: default;
   }
   .feedback-message-meta {
     display: flex;
@@ -1700,15 +2184,6 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     max-width: 62ch;
-  }
-  .feedback-row-link .record-row-title.unread::before {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    margin-inline-end: 8px;
-    border-radius: 50%;
-    background: var(--accent-warm);
-    content: '';
   }
   .feedback-resolution {
     display: grid;
@@ -1810,11 +2285,16 @@
       padding-inline: 12px;
       white-space: nowrap;
     }
-    .feedback-content {
+    .feedback-content,
+    .feedback-form {
       padding: 0;
       border: 0;
       border-radius: 0;
       background: transparent;
+    }
+    .feedback-form-meta-grid,
+    .feedback-form-meta-grid.three-col {
+      grid-template-columns: minmax(0, 1fr);
     }
     .feedback-workspace.records-viewport-page .feedback-inbox-hidden {
       display: none;
@@ -1844,13 +2324,24 @@
     .feedback-inbox :global(thead) {
       display: none;
     }
+    .feedback-toolbar {
+      padding: 6px 0 8px;
+      background: transparent;
+    }
+    .feedback-inbox {
+      table-layout: auto;
+      background: transparent;
+    }
+    .feedback-inbox :global(colgroup) {
+      display: none;
+    }
     .feedback-inbox-row {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
-      align-items: baseline;
-      gap: 4px 8px;
+      align-items: center;
+      gap: 6px 8px;
       min-height: 72px;
-      padding: 12px 8px;
+      padding: 12px 6px;
       border-bottom: 1px solid var(--border);
     }
     .feedback-inbox .feedback-inbox-row > :is(th, td) {
@@ -1863,15 +2354,11 @@
     .feedback-inbox-row > :is(th, td)::before {
       content: none;
     }
-    .feedback-inbox-row th,
-    .feedback-inbox-row td[data-label='From'] {
+    .feedback-inbox-row th {
       grid-column: 1 / -1;
     }
     .feedback-inbox .feedback-inbox-row > th[scope='row'] {
       padding: 0;
-    }
-    .feedback-row-link small {
-      display: none;
     }
     .feedback-inbox-row td[data-label='Area'] {
       grid-area: 2 / 1;
@@ -1880,11 +2367,15 @@
       grid-area: 2 / 2;
       text-align: right;
     }
-    .feedback-inbox-row td[data-label='From'] span {
-      display: inline;
+    .feedback-inbox-row td[data-label='Role'] {
+      grid-column: 1 / -1;
     }
-    .feedback-inbox-row .feedback-cell-secondary::before {
-      content: ' · ';
+    .feedback-inbox-row td[data-label='From'] {
+      grid-area: 3 / 1;
+    }
+    .feedback-inbox-row td[data-label='Updated'] {
+      grid-area: 3 / 2;
+      text-align: right;
     }
     .feedback-thread-dialog {
       position: static;
