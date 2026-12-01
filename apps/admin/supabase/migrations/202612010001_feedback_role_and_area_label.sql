@@ -152,7 +152,7 @@ declare
   normalised_status text := lower(btrim(coalesce(status_filter, 'open')));
   normalised_viewer_role text := nullif(lower(btrim(coalesce(viewer_role, ''))), '');
   normalised_role_filter text := nullif(lower(btrim(coalesce(role_filter, ''))), '');
-  page_size integer := least(greatest(coalesce(requested_page_size, 10), 1), 10);
+  page_size integer := least(greatest(coalesce(requested_page_size, 10), 1), 200);
   page_number integer := least(greatest(coalesce(requested_page, 1), 1), 100000);
   result jsonb;
 begin

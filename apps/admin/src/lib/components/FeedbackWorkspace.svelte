@@ -797,9 +797,8 @@
   }
 
   $effect(() => {
-    if (!isAdminViewer && roleFilter !== 'all') {
-      roleFilter = 'all';
-    }
+    void v2Role;
+    roleFilter = 'all';
   });
 
   $effect(() => {

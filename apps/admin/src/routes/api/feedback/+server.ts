@@ -1,12 +1,5 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import {
-  feedbackPageSize,
-  isFeedbackSource,
-  isFeedbackType,
-  matchesFeedbackRoleVisibility,
-  type FeedbackItem
-} from '$lib/feedback';
-import {
   feedbackErrorResponse,
   isJsonRequest,
   isUuid,
@@ -16,6 +9,12 @@ import {
   requireFeedbackContext,
   rpcErrorResponse
 } from '$lib/server/feedback-api';
+import {
+  feedbackPageSize,
+  isFeedbackSource,
+  isFeedbackType,
+  type FeedbackItem
+} from '$lib/feedback';
 import { isV2Role } from '$lib/v2-roles';
 
 type FeedbackListResult = {
@@ -122,21 +121,10 @@ export const GET: RequestHandler = async ({ locals, url }) => {
   const rawItems = result?.items ?? [];
 
   if (usedLegacyFallback && viewerRole) {
-    const isCompleteSlice = rawItems.length < baseArgs.requested_page_size;
-    const filtered = rawItems.filter((item) =>
-      matchesFeedbackRoleVisibility(item, {
-        roleFilter: roleFilter ?? undefined,
-        viewerRole
-      })
-    );
-    const removed = rawItems.length - filtered.length;
-
     return privateJson({
-      items: filtered,
+      items: rawItems,
       page: Number(result?.page ?? 1),
-      total: isCompleteSlice
-        ? filtered.length
-        : Math.max(filtered.length, Number(result?.total ?? 0) - removed)
+      total: Number(result?.total ?? 0)
     });
   }
 
