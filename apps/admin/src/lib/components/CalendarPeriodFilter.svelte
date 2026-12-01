@@ -2,6 +2,8 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { tick } from 'svelte';
+  import IconChevronLeft from '@tabler/icons-svelte-runes/icons/chevron-left';
+  import IconChevronRight from '@tabler/icons-svelte-runes/icons/chevron-right';
   import { calendarBounds, calendarSelection, movePeriod, todayIso } from '$lib/calendar-period';
   import EgliseSelect, { type EgliseSelectOption } from './EgliseSelect.svelte';
   import EgliseDatePicker from './EgliseDatePicker.svelte';
@@ -12,7 +14,7 @@
     { value: 'year', label: 'Calendar year' }
   ];
 
-  let { resetPage = false }: { resetPage?: boolean } = $props();
+  let { compact = false, resetPage = false }: { compact?: boolean; resetPage?: boolean } = $props();
 
   const selection = $derived(calendarSelection(page.url.searchParams));
   const bounds = $derived(calendarBounds(selection.period, selection.anchor));
@@ -45,9 +47,9 @@
   }
 </script>
 
-<div class="calendar-filter" role="group" aria-label="Calendar period">
+<div class:compact class="calendar-filter" role="group" aria-label="Calendar period">
   <div class="field">
-    <label for="calendar-period">Reporting period</label>
+    <label class:sr-only={compact} for="calendar-period">Reporting period</label>
     <EgliseSelect
       id="calendar-period"
       value={selection.period}
@@ -57,7 +59,7 @@
     />
   </div>
   <div class="field">
-    <label for="calendar-anchor">Date within period</label>
+    <label class:sr-only={compact} for="calendar-anchor">Date within period</label>
     <EgliseDatePicker
       id="calendar-anchor"
       bind:value={anchor}
@@ -70,32 +72,48 @@
   </div>
   <div class="period-step-actions">
     <button
-      class="button secondary"
+      class="button secondary period-step-btn"
       type="button"
       aria-label="Previous period"
       onclick={() =>
         void select(selection.period, movePeriod(selection.period, selection.anchor, -1))}
-      >Previous</button
     >
+      {#if compact}
+        <IconChevronLeft aria-hidden="true" size={16} stroke={1.9} />
+      {:else}
+        Previous
+      {/if}
+    </button>
     <button
       bind:this={nextPeriodButton}
-      class="button secondary"
+      class="button secondary period-step-btn"
       type="button"
       aria-label="Next period"
       onclick={() =>
         void select(selection.period, movePeriod(selection.period, selection.anchor, 1))}
-      >Next</button
     >
-    <button
-      class="current-period-action"
-      class:current-period-hidden={!showReturnToCurrentPeriod}
-      type="button"
-      onclick={() => void select(selection.period, today, true)}
-      >{returnToCurrentPeriodLabel}</button
-    >
+      {#if compact}
+        <IconChevronRight aria-hidden="true" size={16} stroke={1.9} />
+      {:else}
+        Next
+      {/if}
+    </button>
+    {#if !compact || showReturnToCurrentPeriod}
+      <button
+        class="current-period-action"
+        class:current-period-hidden={!showReturnToCurrentPeriod}
+        type="button"
+        onclick={() => void select(selection.period, today, true)}
+        >{returnToCurrentPeriodLabel}</button
+      >
+    {/if}
   </div>
-  <p class="muted">
-    {bounds.label}<br />Weeks start Monday.
+  <p class="muted period-bounds-label">
+    {#if compact}
+      {bounds.label}
+    {:else}
+      {bounds.label}<br />Weeks start Monday.
+    {/if}
   </p>
 </div>
 
@@ -146,6 +164,69 @@
     outline-offset: 2px;
     text-decoration: underline;
     text-underline-offset: 3px;
+  }
+
+  .calendar-filter.compact {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+  }
+
+  .calendar-filter.compact .field {
+    gap: 0;
+  }
+
+  .calendar-filter.compact .field:first-child {
+    min-width: 176px;
+  }
+
+  .calendar-filter.compact :global(.eglise-select-trigger),
+  .calendar-filter.compact :global(input) {
+    min-height: 38px;
+    height: 38px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    font-size: 13.5px;
+  }
+
+  .calendar-filter.compact :global(.eglise-select-listbox li) {
+    min-height: 36px;
+    padding: 7px 12px;
+    font-size: 13.5px;
+    white-space: nowrap;
+  }
+
+  .calendar-filter.compact :global(.date-picker-trigger) {
+    min-width: 34px;
+    min-height: 34px;
+  }
+
+  .calendar-filter.compact .period-step-actions {
+    gap: 4px;
+  }
+
+  .calendar-filter.compact .period-step-btn {
+    width: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .calendar-filter.compact .current-period-action {
+    inline-size: auto;
+    min-height: 36px;
+    padding: 4px 8px;
+    font-size: 13px;
+  }
+
+  .calendar-filter.compact .period-bounds-label {
+    margin: 0 0 0 4px;
+    font-size: 12.5px;
+    white-space: nowrap;
   }
 
   @media (max-width: 960px) {

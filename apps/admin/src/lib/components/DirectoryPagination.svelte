@@ -27,45 +27,40 @@
 </script>
 
 <nav class="directory-pagination" class:has-pages={totalPages > 1} aria-label={label}>
-  <p class="directory-pagination-summary" aria-live="polite">
-    Showing {pageSummary(total, currentPage, pageSize)}
-    {itemLabel}
+  <p
+    class="directory-pagination-summary"
+    aria-label={`Showing ${pageSummary(total, currentPage, pageSize)} ${itemLabel}`}
+    aria-live="polite"
+  >
+    {pageSummary(total, currentPage, pageSize)}
   </p>
   {#if totalPages > 1}
     <div class="directory-page-actions">
-      <button
-        aria-label={previousLabel}
-        class="button secondary compact-button"
-        type="button"
-        disabled={currentPage === 1}
-        onclick={() => (page = currentPage - 1)}
-      >
-        <IconChevronLeft
-          aria-hidden="true"
-          class="directory-page-action-icon"
-          size={18}
-          stroke={2}
-        />
-        <span class="directory-page-action-label">{previousLabel}</span>
-      </button>
       <span class="directory-page-status" aria-current="page">
-        Page {currentPage} of {totalPages}
+        {currentPage} / {totalPages}
       </span>
-      <button
-        aria-label={nextLabel}
-        class="button secondary compact-button"
-        type="button"
-        disabled={currentPage === totalPages}
-        onclick={() => (page = currentPage + 1)}
-      >
-        <span class="directory-page-action-label">{nextLabel}</span>
-        <IconChevronRight
-          aria-hidden="true"
-          class="directory-page-action-icon"
-          size={18}
-          stroke={2}
-        />
-      </button>
+      <div class="directory-page-buttons">
+        <button
+          aria-label={previousLabel}
+          class="directory-page-icon-button"
+          title={previousLabel}
+          type="button"
+          disabled={currentPage === 1}
+          onclick={() => (page = currentPage - 1)}
+        >
+          <IconChevronLeft aria-hidden="true" size={16} stroke={1.9} />
+        </button>
+        <button
+          aria-label={nextLabel}
+          class="directory-page-icon-button"
+          title={nextLabel}
+          type="button"
+          disabled={currentPage === totalPages}
+          onclick={() => (page = currentPage + 1)}
+        >
+          <IconChevronRight aria-hidden="true" size={16} stroke={1.9} />
+        </button>
+      </div>
     </div>
   {/if}
 </nav>
@@ -73,100 +68,79 @@
 <style>
   .directory-pagination {
     display: flex;
-    gap: 16px;
+    gap: 12px;
     align-items: center;
     justify-content: space-between;
-    padding-top: 16px;
-    border-top: 1px solid var(--border);
+    padding: 10px 14px;
+    border-top: 1px solid #e6e0d2;
   }
 
   .directory-pagination-summary {
     margin: 0;
     color: var(--text-secondary);
-    font-size: 14px;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
   }
 
   .directory-page-actions {
     display: flex;
-    gap: 8px;
+    gap: 10px;
     align-items: center;
   }
 
   .directory-page-status {
     color: var(--text-secondary);
-    font-size: 14px;
+    font-size: 12.5px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
-  .directory-page-actions :global(.directory-page-action-icon) {
-    display: none;
+  .directory-page-buttons {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .directory-page-icon-button {
+    display: inline-grid;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    place-items: center;
+    border: 1px solid #e2dccd;
+    border-radius: 6px;
+    color: var(--text-primary);
+    background: var(--surface-raised);
+    transition:
+      background-color 110ms cubic-bezier(0.2, 0, 0, 1),
+      border-color 110ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .directory-page-icon-button:hover:not(:disabled) {
+    border-color: var(--border);
+    background: #f3efe4;
+  }
+
+  .directory-page-icon-button:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
   }
 
   @media (max-width: 960px) {
     .directory-pagination {
-      display: grid;
-      width: 100%;
-      box-sizing: border-box;
-      grid-template-columns: 44px minmax(0, 1fr) 44px;
-      gap: 2px 8px;
-      padding: 8px;
+      padding: 10px 8px;
     }
 
-    .directory-pagination-summary {
-      grid-column: 2;
-      grid-row: 2;
-      min-width: 0;
-      font-size: 14px;
-      text-align: center;
+    .directory-page-icon-button {
+      width: 40px;
+      height: 40px;
     }
+  }
 
-    .directory-pagination:not(.has-pages) .directory-pagination-summary {
-      grid-column: 1 / -1;
-      grid-row: 1;
-    }
-
-    .directory-page-actions {
-      display: contents;
-    }
-
-    .directory-page-actions :global(.compact-button) {
-      display: grid;
-      width: 44px;
-      min-width: 44px;
-      height: 44px;
-      min-height: 44px;
-      padding: 0;
-      place-items: center;
-    }
-
-    .directory-page-actions :global(.compact-button):first-child {
-      grid-column: 1;
-      grid-row: 1 / span 2;
-    }
-
-    .directory-page-actions :global(.compact-button):last-child {
-      grid-column: 3;
-      grid-row: 1 / span 2;
-    }
-
-    .directory-page-action-label {
-      display: none;
-    }
-
-    .directory-page-actions :global(.directory-page-action-icon) {
-      display: block;
-    }
-
-    .directory-page-status {
-      grid-column: 2;
-      grid-row: 1;
-      min-width: 0;
-      color: var(--text-primary);
-      font-size: 14px;
-      font-weight: 600;
-      line-height: 1.25;
-      text-align: center;
-      white-space: nowrap;
+  @media (prefers-reduced-motion: reduce) {
+    .directory-page-icon-button {
+      transition: none;
     }
   }
 </style>

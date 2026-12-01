@@ -142,6 +142,29 @@
       min-height: 0;
       overflow: auto;
       overscroll-behavior: contain;
+      scrollbar-width: thin;
+      scrollbar-color: #c8c0ad transparent;
+    }
+
+    .records-table-scroll::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    .records-table-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .records-table-scroll::-webkit-scrollbar-thumb {
+      border: 2px solid transparent;
+      border-radius: 999px;
+      background: #c8c0ad;
+      background-clip: padding-box;
+    }
+
+    .records-table-scroll::-webkit-scrollbar-thumb:hover {
+      background: #9e9684;
+      background-clip: padding-box;
     }
 
     .records-table-scroll:focus-visible {
@@ -149,16 +172,17 @@
       outline-offset: -2px;
     }
 
-    .records-table-scroll :global(.responsive-table) {
+    .records-table-scroll :global(:is(.responsive-table, .directory)) {
       border-collapse: separate;
       border-spacing: 0;
     }
 
-    .records-table-scroll :global(.responsive-table thead th) {
+    .records-table-scroll :global(:is(.responsive-table, .directory) thead th) {
       position: sticky;
       z-index: 3;
       top: 0;
-      background: var(--surface);
+      background: #f4efe3;
+      border-bottom: 1px solid #e2dccd;
     }
   }
 

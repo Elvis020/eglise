@@ -172,7 +172,7 @@
     alignRight = bounds.left + popupWidth > window.innerWidth - 8 && bounds.right >= popupWidth;
   }
 
-  function open(): void {
+  function open(moveFocus = true): void {
     if (disabled) return;
 
     focusedDate = parseIsoDate(value) ?? today();
@@ -188,7 +188,7 @@
     }
 
     void tick().then(updatePopupPlacement);
-    focusActiveControl();
+    if (moveFocus) focusActiveControl();
   }
 
   function close(returnFocus = false): void {
@@ -475,6 +475,9 @@
     if (event.key === 'ArrowDown' && event.altKey) {
       event.preventDefault();
       open();
+    } else if (event.key === 'Escape' && isOpen) {
+      event.preventDefault();
+      close();
     }
   }
 
@@ -499,6 +502,9 @@
       placeholder="DD/MM/YYYY"
       value={inputValue}
       onblur={commitInput}
+      onclick={() => {
+        if (!isOpen) open(false);
+      }}
       oninput={(event) => {
         inputValue = event.currentTarget.value;
         inputHasUncommittedValue = true;

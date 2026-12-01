@@ -73,7 +73,7 @@
     if (!isOpen || menuMode !== 'floating') return;
 
     const triggerBounds = button.getBoundingClientRect();
-    const menuHeight = Math.min(240, options.length * 48 + 8);
+    const menuHeight = Math.min(320, options.length * 48 + 16);
     const navigationBounds = document
       .querySelector('.mobile-bottom-navigation')
       ?.getBoundingClientRect();
@@ -95,7 +95,8 @@
     floatingMenuStyle = [
       `left: ${left}px`,
       `top: ${top}px`,
-      `width: ${width}px`,
+      `min-width: ${width}px`,
+      `max-width: ${viewportWidth - 16}px`,
       `max-height: ${Math.min(menuHeight, availableHeight)}px`
     ].join('; ');
   }
