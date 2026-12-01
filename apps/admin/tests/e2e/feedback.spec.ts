@@ -343,7 +343,7 @@ test('paginates desktop feedback into a drawer and preserves the inbox context a
   await expect(signedInAdministrator).toHaveCount(1);
   await expect(inbox).toBeVisible();
   await expect(inbox.getByRole('row')).toHaveCount(11);
-  await expect(pagination).toContainText('Page 1 of 2');
+  await expect(pagination).toContainText('1 / 2');
 
   const register = page.getByRole('region', { name: 'Feedback conversations' });
   const header = inbox.getByRole('columnheader', { name: 'Subject' });
@@ -356,7 +356,7 @@ test('paginates desktop feedback into a drawer and preserves the inbox context a
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
   await pagination.getByRole('button', { name: 'Next page' }).click();
-  await expect(pagination).toContainText('Page 2 of 2');
+  await expect(pagination).toContainText('2 / 2');
   await expect(inbox.getByRole('row')).toHaveCount(2);
 
   const frame = page.locator('.feedback-inbox-content .records-table-frame');
@@ -405,7 +405,7 @@ test('paginates desktop feedback into a drawer and preserves the inbox context a
 
   await page.keyboard.press('Escape');
   await expect(drawer).toHaveCount(0);
-  await expect(pagination).toContainText('Page 2 of 2');
+  await expect(pagination).toContainText('2 / 2');
   await expect(threadLink).toBeFocused();
   await expect(page).toHaveURL(/status=open/);
   await expect(page).toHaveURL(/source=attendance/);
@@ -414,7 +414,7 @@ test('paginates desktop feedback into a drawer and preserves the inbox context a
   await expect(drawer).toBeVisible();
   await page.goBack();
   await expect(drawer).toHaveCount(0);
-  await expect(pagination).toContainText('Page 2 of 2');
+  await expect(pagination).toContainText('2 / 2');
 
   await page.goForward();
   await expect(drawer).toBeVisible();

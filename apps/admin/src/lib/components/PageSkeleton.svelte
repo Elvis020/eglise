@@ -5,11 +5,13 @@
   let {
     routeId,
     section,
-    navigation = false
+    navigation = false,
+    showRoleColumn = false
   }: {
     routeId: string;
     section?: SkeletonSection;
     navigation?: boolean;
+    showRoleColumn?: boolean;
   } = $props();
 
   function slots(count: number): number[] {
@@ -71,6 +73,57 @@
     </div>
     {#if actions}<span class="bone button"></span>{/if}
   </div>
+{/snippet}
+
+{#snippet feedbackTableSkeleton(rows = 10)}
+  <table aria-hidden="true" class:admin-view={showRoleColumn} class="feedback-inbox-skeleton">
+    <colgroup>
+      <col class="feedback-sk-col-subject" />
+      <col class="feedback-sk-col-area" />
+      {#if showRoleColumn}
+        <col class="feedback-sk-col-role" />
+      {/if}
+      <col class="feedback-sk-col-from" />
+      <col class="feedback-sk-col-updated" />
+      <col class="feedback-sk-col-status" />
+    </colgroup>
+    <thead>
+      <tr>
+        <th scope="col"><span class="bone feedback-sk-th short"></span></th>
+        <th scope="col"><span class="bone feedback-sk-th tiny"></span></th>
+        {#if showRoleColumn}
+          <th scope="col"><span class="bone feedback-sk-th tiny"></span></th>
+        {/if}
+        <th scope="col"><span class="bone feedback-sk-th tiny"></span></th>
+        <th scope="col"><span class="bone feedback-sk-th tiny"></span></th>
+        <th class="feedback-sk-status-head" scope="col"
+          ><span class="bone feedback-sk-th tiny"></span></th
+        >
+      </tr>
+    </thead>
+    <tbody>
+      {#each slots(rows) as index (index)}
+        <tr>
+          <td>
+            <div class="feedback-sk-subject-cell">
+              <span class="bone feedback-sk-index"></span>
+              <span
+                class="bone feedback-sk-subject"
+                style={`width: ${index % 3 === 0 ? '68%' : index % 3 === 1 ? '54%' : '76%'}`}
+              ></span>
+            </div>
+          </td>
+          <td><span class="bone feedback-sk-tag"></span></td>
+          {#if showRoleColumn}
+            <td><span class="bone feedback-sk-role"></span></td>
+          {/if}
+          <td><span class="bone feedback-sk-author"></span></td>
+          <td><span class="bone feedback-sk-date"></span></td>
+          <td class="feedback-sk-status-cell"><span class="bone feedback-sk-status"></span></td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
 {/snippet}
 
 {#snippet registerRows(rows = 5, avatar = true)}
@@ -140,14 +193,16 @@
           <span class="bone textarea"></span><span class="bone button"></span>
         </div>
       </div>
+    {:else if !section}
+      {@render pageHead()}
+      <div class="toolbar-bones">
+        <span class="bone control"></span><span class="bone control compact"></span>
+      </div>
+      <div class="feedback-sk-card">
+        {@render feedbackTableSkeleton(8)}
+      </div>
     {:else}
-      {#if !section}
-        {@render pageHead()}
-        <div class="toolbar-bones">
-          <span class="bone control"></span><span class="bone control compact"></span>
-        </div>
-      {/if}
-      {@render registerRows(5)}
+      {@render feedbackTableSkeleton(10)}
     {/if}
   {:else if section === 'welfare-form'}
     <div class="welfare-picker-bones">
@@ -410,6 +465,121 @@
   }
   .register-row.no-avatar {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 0.7fr);
+  }
+  .feedback-sk-card {
+    margin-top: 16px;
+    border: 1px solid var(--border, #d7d0bf);
+    border-radius: 12px;
+    background: var(--surface-raised, #fbf9f2);
+    overflow: hidden;
+  }
+  .feedback-inbox-skeleton {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    background: var(--surface-raised, #fbf9f2);
+  }
+  .feedback-sk-col-subject {
+    width: 44%;
+  }
+  .feedback-sk-col-area {
+    width: 18%;
+  }
+  .feedback-sk-col-from {
+    width: 18%;
+  }
+  .feedback-sk-col-updated {
+    width: 88px;
+  }
+  .feedback-sk-col-status {
+    width: 108px;
+  }
+  .feedback-inbox-skeleton.admin-view .feedback-sk-col-subject {
+    width: 37%;
+  }
+  .feedback-inbox-skeleton.admin-view .feedback-sk-col-area {
+    width: 17%;
+  }
+  .feedback-inbox-skeleton.admin-view .feedback-sk-col-role {
+    width: 13%;
+  }
+  .feedback-inbox-skeleton.admin-view .feedback-sk-col-from {
+    width: 15%;
+  }
+  .feedback-inbox-skeleton thead th {
+    padding: 12px 14px;
+    border-bottom: 1px solid #e6e0d2;
+    background: #faf7ef;
+    text-align: left;
+  }
+  .feedback-inbox-skeleton thead th.feedback-sk-status-head {
+    text-align: right;
+  }
+  .feedback-sk-th {
+    height: 11px;
+    border-radius: 4px;
+    opacity: 0.7;
+  }
+  .feedback-sk-th.short {
+    width: 56px;
+  }
+  .feedback-sk-th.tiny {
+    display: inline-block;
+    width: 42px;
+  }
+  .feedback-inbox-skeleton tbody td {
+    padding: 15px 14px;
+    border-bottom: 1px solid #eee9dc;
+    vertical-align: middle;
+  }
+  .feedback-inbox-skeleton tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .feedback-sk-subject-cell {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .feedback-sk-index {
+    width: 26px;
+    height: 22px;
+    flex: none;
+    border-radius: 5px;
+  }
+  .feedback-sk-subject {
+    height: 15px;
+    border-radius: 5px;
+  }
+  .feedback-sk-tag {
+    width: 86px;
+    max-width: 100%;
+    height: 24px;
+    border-radius: 6px;
+  }
+  .feedback-sk-role {
+    width: 64px;
+    max-width: 100%;
+    height: 22px;
+    border-radius: 6px;
+  }
+  .feedback-sk-author {
+    width: 78%;
+    height: 14px;
+    border-radius: 5px;
+  }
+  .feedback-sk-date {
+    width: 48px;
+    height: 13px;
+    border-radius: 5px;
+  }
+  .feedback-sk-status-cell {
+    text-align: right;
+  }
+  .feedback-sk-status {
+    display: inline-block;
+    width: 68px;
+    height: 24px;
+    border-radius: 999px;
   }
   .avatar,
   .icon,
