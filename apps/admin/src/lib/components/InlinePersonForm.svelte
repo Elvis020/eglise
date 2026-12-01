@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import type { Readable } from 'svelte/store';
   import {
     createPerson,
@@ -18,7 +18,8 @@
     submitLabel = 'Save person',
     disabled = false,
     directory = people,
-    idPrefix = ''
+    idPrefix = '',
+    defaultKind = 'visitor'
   }: {
     onsave: (person: Person) => void | Promise<void>;
     oncancel: () => void;
@@ -26,9 +27,10 @@
     disabled?: boolean;
     directory?: Readable<Person[]>;
     idPrefix?: string;
+    defaultKind?: PersonKind;
   } = $props();
   let name = $state('');
-  let kind = $state<PersonKind>('visitor');
+  let kind = $state<PersonKind>(untrack(() => defaultKind));
   let phone = $state('');
   let neighbourhood = $state('');
   let errors = $state<PersonDetailsErrors>({});

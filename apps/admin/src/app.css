@@ -14,6 +14,15 @@
   --danger: #a84535;
   --font-ui: 'Avenir Next', Avenir, 'Segoe UI', sans-serif;
   --font-display: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-kpi: 28px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --radius-pill: 999px;
   background: var(--canvas);
 }
 

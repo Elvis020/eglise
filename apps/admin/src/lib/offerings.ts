@@ -168,6 +168,15 @@ export function createV2SampleOfferings(today = todayIso()): OfferingRecord[] {
       note: 'Monthly welfare support collection.'
     },
     {
+      id: 'v2-sample-offering-2b',
+      date: recentSunday,
+      serviceDay: 'sunday',
+      serviceName: 'First service English',
+      category: 'project-offering',
+      amount: 195000,
+      note: 'First service English building project collection.'
+    },
+    {
       id: 'v2-sample-offering-3',
       date: recentSunday,
       serviceDay: 'sunday',
@@ -177,6 +186,24 @@ export function createV2SampleOfferings(today = todayIso()): OfferingRecord[] {
       note: 'Akan hall first service.'
     },
     {
+      id: 'v2-sample-offering-3b',
+      date: recentSunday,
+      serviceDay: 'sunday',
+      serviceName: 'First service Akan',
+      category: 'welfare-offering',
+      amount: 86000,
+      note: 'Akan hall welfare collection.'
+    },
+    {
+      id: 'v2-sample-offering-3c',
+      date: recentSunday,
+      serviceDay: 'sunday',
+      serviceName: 'First service Akan',
+      category: 'project-offering',
+      amount: 115000,
+      note: 'Akan hall project collection.'
+    },
+    {
       id: 'v2-sample-offering-4',
       date: recentSunday,
       serviceDay: 'sunday',
@@ -184,6 +211,15 @@ export function createV2SampleOfferings(today = todayIso()): OfferingRecord[] {
       category: 'service-offering',
       amount: 248000,
       note: 'Second service regular collection.'
+    },
+    {
+      id: 'v2-sample-offering-4b',
+      date: recentSunday,
+      serviceDay: 'sunday',
+      serviceName: 'Second service',
+      category: 'welfare-offering',
+      amount: 74000,
+      note: 'Second service welfare support.'
     },
     {
       id: 'v2-sample-offering-5',
@@ -204,6 +240,24 @@ export function createV2SampleOfferings(today = todayIso()): OfferingRecord[] {
       note: 'Mid-week evening service.'
     },
     {
+      id: 'v2-sample-offering-6b',
+      date: recentWednesday,
+      serviceDay: 'mid-week',
+      serviceName: 'Wednesday Bible Study',
+      category: 'welfare-offering',
+      amount: 36500,
+      note: 'Mid-week welfare support.'
+    },
+    {
+      id: 'v2-sample-offering-6c',
+      date: recentWednesday,
+      serviceDay: 'mid-week',
+      serviceName: 'Wednesday Bible Study',
+      category: 'project-offering',
+      amount: 52000,
+      note: 'Mid-week project contribution.'
+    },
+    {
       id: 'v2-sample-offering-7',
       date: recentFriday,
       serviceDay: 'friday',
@@ -220,6 +274,15 @@ export function createV2SampleOfferings(today = todayIso()): OfferingRecord[] {
       category: 'welfare-offering',
       amount: 48000,
       note: 'Friday benevolence support.'
+    },
+    {
+      id: 'v2-sample-offering-8b',
+      date: recentFriday,
+      serviceDay: 'friday',
+      serviceName: 'Friday Prayer Service',
+      category: 'project-offering',
+      amount: 64000,
+      note: 'Friday prayer service project collection.'
     },
     {
       id: 'v2-sample-offering-9',
@@ -332,7 +395,7 @@ export function ensureV2SampleOfferings(today = todayIso()): void {
   });
 }
 
-export function addOfferingRecord(input: NewOfferingInput, today = todayIso()): OfferingRecord {
+function validateOfferingInput(input: NewOfferingInput, today: string): NewOfferingInput {
   const serviceName = input.serviceName.trim().replace(/\s+/g, ' ');
   const note = input.note.trim();
 
@@ -354,19 +417,50 @@ export function addOfferingRecord(input: NewOfferingInput, today = todayIso()): 
     );
   }
 
-  const record: OfferingRecord = {
+  return {
     amount: input.amount,
     category: input.category,
     date: input.date,
-    id: crypto.randomUUID(),
     note,
     serviceDay: input.serviceDay,
     serviceName
+  };
+}
+
+export function addOfferingRecord(input: NewOfferingInput, today = todayIso()): OfferingRecord {
+  const validated = validateOfferingInput(input, today);
+  const record: OfferingRecord = {
+    ...validated,
+    id: crypto.randomUUID()
   };
 
   offeringRecords.update((current) => [record, ...current]);
 
   return record;
+}
+
+export function updateOfferingRecord(
+  id: string,
+  input: NewOfferingInput,
+  today = todayIso()
+): OfferingRecord {
+  const validated = validateOfferingInput(input, today);
+  let updated: OfferingRecord | undefined;
+
+  offeringRecords.update((current) =>
+    current.map((record) => {
+      if (record.id !== id) return record;
+      updated = { ...validated, id };
+
+      return updated;
+    })
+  );
+
+  if (!updated) {
+    throw new Error('Offering record not found.');
+  }
+
+  return updated;
 }
 
 export function filterOfferings(

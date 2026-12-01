@@ -44,7 +44,11 @@
   $: activePeople = $people.filter((person) => person.recordState === 'active');
   $: peopleAccess = page.data.peopleAccess;
   $: kindFilter =
-    directoryFilter === 'visitor' || directoryFilter === 'first-timer' ? directoryFilter : 'all';
+    directoryFilter === 'true'
+      ? 'member'
+      : directoryFilter === 'visitor' || directoryFilter === 'first-timer'
+        ? directoryFilter
+        : 'all';
   $: filteredPeople = activePeople.filter((person) => matches(person, query, directoryFilter));
   $: currentPage = clampPage(currentPage, filteredPeople.length, DIRECTORY_PAGE_SIZE);
   $: pagedPeople = pageItems(filteredPeople, currentPage, DIRECTORY_PAGE_SIZE);
@@ -54,7 +58,7 @@
   }
 
   function setKindFilter(nextKind: DirectoryKindFilter): void {
-    directoryFilter = nextKind;
+    directoryFilter = nextKind === 'member' ? 'true' : nextKind;
     resetPage();
   }
 
@@ -110,6 +114,8 @@
       records={activePeople}
       activeFilter={kindFilter}
       onfilterchange={setKindFilter}
+      totalLabel="Total Members"
+      includeMembersTab={true}
     />
 
     <div class="panel">

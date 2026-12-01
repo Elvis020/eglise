@@ -51,7 +51,15 @@ Use the existing system-first type stack so the prototype does not depend on rem
 - **Target UI font:** Avenir Next. Use it for navigation, forms, tables, buttons, feedback, and all data-bearing surfaces. Avenir, Segoe UI, and the system sans-serif are intentional fallbacks.
 - **Target display font:** Iowan Old Style. Use it only for page titles and occasional section headings. Palatino, Book Antiqua, and Georgia are intentional fallbacks.
 - Do not use the display face for labels, controls, dense lists, or data tables.
-- Default body size is 16px with a comfortable line height. Do not make functional UI text smaller than 14px; use 12px only for genuinely secondary, non-essential metadata.
+- Default body size is 16px (`--text-base`) with a comfortable line height.
+- Standardised type scale tokens in `app.css`:
+  - `--text-xs` (`12px`): secondary metadata, table column captions, and compact badges.
+  - `--text-sm` (`14px`): compact data table body cells, compact toolbar inputs, and `EgliseSelect` triggers/options.
+  - `--text-base` (`16px`): standard body copy and full-page form controls.
+  - `--text-lg` (`18px`): panel/card subheadings.
+  - `--text-xl` (`22px`): section titles.
+  - `--text-kpi` (`28px`): KPI summary figures in `--font-display`.
+- Compact data tables use `padding: 9px 14px`, `font-size: var(--text-sm)` on body rows, single-line ellipsis truncation on desktop, and a `13px 16px` toolbar strip separated by `1px solid #e6e0d2`.
 - Use clear weight and size changes before adding extra colour or letter spacing. Avoid all-caps for paragraphs and primary actions.
 - Use balanced wrapping (`text-wrap: pretty`) for ordinary reading copy. Dense controls, navigation, table cells, breadcrumbs, and compact pilot context use `text-wrap-style: auto`; keep existing single-line ellipsis patterns intact.
 

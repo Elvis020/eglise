@@ -3,6 +3,7 @@
   import { page } from '$app/state';
   import { tick } from 'svelte';
   import IconCoins from '@tabler/icons-svelte-runes/icons/coins';
+  import IconPencil from '@tabler/icons-svelte-runes/icons/pencil';
   import IconPlus from '@tabler/icons-svelte-runes/icons/plus';
   import IconX from '@tabler/icons-svelte-runes/icons/x';
 
@@ -78,6 +79,12 @@
 
     return search ? `/home-v2/finance/offering/new?${search}` : '/home-v2/finance/offering/new';
   });
+
+  function editOfferingHref(id: string): string {
+    return page.url.search
+      ? `/home-v2/finance/offering/${id}/edit${page.url.search}`
+      : `/home-v2/finance/offering/${id}/edit`;
+  }
   let selectedRecord = $state<OfferingRecord | null>(null);
   let detailDialog = $state<HTMLDialogElement>();
   let detailBackdropPointerDown = false;
@@ -339,6 +346,9 @@
               <th scope="col">Service</th>
               <th scope="col">Offering type</th>
               <th scope="col" class="offering-amount-heading">Amount (GH₵)</th>
+              {#if canRecordOfferings}
+                <th scope="col" class="offering-actions-heading">Actions</th>
+              {/if}
             </tr>
           </thead>
           <tbody>
@@ -370,6 +380,19 @@
                 </td>
                 <td class="offering-amount-cell" data-label="Amount">{plainMoney(record.amount)}</td
                 >
+                {#if canRecordOfferings}
+                  <td class="offering-actions-cell" data-label="Actions">
+                    <a
+                      aria-label={`Edit ${record.serviceName} ${offeringCategoryLabel(record.category)}`}
+                      class="button secondary compact-button offering-edit-link"
+                      href={editOfferingHref(record.id)}
+                      onclick={(event) => event.stopPropagation()}
+                    >
+                      <IconPencil aria-hidden="true" size={15} stroke={1.8} />
+                      Edit
+                    </a>
+                  </td>
+                {/if}
               </tr>
             {/each}
           </tbody>
@@ -459,6 +482,15 @@
             <dd>{selectedRecord.note || 'No note added.'}</dd>
           </div>
         </dl>
+
+        {#if canRecordOfferings}
+          <div class="offering-detail-actions">
+            <a class="button secondary" href={editOfferingHref(selectedRecord.id)}>
+              <IconPencil aria-hidden="true" size={16} stroke={1.8} />
+              Edit offering
+            </a>
+          </div>
+        {/if}
       </article>
     </dialog>
   {/if}
@@ -632,10 +664,37 @@
   .offering-table :global(td) {
     padding: 9px 14px;
     vertical-align: middle;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .offering-table :global(tbody th),
+  .offering-table :global(tbody td) {
+    font-size: var(--text-sm);
   }
 
   .offering-amount-heading {
     text-align: right;
+  }
+
+  .offering-actions-heading,
+  .offering-actions-cell {
+    width: 1%;
+    white-space: nowrap;
+    text-align: right;
+  }
+
+  .offering-edit-link {
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 13px;
+  }
+
+  .offering-detail-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 4px;
   }
 
   .offering-row {

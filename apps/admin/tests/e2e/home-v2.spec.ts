@@ -12,6 +12,10 @@ test('supports role switching, footer controls, role-scoped feedback, and tucked
   await expect(page).toHaveURL(/\/home-v2$/);
   await expect(page.getByRole('heading', { name: 'People directory' })).toBeVisible();
   await expect(page.getByLabel('Search people')).toBeVisible();
+  await expect(page.locator('[data-summary="directory"]')).toContainText('Total Members');
+  await expect(page.locator('[data-summary="members"]')).toContainText('Members');
+  await expect(page.locator('[data-summary="visitors"]')).toContainText('Visitors');
+  await expect(page.locator('[data-summary="first-timers"]')).toContainText('First-timers');
 
   const sidebar = page.locator('#application-sidebar');
   const footer = sidebar.locator('.v2-sidebar-footer');
@@ -38,24 +42,12 @@ test('supports role switching, footer controls, role-scoped feedback, and tucked
     'true'
   );
 
-  // Admin can record attendance & Word Digest
+  // Admin sees Attendance (same as Facilitator)
   await sidebar.getByRole('link', { name: 'Attendance' }).click();
   await expect(page).toHaveURL(/\/home-v2\/attendance$/);
-  await expect(
-    page.getByRole('heading', { name: 'Attendance & Word Digest', exact: true })
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Attendance', exact: true })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Record attendance' }).first().click();
-  await expect(page).toHaveURL(/\/home-v2\/attendance\/new$/);
-  await page.getByRole('combobox', { name: 'Entry type' }).click();
-  await page.getByRole('option', { name: 'Word Digest class' }).click();
-  await page.getByRole('textbox', { name: 'Facilitator name' }).fill('Nana Adjei');
-  await page.getByLabel('Attendance count').fill('21');
-  await page.getByRole('button', { name: 'Save attendance' }).click();
-  await expect(page).toHaveURL(/\/home-v2\/attendance$/);
-  await expect(page.getByText('Facilitator: Nana Adjei')).toBeVisible();
-
-  // Admin can record offerings and does not see the search/filter offering register box
+  // Admin can record and edit offerings
   await sidebar.getByRole('link', { name: 'Offering', exact: true }).click();
   await expect(page).toHaveURL(/\/home-v2\/finance\/offering$/);
   await expect(page.getByRole('heading', { name: 'Offering', exact: true })).toBeVisible();
@@ -67,6 +59,15 @@ test('supports role switching, footer controls, role-scoped feedback, and tucked
   await page.getByRole('button', { name: 'Save offering' }).click();
   await expect(page).toHaveURL(/\/home-v2\/finance\/offering$/);
   await expect(page.getByText('Prophetic Night').first()).toBeVisible();
+  await page
+    .getByRole('link', { name: /Edit Prophetic Night/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/home-v2\/finance\/offering\/.*\/edit$/);
+  await page.getByLabel('Amount (GHS)').fill('650');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page).toHaveURL(/\/home-v2\/finance\/offering$/);
+  await expect(page.getByText('650.00').first()).toBeVisible();
 
   // Unbuilt v2 routes stay inside /home-v2, never surface v1 data, and fit on one screen without scrollbar
   await sidebar.getByRole('link', { name: 'Welfare', exact: true }).click();
@@ -105,10 +106,23 @@ test('supports role switching, footer controls, role-scoped feedback, and tucked
   await footer.getByRole('option', { name: /^Facilitator\b/ }).click();
   await expect(page).toHaveURL(/\/home-v2\/attendance$/);
   await expect(footer.locator('.v2-footer-role')).toHaveText('Facilitator');
+  await expect(page.getByRole('heading', { name: 'Attendance', exact: true })).toBeVisible();
   await expect(sidebar.getByRole('link', { name: 'Attendance' })).toBeVisible();
   await expect(sidebar.getByRole('link', { name: 'Membership', exact: true })).toHaveCount(0);
   await expect(sidebar.locator('.navigation-group-label', { hasText: 'Finance' })).toHaveCount(0);
   await expect(sidebar.locator('.navigation-group-label', { hasText: 'Workspace' })).toBeVisible();
+
+  // Facilitator can add a new location, record attendance, and enter Word Digest sessions
+  await page.getByRole('link', { name: 'Record attendance' }).first().click();
+  await expect(page).toHaveURL(/\/home-v2\/attendance\/new$/);
+  await page.getByLabel('Add new location').fill('Tema Branch');
+  await page.getByRole('button', { name: 'Add location' }).click();
+  await page.getByLabel('Attendance count').fill('80');
+  await page.locator('#wd-fac-first-timers').fill('Ama');
+  await page.locator('#wd-num-first-timers').fill('23');
+  await page.getByRole('button', { name: 'Save attendance' }).click();
+  await expect(page).toHaveURL(/\/home-v2\/attendance$/);
+  await expect(page.getByText('Tema Branch').first()).toBeVisible();
 
   // Facilitator Feedback compose form limits Area strictly to Attendance (excluding Feedback) and submits
   await sidebar.getByRole('link', { name: 'Feedback' }).click();
@@ -133,11 +147,21 @@ test('supports role switching, footer controls, role-scoped feedback, and tucked
 
   expect(tableBox?.height ?? 0).toBeGreaterThan(0);
 
-  // Switch to School facilitator: cannot see Facilitator feedback, and Area only lists school links
+  // Switch to School facilitator: can view Healing & Deliverance, open full participant page, and enroll; cannot see Facilitator feedback
   await footer.getByRole('button', { name: /Switch role, currently Facilitator/ }).click();
   await footer.getByRole('option', { name: /School facilitator/ }).click();
   await expect(page).toHaveURL(/\/home-v2\/schools\/healing$/);
   await expect(footer.locator('.v2-footer-role')).toHaveText('School facilitator');
+  await expect(page.getByRole('link', { name: 'Kwesi Boateng' })).toBeVisible();
+  await page.getByRole('link', { name: 'Kwesi Boateng' }).click();
+  await expect(page).toHaveURL(/\/home-v2\/schools\/healing\/participants\/school-hd-1$/);
+  await expect(page.getByRole('heading', { name: 'Kwesi Boateng' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Journey map & relation' })).toBeVisible();
+  await page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Healing & Deliverance' })
+    .click();
+  await expect(page).toHaveURL(/\/home-v2\/schools\/healing$/);
   await sidebar.getByRole('link', { name: 'Feedback' }).click();
   await expect(page.getByRole('heading', { name: 'No feedback yet.' })).toBeVisible();
   await page.getByRole('button', { name: 'New feedback' }).click();
@@ -147,10 +171,14 @@ test('supports role switching, footer controls, role-scoped feedback, and tucked
   await expect(page.getByRole('option', { name: 'Feedback' })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
-  // Switch back to Admin: Admin sees feedback across all roles with Role column and role filter chips
+  // Switch back to Admin: Admin sees protected privacy notice on Healing & Deliverance and sees feedback across all roles
   await footer.getByRole('button', { name: /Switch role, currently School facilitator/ }).click();
   await footer.getByRole('option', { name: /^Admin$/ }).click();
   await expect(page).toHaveURL(/\/home-v2$/);
+  await sidebar.getByRole('link', { name: 'Healing & Deliverance' }).click();
+  await expect(page).toHaveURL(/\/home-v2\/schools\/healing$/);
+  await expect(page.getByRole('heading', { name: 'Protected school records' })).toBeVisible();
+  await expect(page.getByText('Kwesi Boateng')).toHaveCount(0);
   await sidebar.getByRole('link', { name: 'Feedback' }).click();
   await expect(page.getByRole('link', { name: /Facilitator roster note/ })).toBeVisible();
   await expect(

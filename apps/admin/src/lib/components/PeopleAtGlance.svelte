@@ -2,22 +2,31 @@
   import type { Person, PersonKind } from '$lib/domain';
   import { summarisePeople } from '$lib/people-summary';
 
-  export type DirectoryKindFilter = 'all' | Extract<PersonKind, 'visitor' | 'first-timer'>;
+  export type DirectoryKindFilter =
+    'all' | 'member' | Extract<PersonKind, 'visitor' | 'first-timer'>;
 
   let {
     records,
     activeFilter,
-    onfilterchange
+    onfilterchange,
+    totalLabel = 'Total people',
+    includeMembersTab = false
   }: {
     records: Person[];
     activeFilter: DirectoryKindFilter;
     onfilterchange: (filter: DirectoryKindFilter) => void;
+    totalLabel?: string;
+    includeMembersTab?: boolean;
   } = $props();
 
   let summary = $derived(summarisePeople(records));
 </script>
 
-<section aria-label="Directory filters" class="directory-summary-filters">
+<section
+  aria-label="Directory filters"
+  class="directory-summary-filters"
+  class:four-tabs={includeMembersTab}
+>
   <button
     aria-pressed={activeFilter === 'all'}
     class:active={activeFilter === 'all'}
@@ -26,9 +35,23 @@
     onclick={() => onfilterchange('all')}
     type="button"
   >
-    <span>Total people</span>
+    <span>{totalLabel}</span>
     <strong>{summary.total}</strong>
   </button>
+
+  {#if includeMembersTab}
+    <button
+      aria-pressed={activeFilter === 'member'}
+      class:active={activeFilter === 'member'}
+      class="directory-summary-filter"
+      data-summary="members"
+      onclick={() => onfilterchange('member')}
+      type="button"
+    >
+      <span>Members</span>
+      <strong>{summary.members}</strong>
+    </button>
+  {/if}
 
   <button
     aria-pressed={activeFilter === 'visitor'}
@@ -61,6 +84,10 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
     margin: 0 0 16px;
+  }
+
+  .directory-summary-filters.four-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .directory-summary-filter {
@@ -106,6 +133,10 @@
   }
 
   @media (max-width: 960px) {
+    .directory-summary-filters.four-tabs {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
     .directory-summary-filter {
       flex-direction: column;
       align-items: flex-start;

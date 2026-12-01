@@ -875,7 +875,10 @@
       selectedId = '';
       replies = [];
       const loaded = readDraft(draftKey(), emptyDraft());
-      const clampedArea = clampAreaValue(loaded.areaValue ?? loaded.source);
+      const hasDraftContent = Boolean(loaded.subject.trim() || loaded.body.trim());
+      const clampedArea = clampAreaValue(
+        !hasDraftContent && requestedArea ? requestedArea : (loaded.areaValue ?? loaded.source)
+      );
       const chosenV2Area = v2Role ? v2Areas.find((entry) => entry.value === clampedArea) : null;
 
       draft = {

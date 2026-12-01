@@ -11,27 +11,34 @@
   import DirectoryPagination from '$lib/components/DirectoryPagination.svelte';
   import EgliseSelect, { type EgliseSelectOption } from '$lib/components/EgliseSelect.svelte';
   import RecordsTableFrame from '$lib/components/RecordsTableFrame.svelte';
+  import V2ComingSoonPage from '$lib/components/v2/V2ComingSoonPage.svelte';
   import { clampPage, pageItems } from '$lib/directory';
+  import type { Person } from '$lib/domain';
   import { lockPageScroll } from '$lib/page-scroll';
+  import { usePeopleWorkspace } from '$lib/people-workspace';
   import {
     effectiveAttendanceCount,
     ensureCurrentV2Attendance,
+    entryWordDigestCount,
     filterV2Attendance,
-    midweekChannelLabel,
     summarizeV2Attendance,
     v2AttendanceEntries,
-    v2AttendanceKindLabel,
-    v2AttendanceKinds,
+    v2AttendanceGroupLabel,
+    v2AttendanceGroups,
     v2ServiceDayLabel,
     v2ServiceDays,
     wordDigestClasses,
     wordDigestClassLabel,
+    wordDigestSessionCount,
     type V2AttendanceEntry,
-    type V2AttendanceKind,
+    type V2AttendanceGroup,
     type V2ServiceDay
   } from '$lib/v2-attendance';
+  import { activeV2Role } from '$lib/v2-roles';
 
   ensureCurrentV2Attendance();
+
+  const { people } = usePeopleWorkspace();
 
   const PAGE_SIZE = 200;
 
@@ -40,10 +47,12 @@
     ...v2ServiceDays
   ];
 
-  const kindOptions: EgliseSelectOption[] = [
-    { label: 'All entry types', value: 'all' },
-    ...v2AttendanceKinds
+  const groupOptions: EgliseSelectOption[] = [
+    { label: 'All groups', value: 'all' },
+    ...v2AttendanceGroups
   ];
+
+  const isFacilitatorView = $derived($activeV2Role === 'facilitator' || $activeV2Role === 'admin');
 
   let query = $state('');
   let serviceDayFilter = $state<'all' | V2ServiceDay>(
@@ -53,12 +62,12 @@
       return v2ServiceDays.some((item) => item.value === param) ? (param as V2ServiceDay) : 'all';
     })()
   );
-  let kindFilter = $state<'all' | V2AttendanceKind>(
+  let groupFilter = $state<'all' | V2AttendanceGroup>(
     (() => {
-      const param = page.url.searchParams.get('kind');
+      const param = page.url.searchParams.get('group');
 
-      return v2AttendanceKinds.some((item) => item.value === param)
-        ? (param as V2AttendanceKind)
+      return v2AttendanceGroups.some((item) => item.value === param)
+        ? (param as V2AttendanceGroup)
         : 'all';
     })()
   );
@@ -79,7 +88,7 @@
     if (period) params.set('period', period);
     if (date) params.set('date', date);
     if (serviceDayFilter !== 'all') params.set('serviceDay', serviceDayFilter);
-    if (kindFilter !== 'all') params.set('kind', kindFilter);
+    if (groupFilter !== 'all') params.set('group', groupFilter);
 
     const search = params.toString();
 
@@ -89,7 +98,7 @@
   const filteredEntries = $derived(
     filterV2Attendance($v2AttendanceEntries, {
       anchor: selection.anchor,
-      kind: kindFilter,
+      group: groupFilter,
       period: selection.period,
       query,
       serviceDay: serviceDayFilter
@@ -114,7 +123,7 @@
     void selection.anchor;
     void selection.period;
     void serviceDayFilter;
-    void kindFilter;
+    void groupFilter;
     void query;
     currentPage = 1;
   });
@@ -122,8 +131,14 @@
   const safePage = $derived(clampPage(currentPage, filteredEntries.length, PAGE_SIZE));
   const pagedEntries = $derived(pageItems(filteredEntries, safePage, PAGE_SIZE));
   const hasActiveFilters = $derived(
-    Boolean(query.trim()) || serviceDayFilter !== 'all' || kindFilter !== 'all'
+    Boolean(query.trim()) || serviceDayFilter !== 'all' || groupFilter !== 'all'
   );
+
+  function resolveAttendees(ids: string[]): Person[] {
+    return ids
+      .map((id) => $people.find((person) => person.id === id))
+      .filter((person): person is Person => Boolean(person));
+  }
 
   function formatDate(isoDate: string): string {
     return new Intl.DateTimeFormat('en-GB', {
@@ -136,7 +151,7 @@
   function clearFilters(): void {
     query = '';
     serviceDayFilter = 'all';
-    kindFilter = 'all';
+    groupFilter = 'all';
   }
 
   function openDetail(entry: V2AttendanceEntry, trigger: HTMLButtonElement): void {
@@ -197,295 +212,337 @@
   });
 </script>
 
-<svelte:head><title>Attendance &amp; Word Digest | Eglise</title></svelte:head>
+<svelte:head><title>Attendance | Eglise</title></svelte:head>
 
-<section class="page workflow-page v2-attendance-page records-viewport-page">
-  <header class="page-head">
-    <div>
-      <p class="eyebrow">People</p>
-      <h1 tabindex="-1">Attendance &amp; Word Digest</h1>
-      <p class="page-intro">
-        Record Sunday services, Word Digest classes, Wednesday Bible study, and Friday services.
-      </p>
-    </div>
-    <a class="button primary" href={newAttendanceHref}>
-      <IconPlus aria-hidden="true" size={18} stroke={1.8} />
-      Record attendance
-    </a>
-  </header>
-
-  <dl class="att-kpi-grid" aria-label="Attendance totals for period">
-    <div class="att-kpi-card att-kpi-total">
-      <div class="att-kpi-head">
-        <dt>Sunday services</dt>
-        <span class="att-kpi-share"
-          >{sharePercent(summary.sundayServicesTotal, totalAttendance)}%</span
-        >
+{#if !isFacilitatorView}
+  <V2ComingSoonPage
+    eyebrow="People"
+    title="Attendance"
+    description="Church-wide attendance overview for this role is coming soon."
+    icon="calendar-check"
+  />
+{:else}
+  <section class="page workflow-page v2-attendance-page records-viewport-page">
+    <header class="page-head">
+      <div>
+        <p class="eyebrow">People</p>
+        <h1 tabindex="-1">Attendance</h1>
+        <p class="page-intro">
+          Record attendance by location, group, attendee names, and Word Digest classes.
+        </p>
       </div>
-      <dd>{summary.sundayServicesTotal}</dd>
-      <div class="att-share-track" aria-hidden="true">
-        <span
-          class="att-share-fill sunday"
-          style:width={`${sharePercent(summary.sundayServicesTotal, totalAttendance)}%`}
-        ></span>
-      </div>
-    </div>
-    <div class="att-kpi-card">
-      <div class="att-kpi-head">
-        <dt>Word Digest</dt>
-        <span class="att-kpi-share">{sharePercent(summary.wordDigestTotal, totalAttendance)}%</span>
-      </div>
-      <dd>{summary.wordDigestTotal}</dd>
-      <div class="att-share-track" aria-hidden="true">
-        <span
-          class="att-share-fill digest"
-          style:width={`${sharePercent(summary.wordDigestTotal, totalAttendance)}%`}
-        ></span>
-      </div>
-    </div>
-    <div class="att-kpi-card">
-      <div class="att-kpi-head">
-        <dt>Mid-Week study</dt>
-        <span class="att-kpi-share">{sharePercent(summary.midweekTotal, totalAttendance)}%</span>
-      </div>
-      <dd>{summary.midweekTotal}</dd>
-      <div class="att-share-track" aria-hidden="true">
-        <span
-          class="att-share-fill midweek"
-          style:width={`${sharePercent(summary.midweekTotal, totalAttendance)}%`}
-        ></span>
-      </div>
-    </div>
-    <div class="att-kpi-card">
-      <div class="att-kpi-head">
-        <dt>Friday services</dt>
-        <span class="att-kpi-share">{sharePercent(summary.fridayTotal, totalAttendance)}%</span>
-      </div>
-      <dd>{summary.fridayTotal}</dd>
-      <div class="att-share-track" aria-hidden="true">
-        <span
-          class="att-share-fill friday"
-          style:width={`${sharePercent(summary.fridayTotal, totalAttendance)}%`}
-        ></span>
-      </div>
-    </div>
-  </dl>
+      <a class="button primary" href={newAttendanceHref}>
+        <IconPlus aria-hidden="true" size={18} stroke={1.8} />
+        Record attendance
+      </a>
+    </header>
 
-  <section class="word-digest-strip" aria-labelledby="word-digest-classes-heading">
-    <h2 id="word-digest-classes-heading">Word Digest by class</h2>
-    <div class="word-digest-grid">
-      {#each wordDigestClasses as item}
-        <div class="word-digest-card">
-          <span>{item.label}</span>
-          <strong>{summary.wordDigestByClass[item.value]}</strong>
-        </div>
-      {/each}
-    </div>
-  </section>
-
-  <section
-    class="workflow-section v2-attendance-register"
-    aria-labelledby="v2-attendance-register-heading"
-  >
-    <h2 id="v2-attendance-register-heading" class="sr-only">Attendance register</h2>
-
-    <RecordsTableFrame
-      compact
-      scrollLabel="Attendance register"
-      scrollKey={`${selection.period}:${selection.anchor}:${serviceDayFilter}:${kindFilter}:${query}:${safePage}`}
-    >
-      {#snippet toolbar()}
-        <div class="att-table-toolbar">
-          <div class="att-toolbar-filters">
-            <div class="att-toolbar-period">
-              <CalendarPeriodFilter compact />
-            </div>
-            <div class="att-toolbar-selects">
-              <div class="field att-compact-field">
-                <label class="sr-only" for="v2-attendance-day">Service</label>
-                <EgliseSelect
-                  id="v2-attendance-day"
-                  bind:value={serviceDayFilter}
-                  menuMode="floating"
-                  options={serviceDayOptions}
-                />
-              </div>
-              <div class="field att-compact-field">
-                <label class="sr-only" for="v2-attendance-kind">Entry type</label>
-                <EgliseSelect
-                  id="v2-attendance-kind"
-                  bind:value={kindFilter}
-                  menuMode="floating"
-                  options={kindOptions}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-      {/snippet}
-
-      {#if pagedEntries.length}
-        <table class="directory v2-attendance-table">
-          <thead>
-            <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Service</th>
-              <th scope="col">Type / details</th>
-              <th scope="col" class="att-count-heading">Attendance</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each pagedEntries as entry (entry.id)}
-              <tr
-                class="att-row"
-                class:selected={selectedEntry?.id === entry.id}
-                onclick={(event) => {
-                  const trigger = event.currentTarget.querySelector('button');
-
-                  if (trigger) openDetail(entry, trigger);
-                }}
-              >
-                <td data-label="Date">{formatDate(entry.date)}</td>
-                <th data-label="Service" scope="row">
-                  <button
-                    class="att-row-trigger"
-                    type="button"
-                    onclick={(event) => {
-                      event.stopPropagation();
-                      openDetail(entry, event.currentTarget);
-                    }}
-                  >
-                    {entry.serviceName}
-                  </button>
-                </th>
-                <td data-label="Type / details">
-                  {#if entry.kind === 'word-digest'}
-                    <span class="att-type-tag">{wordDigestClassLabel(entry.wordDigestClass)}</span>
-                    <span class="att-facilitator-inline">Facilitator: {entry.facilitator}</span>
-                  {:else if entry.kind === 'midweek-bible-study'}
-                    <span class="att-type-tag">{midweekChannelLabel(entry.midweekChannel)}</span>
-                  {:else}
-                    <span class="att-type-tag">{v2AttendanceKindLabel(entry.kind)}</span>
-                  {/if}
-                </td>
-                <td class="att-count-cell" data-label="Attendance">
-                  {effectiveAttendanceCount(entry)}
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      {:else}
-        <div class="v2-attendance-empty">
-          <span class="v2-attendance-empty-icon" aria-hidden="true">
-            <IconCalendarCheck size={24} stroke={1.6} />
-          </span>
-          <div class="v2-attendance-empty-copy">
-            <h2>
-              {hasActiveFilters
-                ? 'No matching attendance entries.'
-                : 'No attendance for this period.'}
-            </h2>
-            <p>
-              {hasActiveFilters
-                ? 'Try clearing your filters to see all entries in this period.'
-                : 'Switch to another reporting period or record a new attendance entry.'}
-            </p>
-          </div>
-          {#if hasActiveFilters}
-            <div class="v2-attendance-empty-actions">
-              <button class="button secondary" onclick={clearFilters} type="button">
-                Clear filters
-              </button>
-            </div>
-          {/if}
-        </div>
-      {/if}
-
-      {#snippet footer()}
-        {#if filteredEntries.length > PAGE_SIZE}
-          <DirectoryPagination
-            bind:page={currentPage}
-            pageSize={PAGE_SIZE}
-            total={filteredEntries.length}
-          />
-        {/if}
-      {/snippet}
-    </RecordsTableFrame>
-  </section>
-
-  {#if selectedEntry}
-    <dialog
-      bind:this={detailDialog}
-      aria-labelledby="att-detail-heading"
-      class="att-detail-dialog"
-      oncancel={handleDetailDialogCancel}
-      onclick={handleDetailDialogClick}
-      onpointerdown={(event) => {
-        detailBackdropPointerDown = event.target === event.currentTarget;
-      }}
-    >
-      <article class="att-detail-panel">
-        <header class="att-detail-header">
-          <div>
-            <p class="eyebrow">Attendance entry</p>
-            <h2 id="att-detail-heading">{selectedEntry.serviceName}</h2>
-          </div>
-          <button
-            aria-label="Close attendance details"
-            class="att-detail-close"
-            onclick={closeDetail}
-            type="button"
+    <dl class="att-kpi-grid" aria-label="Attendance totals for period">
+      <div class="att-kpi-card att-kpi-total">
+        <div class="att-kpi-head">
+          <dt>Sunday services</dt>
+          <span class="att-kpi-share"
+            >{sharePercent(summary.sundayServicesTotal, totalAttendance)}%</span
           >
-            <IconX aria-hidden="true" size={18} stroke={1.8} />
-          </button>
-        </header>
-
-        <div class="att-detail-count-card">
-          <span class="att-type-tag">{v2AttendanceKindLabel(selectedEntry.kind)}</span>
-          <p class="att-detail-count">{effectiveAttendanceCount(selectedEntry)}</p>
         </div>
+        <dd>{summary.sundayServicesTotal}</dd>
+        <div class="att-share-track" aria-hidden="true">
+          <span
+            class="att-share-fill sunday"
+            style:width={`${sharePercent(summary.sundayServicesTotal, totalAttendance)}%`}
+          ></span>
+        </div>
+      </div>
+      <div class="att-kpi-card">
+        <div class="att-kpi-head">
+          <dt>Word Digest</dt>
+          <span class="att-kpi-share"
+            >{sharePercent(summary.wordDigestTotal, totalAttendance)}%</span
+          >
+        </div>
+        <dd>{summary.wordDigestTotal}</dd>
+        <div class="att-share-track" aria-hidden="true">
+          <span
+            class="att-share-fill digest"
+            style:width={`${sharePercent(summary.wordDigestTotal, totalAttendance)}%`}
+          ></span>
+        </div>
+      </div>
+      <div class="att-kpi-card">
+        <div class="att-kpi-head">
+          <dt>Mid-Week study</dt>
+          <span class="att-kpi-share">{sharePercent(summary.midweekTotal, totalAttendance)}%</span>
+        </div>
+        <dd>{summary.midweekTotal}</dd>
+        <div class="att-share-track" aria-hidden="true">
+          <span
+            class="att-share-fill midweek"
+            style:width={`${sharePercent(summary.midweekTotal, totalAttendance)}%`}
+          ></span>
+        </div>
+      </div>
+      <div class="att-kpi-card">
+        <div class="att-kpi-head">
+          <dt>Friday services</dt>
+          <span class="att-kpi-share">{sharePercent(summary.fridayTotal, totalAttendance)}%</span>
+        </div>
+        <dd>{summary.fridayTotal}</dd>
+        <div class="att-share-track" aria-hidden="true">
+          <span
+            class="att-share-fill friday"
+            style:width={`${sharePercent(summary.fridayTotal, totalAttendance)}%`}
+          ></span>
+        </div>
+      </div>
+    </dl>
 
-        <dl class="att-detail-list">
-          <div>
-            <dt>Date</dt>
-            <dd>{formatDate(selectedEntry.date)}</dd>
+    <section class="word-digest-strip" aria-labelledby="word-digest-classes-heading">
+      <h2 id="word-digest-classes-heading">Word Digest by class</h2>
+      <div class="word-digest-grid">
+        {#each wordDigestClasses as item}
+          <div class="word-digest-card">
+            <span>{item.label}</span>
+            <strong>{summary.wordDigestByClass[item.value]}</strong>
           </div>
-          <div>
-            <dt>Service schedule</dt>
-            <dd>{v2ServiceDayLabel(selectedEntry.serviceDay)}</dd>
+        {/each}
+      </div>
+    </section>
+
+    <section
+      class="workflow-section v2-attendance-register"
+      aria-labelledby="v2-attendance-register-heading"
+    >
+      <h2 id="v2-attendance-register-heading" class="sr-only">Attendance register</h2>
+
+      <RecordsTableFrame
+        compact
+        scrollLabel="Attendance register"
+        scrollKey={`${selection.period}:${selection.anchor}:${serviceDayFilter}:${groupFilter}:${query}:${safePage}`}
+      >
+        {#snippet toolbar()}
+          <div class="att-table-toolbar">
+            <div class="att-toolbar-filters">
+              <div class="att-toolbar-period">
+                <CalendarPeriodFilter compact />
+              </div>
+              <div class="att-toolbar-selects">
+                <div class="field att-compact-field">
+                  <label class="sr-only" for="v2-attendance-day">Service</label>
+                  <EgliseSelect
+                    id="v2-attendance-day"
+                    bind:value={serviceDayFilter}
+                    menuMode="floating"
+                    options={serviceDayOptions}
+                  />
+                </div>
+                <div class="field att-compact-field">
+                  <label class="sr-only" for="v2-attendance-group">Group</label>
+                  <EgliseSelect
+                    id="v2-attendance-group"
+                    bind:value={groupFilter}
+                    menuMode="floating"
+                    options={groupOptions}
+                  />
+                </div>
+              </div>
+            </div>
           </div>
-          {#if selectedEntry.wordDigestClass}
+        {/snippet}
+
+        {#if pagedEntries.length}
+          <table class="directory v2-attendance-table">
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Service</th>
+                <th scope="col">Location</th>
+                <th scope="col">Group</th>
+                <th scope="col" class="att-count-heading">Attendance</th>
+                <th scope="col" class="att-count-heading">Word Digest</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each pagedEntries as entry (entry.id)}
+                {@const digestTotal = entryWordDigestCount(entry)}
+                <tr
+                  class="att-row"
+                  class:selected={selectedEntry?.id === entry.id}
+                  onclick={(event) => {
+                    const trigger = event.currentTarget.querySelector('button');
+
+                    if (trigger) openDetail(entry, trigger);
+                  }}
+                >
+                  <td data-label="Date">{formatDate(entry.date)}</td>
+                  <th data-label="Service" scope="row">
+                    <button
+                      class="att-row-trigger"
+                      type="button"
+                      onclick={(event) => {
+                        event.stopPropagation();
+                        openDetail(entry, event.currentTarget);
+                      }}
+                    >
+                      {entry.serviceName}
+                    </button>
+                  </th>
+                  <td data-label="Location">{entry.location}</td>
+                  <td data-label="Group">
+                    <span class="att-type-tag">{v2AttendanceGroupLabel(entry.group)}</span>
+                  </td>
+                  <td class="att-count-cell" data-label="Attendance">
+                    {effectiveAttendanceCount(entry)}
+                  </td>
+                  <td class="att-count-cell" data-label="Word Digest">
+                    {digestTotal > 0 ? digestTotal : '—'}
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {:else}
+          <div class="v2-attendance-empty">
+            <span class="v2-attendance-empty-icon" aria-hidden="true">
+              <IconCalendarCheck size={24} stroke={1.6} />
+            </span>
+            <div class="v2-attendance-empty-copy">
+              <h2>
+                {hasActiveFilters
+                  ? 'No matching attendance entries.'
+                  : 'No attendance for this period.'}
+              </h2>
+              <p>
+                {hasActiveFilters
+                  ? 'Try clearing your filters to see all entries in this period.'
+                  : 'Switch to another reporting period or record a new attendance entry.'}
+              </p>
+            </div>
+            {#if hasActiveFilters}
+              <div class="v2-attendance-empty-actions">
+                <button class="button secondary" onclick={clearFilters} type="button">
+                  Clear filters
+                </button>
+              </div>
+            {/if}
+          </div>
+        {/if}
+
+        {#snippet footer()}
+          {#if filteredEntries.length > PAGE_SIZE}
+            <DirectoryPagination
+              bind:page={currentPage}
+              pageSize={PAGE_SIZE}
+              total={filteredEntries.length}
+            />
+          {/if}
+        {/snippet}
+      </RecordsTableFrame>
+    </section>
+
+    {#if selectedEntry}
+      <dialog
+        bind:this={detailDialog}
+        aria-labelledby="att-detail-heading"
+        class="att-detail-dialog"
+        oncancel={handleDetailDialogCancel}
+        onclick={handleDetailDialogClick}
+        onpointerdown={(event) => {
+          detailBackdropPointerDown = event.target === event.currentTarget;
+        }}
+      >
+        <article class="att-detail-panel">
+          <header class="att-detail-header">
             <div>
-              <dt>Word Digest class</dt>
-              <dd>{wordDigestClassLabel(selectedEntry.wordDigestClass)}</dd>
+              <p class="eyebrow">Attendance entry</p>
+              <h2 id="att-detail-heading">{selectedEntry.serviceName}</h2>
+            </div>
+            <button
+              aria-label="Close attendance details"
+              class="att-detail-close"
+              onclick={closeDetail}
+              type="button"
+            >
+              <IconX aria-hidden="true" size={18} stroke={1.8} />
+            </button>
+          </header>
+
+          <div class="att-detail-count-card">
+            <span class="att-type-tag">{v2AttendanceGroupLabel(selectedEntry.group)}</span>
+            <p class="att-detail-count">{effectiveAttendanceCount(selectedEntry)}</p>
+          </div>
+
+          <dl class="att-detail-list">
+            <div>
+              <dt>Date</dt>
+              <dd>{formatDate(selectedEntry.date)}</dd>
+            </div>
+            <div>
+              <dt>Service schedule</dt>
+              <dd>{v2ServiceDayLabel(selectedEntry.serviceDay)}</dd>
+            </div>
+            <div>
+              <dt>Location</dt>
+              <dd>{selectedEntry.location}</dd>
+            </div>
+            <div>
+              <dt>Group</dt>
+              <dd>{v2AttendanceGroupLabel(selectedEntry.group)}</dd>
+            </div>
+            {#if resolveAttendees(selectedEntry.attendeeIds).length}
+              <div>
+                <dt>Attendees</dt>
+                <dd class="att-detail-people-list">
+                  {#each resolveAttendees(selectedEntry.attendeeIds) as attendee (attendee.id)}
+                    <a
+                      class="att-person-link"
+                      href={`/home-v2/people/${attendee.id}?back=${encodeURIComponent('/home-v2/attendance')}`}
+                    >
+                      {attendee.name}
+                    </a>
+                  {/each}
+                </dd>
+              </div>
+            {/if}
+            <div>
+              <dt>Note</dt>
+              <dd>{selectedEntry.note || 'No note added.'}</dd>
+            </div>
+          </dl>
+
+          {#if selectedEntry.wordDigestSessions.length}
+            <div class="att-detail-digest">
+              <h3>Word Digest classes</h3>
+              <ul class="att-detail-digest-list">
+                {#each selectedEntry.wordDigestSessions as session (session.wordDigestClass)}
+                  {@const sessionPeople = resolveAttendees(session.attendeeIds)}
+                  <li>
+                    <div class="att-detail-digest-row">
+                      <span>{wordDigestClassLabel(session.wordDigestClass)}</span>
+                      <span>{session.facilitator}</span>
+                      <strong>{wordDigestSessionCount(session)}</strong>
+                    </div>
+                    {#if sessionPeople.length}
+                      <div class="att-detail-digest-names">
+                        {#each sessionPeople as attendee (attendee.id)}
+                          <a
+                            class="att-person-link"
+                            href={`/home-v2/people/${attendee.id}?back=${encodeURIComponent('/home-v2/attendance')}`}
+                          >
+                            {attendee.name}
+                          </a>
+                        {/each}
+                      </div>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
             </div>
           {/if}
-          {#if selectedEntry.facilitator}
-            <div>
-              <dt>Facilitator</dt>
-              <dd>{selectedEntry.facilitator}</dd>
-            </div>
-          {/if}
-          {#if selectedEntry.midweekChannel}
-            <div>
-              <dt>Group or location type</dt>
-              <dd>{midweekChannelLabel(selectedEntry.midweekChannel)}</dd>
-            </div>
-          {/if}
-          <div>
-            <dt>Venue</dt>
-            <dd>{selectedEntry.venue || 'Not specified'}</dd>
-          </div>
-          <div>
-            <dt>Note</dt>
-            <dd>{selectedEntry.note || 'No note added.'}</dd>
-          </div>
-        </dl>
-      </article>
-    </dialog>
-  {/if}
-</section>
+        </article>
+      </dialog>
+    {/if}
+  </section>
+{/if}
 
 <style>
   .v2-attendance-page {
@@ -673,10 +730,15 @@
     font-size: 13.5px;
   }
 
+  .att-compact-field :global(.eglise-select-trigger) {
+    min-height: 40px;
+    font-size: var(--text-sm);
+  }
+
   .att-compact-field :global(.eglise-select-listbox li) {
     min-height: 36px;
     padding: 7px 12px;
-    font-size: 13.5px;
+    font-size: var(--text-sm);
     white-space: nowrap;
   }
 
@@ -688,6 +750,14 @@
   .v2-attendance-table :global(td) {
     padding: 9px 14px;
     vertical-align: middle;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .v2-attendance-table :global(tbody th),
+  .v2-attendance-table :global(tbody td) {
+    font-size: var(--text-sm);
   }
 
   .att-count-heading {
@@ -734,12 +804,6 @@
     font-size: 12px;
     font-weight: 600;
     white-space: nowrap;
-  }
-
-  .att-facilitator-inline {
-    margin-left: 8px;
-    color: var(--text-secondary);
-    font-size: 12.5px;
   }
 
   .att-count-cell {
@@ -927,5 +991,72 @@
     .word-digest-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+  }
+
+  .att-detail-digest {
+    display: grid;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+
+  .att-detail-digest h3 {
+    margin: 0;
+    font-family: var(--font-ui);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  .att-detail-digest-list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .att-detail-digest-list li {
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--canvas);
+  }
+
+  .att-detail-digest-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+    font-size: 14px;
+  }
+
+  .att-detail-digest-names {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 6px 0 0;
+  }
+
+  .att-detail-people-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .att-person-link {
+    padding: 2px 9px;
+    border: 1px solid #c6d4c0;
+    border-radius: 999px;
+    background: #eef4ec;
+    color: var(--primary);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .att-person-link:hover {
+    background: #e1ecdd;
   }
 </style>

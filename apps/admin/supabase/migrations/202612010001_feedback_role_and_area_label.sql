@@ -12,6 +12,9 @@ alter table public.workspace_feedback
 create index if not exists workspace_feedback_workspace_role_idx
   on public.workspace_feedback (workspace_id, author_role, updated_at desc, id desc);
 
+drop function if exists public.create_workspace_feedback(uuid, text, text, text, text, uuid);
+drop function if exists public.list_workspace_feedback(uuid, text, integer, integer);
+
 create or replace function public.create_workspace_feedback(
   candidate_workspace_id uuid,
   feedback_type text,
