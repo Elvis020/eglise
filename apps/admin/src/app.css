@@ -1153,6 +1153,7 @@ a:focus-visible {
   width: max-content;
 }
 .field label {
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 .field input,
@@ -1162,10 +1163,11 @@ a:focus-visible {
   min-height: 44px;
   padding: 9px 11px;
   border: 2px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-primary);
   background: var(--surface-raised);
   font: inherit;
+  font-size: var(--text-sm);
 }
 .field textarea {
   min-height: 96px;
@@ -1185,9 +1187,10 @@ a:focus-visible {
   justify-content: space-between;
   padding: 9px 11px;
   border: 2px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--text-primary);
   background: var(--surface-raised);
+  font-size: var(--text-sm);
   text-align: left;
 }
 .membership-field .eglise-select-trigger {
@@ -1235,9 +1238,10 @@ a:focus-visible {
   right: auto;
 }
 .eglise-select-listbox li {
-  min-height: 40px;
-  padding: 9px 10px;
+  min-height: 38px;
+  padding: 8px 10px;
   border-radius: 6px;
+  font-size: var(--text-sm);
   cursor: pointer;
   transition:
     background-color 120ms ease,
@@ -1280,14 +1284,15 @@ a:focus-visible {
 }
 .directory th,
 .directory td {
-  padding: 14px 12px;
+  padding: 12px 12px;
   border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
   text-align: left;
   text-wrap-style: auto;
 }
 .directory th {
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 .people-directory {
