@@ -1,5 +1,10 @@
 import { error, redirect } from '@sveltejs/kit';
-import { canUsePeopleCapability, type PeopleCapability, type WorkspaceRole } from '$lib/access';
+import {
+  buildPeopleAccess,
+  canUsePeopleCapability,
+  type PeopleCapability,
+  type WorkspaceRole
+} from '$lib/access';
 import type { LayoutServerLoad } from './$types';
 
 function requiredCapability(pathname: string): PeopleCapability | null {
@@ -16,40 +21,20 @@ function requiredCapability(pathname: string): PeopleCapability | null {
 
 export const load: LayoutServerLoad = async ({ parent, url }) => {
   const parentData = await parent();
-
-  if (parentData.authMode === 'prototype') {
-    return {
-      peopleAccess: {
-        canEdit: true,
-        canImport: true,
-        canManageMembership: true,
-        canManageRecords: true,
-        role: 'owner' as const,
-        storage: 'prototype' as const
-      }
-    };
-  }
-
   const role = parentData.workspace?.role as WorkspaceRole | undefined;
+  const peopleAccess = buildPeopleAccess(parentData.authMode, role);
 
-  if (!role) {
+  if (!peopleAccess) {
     throw error(403, 'Your workspace access is not available.');
   }
 
-  const capability = requiredCapability(url.pathname);
+  if (parentData.authMode !== 'prototype' && role) {
+    const capability = requiredCapability(url.pathname);
 
-  if (capability && !canUsePeopleCapability(role, capability)) {
-    throw redirect(303, '/people');
+    if (capability && !canUsePeopleCapability(role, capability)) {
+      throw redirect(303, '/people');
+    }
   }
 
-  return {
-    peopleAccess: {
-      canEdit: canUsePeopleCapability(role, 'edit'),
-      canImport: canUsePeopleCapability(role, 'import'),
-      canManageMembership: canUsePeopleCapability(role, 'manage_membership'),
-      canManageRecords: canUsePeopleCapability(role, 'manage_records'),
-      role,
-      storage: 'shared-directory' as const
-    }
-  };
+  return { peopleAccess };
 };
