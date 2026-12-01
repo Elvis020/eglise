@@ -10,6 +10,7 @@
 
   export type MobileNavigationItem = {
     active: boolean;
+    disabled?: boolean;
     href: string;
     icon: Component<{ size?: number; stroke?: number; 'aria-hidden'?: boolean }>;
     label: string;
@@ -196,16 +197,23 @@
             <p id={`mobile-navigation-group-${groupIndex}`}>{group.label}</p>
             {#each group.items as item}
               {@const Icon = item.icon}
-              <a
-                aria-current={item.active ? 'page' : undefined}
-                class:active={item.active}
-                class:mobile-navigation-person-link={item.href === '/people'}
-                href={item.href}
-                onclick={handleNavigation}
-              >
-                <Icon aria-hidden={true} size={21} stroke={1.8} />
-                <span>{item.label}</span>
-              </a>
+              {#if item.disabled}
+                <span aria-disabled="true" class="mobile-navigation-disabled">
+                  <Icon aria-hidden={true} size={21} stroke={1.8} />
+                  <span>{item.label}</span>
+                </span>
+              {:else}
+                <a
+                  aria-current={item.active ? 'page' : undefined}
+                  class:active={item.active}
+                  class:mobile-navigation-person-link={item.href === '/people'}
+                  href={item.href}
+                  onclick={handleNavigation}
+                >
+                  <Icon aria-hidden={true} size={21} stroke={1.8} />
+                  <span>{item.label}</span>
+                </a>
+              {/if}
             {/each}
           </section>
         {/each}
@@ -226,3 +234,17 @@
     </footer>
   </section>
 </dialog>
+
+<style>
+  .mobile-navigation-disabled {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    color: var(--text-secondary);
+    opacity: 0.52;
+    cursor: not-allowed;
+  }
+</style>

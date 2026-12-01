@@ -9,7 +9,9 @@
   import IconArrowBarRight from '@tabler/icons-svelte-runes/icons/arrow-bar-right';
   import IconCalendarCheck from '@tabler/icons-svelte-runes/icons/calendar-check';
   import IconChartBar from '@tabler/icons-svelte-runes/icons/chart-bar';
+  import IconCoins from '@tabler/icons-svelte-runes/icons/coins';
   import IconFolder from '@tabler/icons-svelte-runes/icons/folder';
+  import IconHeart from '@tabler/icons-svelte-runes/icons/heart';
   import IconHeartHandshake from '@tabler/icons-svelte-runes/icons/heart-handshake';
   import IconMenu2 from '@tabler/icons-svelte-runes/icons/menu-2';
   import IconMessageCircle from '@tabler/icons-svelte-runes/icons/message-circle';
@@ -57,6 +59,22 @@
     prototypeSession,
     signOutPrototypeAdministrator
   } from '$lib/prototype-session';
+  import {
+    isV2ItemActive,
+    isV2Path,
+    v2MobileWorkspaceLabel,
+    type V2NavIconKey
+  } from '$lib/v2-navigation';
+  import {
+    activeV2Role,
+    allV2Roles,
+    getV2RoleMeta,
+    initialiseActiveV2Role,
+    setActiveV2Role,
+    v2NavigationGroupsForRole,
+    type V2Role
+  } from '$lib/v2-roles';
+  import V2SidebarFooter from '$lib/components/v2/V2SidebarFooter.svelte';
 
   let { children, data } = $props();
   let sidebarCollapsed = $state(false);
@@ -174,28 +192,47 @@
       page.url.pathname.startsWith('/announcements') ||
       page.url.pathname.startsWith('/workspace')
   );
+  const isHomeV2Route = $derived(isV2Path(page.url.pathname));
+  const feedbackUnreadOptions = $derived(isHomeV2Route ? { viewerRole: $activeV2Role } : undefined);
+  const availableV2Roles = $derived<V2Role[]>(canAccessSettings ? allV2Roles : ['facilitator']);
+  const activeV2RoleMeta = $derived(getV2RoleMeta($activeV2Role));
+  const roleV2NavigationGroups = $derived(v2NavigationGroupsForRole($activeV2Role));
+  const effectiveCanAccessSettings = $derived(
+    isHomeV2Route ? activeV2RoleMeta.canAccessSettings : canAccessSettings
+  );
+  const settingsRoutePath = $derived(isHomeV2Route ? '/home-v2/settings' : '/settings');
+  const feedbackRoutePath = $derived(isHomeV2Route ? '/home-v2/feedback' : '/feedback');
+  const feedbackNavHref = $derived(
+    isHomeV2Route
+      ? page.url.pathname.startsWith('/home-v2/feedback')
+        ? '/home-v2/feedback'
+        : `/home-v2/feedback?area=${encodeURIComponent(page.url.pathname)}`
+      : `/feedback?source=${feedbackSource}`
+  );
   const mobileWorkspaceLabel = $derived(
-    page.url.pathname.startsWith('/attendance')
-      ? 'Attendance'
-      : page.url.pathname.startsWith('/reports')
-        ? 'Reports'
-        : page.url.pathname.startsWith('/welfare')
-          ? 'Welfare'
-          : page.url.pathname.startsWith('/bible-study')
-            ? 'Bible Study'
-            : page.url.pathname.startsWith('/care-school')
-              ? 'Care School'
-              : page.url.pathname.startsWith('/resources')
-                ? 'Resources'
-                : page.url.pathname.startsWith('/announcements')
-                  ? 'Announcements'
-                  : page.url.pathname.startsWith('/settings')
-                    ? 'Settings'
-                    : page.url.pathname.startsWith('/workspace')
-                      ? 'Workspace'
-                      : page.url.pathname.startsWith('/feedback')
-                        ? 'Feedback'
-                        : 'People & Membership'
+    isHomeV2Route
+      ? v2MobileWorkspaceLabel(page.url.pathname)
+      : page.url.pathname.startsWith('/attendance')
+        ? 'Attendance'
+        : page.url.pathname.startsWith('/reports')
+          ? 'Reports'
+          : page.url.pathname.startsWith('/welfare')
+            ? 'Welfare'
+            : page.url.pathname.startsWith('/bible-study')
+              ? 'Bible Study'
+              : page.url.pathname.startsWith('/care-school')
+                ? 'Care School'
+                : page.url.pathname.startsWith('/resources')
+                  ? 'Resources'
+                  : page.url.pathname.startsWith('/announcements')
+                    ? 'Announcements'
+                    : page.url.pathname.startsWith('/settings')
+                      ? 'Settings'
+                      : page.url.pathname.startsWith('/workspace')
+                        ? 'Workspace'
+                        : page.url.pathname.startsWith('/feedback')
+                          ? 'Feedback'
+                          : 'People & Membership'
   );
   const navigationGroups = [
     { label: 'Essentials', modules: ['Attendance', 'Reports'] },
@@ -206,6 +243,25 @@
   function toggleDesktopNavigation() {
     sidebarCollapsed = !sidebarCollapsed;
   }
+
+  function handleV2RoleChange(nextRole: V2Role): void {
+    const meta = getV2RoleMeta(nextRole);
+
+    setActiveV2Role(nextRole);
+    void goto(meta.defaultHref);
+  }
+
+  const v2IconMap: Record<V2NavIconKey, typeof IconUsersGroup> = {
+    'users-group': IconUsersGroup,
+    'calendar-check': IconCalendarCheck,
+    coins: IconCoins,
+    'heart-handshake': IconHeartHandshake,
+    'chart-bar': IconChartBar,
+    school: IconSchool,
+    heart: IconHeart,
+    folder: IconFolder,
+    speakerphone: IconSpeakerphone
+  };
 
   const moduleIcons = {
     Attendance: IconCalendarCheck,
@@ -240,50 +296,65 @@
   }
 
   const mobileNavigationGroups = $derived.by<MobileNavigationGroup[]>(() => {
-    const groups: MobileNavigationGroup[] = [
-      {
-        label: 'Essentials',
-        items: [
+    const groups: MobileNavigationGroup[] = isHomeV2Route
+      ? roleV2NavigationGroups.map((group) => ({
+          label: group.label,
+          items: group.items
+            .filter((item): item is typeof item & { href: string } => Boolean(item.href))
+            .map((item) => ({
+              active: isV2ItemActive(page.url.pathname, item),
+              disabled: item.disabled,
+              href: item.href,
+              icon: v2IconMap[item.icon],
+              label: item.label
+            }))
+        }))
+      : [
           {
-            active: page.url.pathname.startsWith('/people'),
-            href: '/people',
-            icon: IconUsersGroup,
-            label: 'People & Membership'
+            label: 'Essentials',
+            items: [
+              {
+                active: page.url.pathname.startsWith('/people'),
+                href: '/people',
+                icon: IconUsersGroup,
+                label: 'People & Membership'
+              },
+              ...navigationGroups[0].modules.map((module) => {
+                const typedModule = module as keyof typeof moduleIcons;
+
+                return {
+                  active: isMobileRouteActive(moduleHref(typedModule)),
+                  href: moduleHref(typedModule),
+                  icon: moduleIcon(typedModule),
+                  label: module
+                };
+              })
+            ]
           },
-          ...navigationGroups[0].modules.map((module) => {
-            const typedModule = module as keyof typeof moduleIcons;
+          ...navigationGroups.slice(1).map((group) => ({
+            label: group.label,
+            items: group.modules.map((module) => {
+              const typedModule = module as keyof typeof moduleIcons;
 
-            return {
-              active: isMobileRouteActive(moduleHref(typedModule)),
-              href: moduleHref(typedModule),
-              icon: moduleIcon(typedModule),
-              label: module
-            };
-          })
-        ]
-      },
-      ...navigationGroups.slice(1).map((group) => ({
-        label: group.label,
-        items: group.modules.map((module) => {
-          const typedModule = module as keyof typeof moduleIcons;
+              return {
+                active: isMobileRouteActive(moduleHref(typedModule)),
+                href: moduleHref(typedModule),
+                icon: moduleIcon(typedModule),
+                label: module
+              };
+            })
+          }))
+        ];
 
-          return {
-            active: isMobileRouteActive(moduleHref(typedModule)),
-            href: moduleHref(typedModule),
-            icon: moduleIcon(typedModule),
-            label: module
-          };
-        })
-      }))
-    ];
+    if (effectiveCanAccessSettings) {
+      const settingsHref = isHomeV2Route ? '/home-v2/settings' : '/settings';
 
-    if (canAccessSettings) {
       groups.push({
         label: 'Workspace',
         items: [
           {
-            active: page.url.pathname === '/settings',
-            href: '/settings',
+            active: page.url.pathname === settingsHref,
+            href: settingsHref,
             icon: IconSettings,
             label: 'Settings'
           }
@@ -312,14 +383,16 @@
 
     const request = ++feedbackPresenceRequest;
     const context = feedbackContext;
+    const unreadOptions = feedbackUnreadOptions;
 
     try {
-      const unreadCount = await createFeedbackClient(context).unreadCount();
+      const unreadCount = await createFeedbackClient(context).unreadCount(unreadOptions);
 
       if (
         request !== feedbackPresenceRequest ||
         context.userId !== feedbackContext.userId ||
-        context.workspaceId !== feedbackContext.workspaceId
+        context.workspaceId !== feedbackContext.workspaceId ||
+        unreadOptions?.viewerRole !== feedbackUnreadOptions?.viewerRole
       ) {
         return;
       }
@@ -500,6 +573,7 @@
   });
 
   onMount(() => {
+    initialiseActiveV2Role();
     if (!usesSupabaseAuth) {
       initialisePrototypeSession();
     }
@@ -557,7 +631,7 @@
     }
 
     if (isAuthenticationRoute && signedIn && !allowsSignedInAccess) {
-      void goto('/people', { replaceState: true });
+      void goto('/home-v2', { replaceState: true });
     }
   });
 
@@ -565,6 +639,7 @@
     const scope = peopleScopeKey;
     const needsPeople =
       page.url.pathname.startsWith('/people') ||
+      page.url.pathname.startsWith('/home-v2') ||
       page.url.pathname.startsWith('/bible-study') ||
       page.url.pathname.startsWith('/attendance') ||
       page.url.pathname.startsWith('/welfare') ||
@@ -609,10 +684,14 @@
   $effect(() => {
     const workspaceId = feedbackContext.workspaceId;
     const userId = feedbackContext.userId;
+    const roleScope = feedbackUnreadOptions?.viewerRole ?? 'v1';
     const canRefresh = sessionReady && signedIn && !isAuthenticationRoute && !isErrorRoute;
-    const scope = `${workspaceId}:${userId}`;
+    const scope = `${workspaceId}:${userId}:${roleScope}`;
     const seedMatches =
-      usesSupabaseAuth && data.user?.id === userId && data.workspace?.id === workspaceId;
+      usesSupabaseAuth &&
+      data.user?.id === userId &&
+      data.workspace?.id === workspaceId &&
+      (roleScope === 'v1' || roleScope === 'admin');
 
     feedbackPresenceRequest += 1;
 
@@ -667,21 +746,31 @@
   <div class:sidebar-collapsed={sidebarCollapsed} class="app-shell">
     <header class="mobile-topbar">
       <div class="mobile-context">
-        <a class="mobile-brand" href="/people" aria-label={`${churchName} home`}>
+        <a
+          class="mobile-brand"
+          href={isHomeV2Route ? '/home-v2' : '/people'}
+          aria-label={`${churchName} home`}
+        >
           <EgliseChurchMark />
           <span class="mobile-church-name" title={churchName}>{churchName}</span>
         </a>
         <p class="mobile-workspace-name">{mobileWorkspaceLabel}</p>
       </div>
-      <MobileFeedbackActions
-        href={`/feedback?source=${feedbackSource}`}
-        unreadCount={feedbackUnreadCount}
-      />
+      <MobileFeedbackActions href={feedbackNavHref} unreadCount={feedbackUnreadCount} />
     </header>
 
-    <aside class="sidebar" id="application-sidebar" aria-label="Application navigation">
+    <aside
+      class:sidebar-compact={isHomeV2Route}
+      class="sidebar"
+      id="application-sidebar"
+      aria-label="Application navigation"
+    >
       <div class="sidebar-header">
-        <a class="brand" href="/people" aria-label={`${churchName} People and Membership`}>
+        <a
+          class="brand"
+          href={isHomeV2Route ? '/home-v2' : '/people'}
+          aria-label={`${churchName} People and Membership`}
+        >
           <EgliseChurchMark />
           <span class="brand-label" title={churchName}>{churchName}</span>
         </a>
@@ -706,177 +795,154 @@
       </div>
 
       <nav class="navigation" aria-label="Product areas">
-        {#each navigationGroups as group, groupIndex}
-          <section class="navigation-group" aria-labelledby={`navigation-group-${groupIndex}`}>
-            <p class="navigation-group-label" id={`navigation-group-${groupIndex}`}>
-              {group.label}
-            </p>
+        {#if isHomeV2Route}
+          {#each roleV2NavigationGroups as group, groupIndex}
+            <section class="navigation-group" aria-labelledby={`navigation-group-${groupIndex}`}>
+              <p class="navigation-group-label" id={`navigation-group-${groupIndex}`}>
+                {group.label}
+              </p>
 
-            {#if groupIndex === 0}
-              <a
-                aria-current={page.url.pathname.startsWith('/people') ? 'page' : undefined}
-                aria-label="People and Membership"
-                class="nav-link"
-                class:active={page.url.pathname.startsWith('/people')}
-                href="/people"
-              >
-                <IconUsersGroup aria-hidden="true" size={21} stroke={1.8} />
-                <span class="nav-copy">People &amp; Membership</span>
-                <span aria-hidden="true" class="nav-tooltip">People &amp; Membership</span>
-              </a>
-            {/if}
-
-            {#each group.modules as module}
-              {@const ModuleIcon = moduleIcon(module as keyof typeof moduleIcons)}
-              {#if module === 'Attendance'}
-                <a
-                  aria-current={page.url.pathname.startsWith('/attendance') ? 'page' : undefined}
-                  aria-label="Attendance"
-                  class="nav-link"
-                  class:active={page.url.pathname.startsWith('/attendance')}
-                  href="/attendance"
-                >
-                  <ModuleIcon aria-hidden="true" size={21} stroke={1.8} />
-                  <span class="nav-copy">Attendance</span>
-                  <span aria-hidden="true" class="nav-tooltip">Attendance</span>
-                </a>
-              {:else if module === 'Welfare'}
-                <a
-                  aria-current={page.url.pathname.startsWith('/welfare') ? 'page' : undefined}
-                  aria-label="Welfare"
-                  class="nav-link"
-                  class:active={page.url.pathname.startsWith('/welfare')}
-                  href="/welfare"
-                >
-                  <ModuleIcon aria-hidden="true" size={21} stroke={1.8} />
-                  <span class="nav-copy">Welfare</span>
-                  <span aria-hidden="true" class="nav-tooltip">Welfare</span>
-                </a>
-              {:else if module === 'Reports'}
-                <a
-                  aria-current={page.url.pathname.startsWith('/reports') ? 'page' : undefined}
-                  aria-label="Reports"
-                  class="nav-link"
-                  class:active={page.url.pathname.startsWith('/reports')}
-                  href="/reports"
-                >
-                  <ModuleIcon aria-hidden="true" size={21} stroke={1.8} />
-                  <span class="nav-copy">Reports</span>
-                  <span aria-hidden="true" class="nav-tooltip">Reports</span>
-                </a>
-              {:else if module === 'Resources'}
-                <a
-                  aria-current={page.url.pathname.startsWith('/resources') ? 'page' : undefined}
-                  aria-label="Resources"
-                  class="nav-link"
-                  class:active={page.url.pathname.startsWith('/resources')}
-                  href="/resources"
-                >
-                  <ModuleIcon aria-hidden="true" size={21} stroke={1.8} />
-                  <span class="nav-copy">Resources</span>
-                  <span aria-hidden="true" class="nav-tooltip">Resources</span>
-                </a>
-              {:else if module === 'Announcements'}
-                <a
-                  aria-current={page.url.pathname.startsWith('/announcements') ? 'page' : undefined}
-                  aria-label="Announcements"
-                  class="nav-link"
-                  class:active={page.url.pathname.startsWith('/announcements')}
-                  href="/announcements"
-                >
-                  <ModuleIcon aria-hidden="true" size={21} stroke={1.8} />
-                  <span class="nav-copy">Announcements</span>
-                  <span aria-hidden="true" class="nav-tooltip">Announcements</span>
-                </a>
-              {:else if module === 'Bible Study'}
-                <a
-                  aria-current={page.url.pathname.startsWith('/bible-study') ? 'page' : undefined}
-                  aria-label="Bible Study"
-                  class="nav-link"
-                  class:active={page.url.pathname.startsWith('/bible-study')}
-                  href="/bible-study"
-                >
-                  <ModuleIcon aria-hidden="true" size={21} stroke={1.8} />
-                  <span class="nav-copy">Bible Study</span>
-                  <span aria-hidden="true" class="nav-tooltip">Bible Study</span>
-                </a>
-              {:else if module === 'Care School'}
-                <a
-                  aria-current={page.url.pathname.startsWith('/care-school') ? 'page' : undefined}
-                  aria-label="Care School"
-                  class="nav-link"
-                  class:active={page.url.pathname.startsWith('/care-school')}
-                  href="/care-school"
-                >
-                  <ModuleIcon aria-hidden="true" size={21} stroke={1.8} />
-                  <span class="nav-copy">Care School</span>
-                  <span aria-hidden="true" class="nav-tooltip">Care School</span>
-                </a>
-              {:else}
-                <div class="nav-future nav-link">
-                  <ModuleIcon aria-hidden="true" size={21} stroke={1.8} />
-                  <span class="nav-copy">{module}</span>
-                  <span aria-hidden="true" class="nav-tooltip"
-                    >{module} — Not part of this pilot</span
-                  >
-                  <span class="sr-only">Not part of this pilot</span>
+              <div class="navigation-group-items" id={`navigation-group-items-${groupIndex}`}>
+                <div class="navigation-group-items-inner">
+                  {#each group.items as item}
+                    {@const ItemIcon = v2IconMap[item.icon]}
+                    {@const active = isV2ItemActive(page.url.pathname, item)}
+                    {#if item.disabled}
+                      <span aria-disabled="true" class="nav-link nav-future">
+                        <ItemIcon aria-hidden="true" size={21} stroke={1.8} />
+                        <span class="nav-copy">{item.label}</span>
+                        <span aria-hidden="true" class="nav-tooltip">{item.label}</span>
+                      </span>
+                    {:else}
+                      <a
+                        aria-current={active ? 'page' : undefined}
+                        aria-label={item.label}
+                        class="nav-link"
+                        class:active
+                        href={item.href}
+                      >
+                        <ItemIcon aria-hidden="true" size={21} stroke={1.8} />
+                        <span class="nav-copy">{item.label}</span>
+                        <span aria-hidden="true" class="nav-tooltip">{item.label}</span>
+                      </a>
+                    {/if}
+                  {/each}
                 </div>
-              {/if}
-            {/each}
-          </section>
-        {/each}
+              </div>
+            </section>
+          {/each}
+        {:else}
+          {#each navigationGroups as group, groupIndex}
+            <section class="navigation-group" aria-labelledby={`navigation-group-${groupIndex}`}>
+              <p class="navigation-group-label" id={`navigation-group-${groupIndex}`}>
+                {group.label}
+              </p>
+
+              <div class="navigation-group-items" id={`navigation-group-items-${groupIndex}`}>
+                <div class="navigation-group-items-inner">
+                  {#if groupIndex === 0}
+                    <a
+                      aria-current={page.url.pathname.startsWith('/people') ? 'page' : undefined}
+                      aria-label="People and Membership"
+                      class="nav-link"
+                      class:active={page.url.pathname.startsWith('/people')}
+                      href="/people"
+                    >
+                      <IconUsersGroup aria-hidden="true" size={21} stroke={1.8} />
+                      <span class="nav-copy">People &amp; Membership</span>
+                      <span aria-hidden="true" class="nav-tooltip">People &amp; Membership</span>
+                    </a>
+                  {/if}
+
+                  {#each group.modules as module}
+                    {@const ModuleIcon = moduleIcon(module as keyof typeof moduleIcons)}
+                    {@const href = moduleHref(module as keyof typeof moduleIcons)}
+                    <a
+                      aria-current={page.url.pathname.startsWith(href) ? 'page' : undefined}
+                      aria-label={module}
+                      class="nav-link"
+                      class:active={page.url.pathname.startsWith(href)}
+                      {href}
+                    >
+                      <ModuleIcon aria-hidden="true" size={21} stroke={1.8} />
+                      <span class="nav-copy">{module}</span>
+                      <span aria-hidden="true" class="nav-tooltip">{module}</span>
+                    </a>
+                  {/each}
+                </div>
+              </div>
+            </section>
+          {/each}
+        {/if}
 
         <section
           class="navigation-group settings-navigation-group"
           aria-labelledby="settings-group"
         >
           <p class="navigation-group-label" id="settings-group">Workspace</p>
-          {#if canAccessSettings}
-            <a
-              aria-current={page.url.pathname === '/settings' ? 'page' : undefined}
-              aria-label="Church settings"
-              class="nav-link"
-              class:active={page.url.pathname === '/settings'}
-              href="/settings"
-            >
-              <IconSettings aria-hidden="true" size={21} stroke={1.8} />
-              <span class="nav-copy">Settings</span>
-              <span aria-hidden="true" class="nav-tooltip">Church settings</span>
-            </a>
-          {/if}
+          <div class="navigation-group-items" id="navigation-group-items-workspace">
+            <div class="navigation-group-items-inner">
+              {#if effectiveCanAccessSettings}
+                <a
+                  aria-current={page.url.pathname === settingsRoutePath ? 'page' : undefined}
+                  aria-label="Church settings"
+                  class="nav-link"
+                  class:active={page.url.pathname === settingsRoutePath}
+                  href={settingsRoutePath}
+                >
+                  <IconSettings aria-hidden="true" size={21} stroke={1.8} />
+                  <span class="nav-copy">Settings</span>
+                  <span aria-hidden="true" class="nav-tooltip">Church settings</span>
+                </a>
+              {/if}
 
-          <a
-            aria-describedby={feedbackUnreadCount ? 'sidebar-feedback-unread' : undefined}
-            aria-current={page.url.pathname === '/feedback' ? 'page' : undefined}
-            aria-label="Feedback"
-            class="feedback-nav-link nav-link"
-            class:active={page.url.pathname === '/feedback'}
-            href={`/feedback?source=${feedbackSource}`}
-          >
-            <IconMessageCircle aria-hidden="true" size={21} stroke={1.8} />
-            <span class="nav-copy">Feedback</span>
-            {#if feedbackUnreadCount}<span aria-hidden="true" class="sidebar-feedback-badge"
-                >{feedbackUnreadCount > 9 ? '9+' : feedbackUnreadCount}</span
-              >{/if}
-            <span aria-hidden="true" class="nav-tooltip">Feedback</span>
-          </a>
-          {#if feedbackUnreadCount}
-            <span class="sr-only" id="sidebar-feedback-unread">
-              {feedbackUnreadCount} unread feedback {feedbackUnreadCount === 1
-                ? 'thread'
-                : 'threads'}
-            </span>
-          {/if}
+              <a
+                aria-describedby={feedbackUnreadCount ? 'sidebar-feedback-unread' : undefined}
+                aria-current={page.url.pathname === feedbackRoutePath ? 'page' : undefined}
+                aria-label="Feedback"
+                class="feedback-nav-link nav-link"
+                class:active={page.url.pathname === feedbackRoutePath}
+                href={feedbackNavHref}
+              >
+                <IconMessageCircle aria-hidden="true" size={21} stroke={1.8} />
+                <span class="nav-copy">Feedback</span>
+                {#if feedbackUnreadCount}<span aria-hidden="true" class="sidebar-feedback-badge"
+                    >{feedbackUnreadCount > 9 ? '9+' : feedbackUnreadCount}</span
+                  >{/if}
+                <span aria-hidden="true" class="nav-tooltip">Feedback</span>
+              </a>
+              {#if feedbackUnreadCount}
+                <span class="sr-only" id="sidebar-feedback-unread">
+                  {feedbackUnreadCount} unread feedback {feedbackUnreadCount === 1
+                    ? 'thread'
+                    : 'threads'}
+                </span>
+              {/if}
+            </div>
+          </div>
         </section>
       </nav>
 
-      <AdministratorAccount
-        collapsed={sidebarCollapsed}
-        email={administratorEmail}
-        {isLoggingOut}
-        name={administratorName}
-        onlogout={requestLogout}
-      />
+      {#if isHomeV2Route}
+        <V2SidebarFooter
+          activeRole={$activeV2Role}
+          availableRoles={availableV2Roles}
+          collapsed={sidebarCollapsed}
+          email={administratorEmail}
+          {isLoggingOut}
+          name={administratorName}
+          onlogout={requestLogout}
+          onselectrole={handleV2RoleChange}
+        />
+      {:else}
+        <AdministratorAccount
+          collapsed={sidebarCollapsed}
+          email={administratorEmail}
+          {isLoggingOut}
+          name={administratorName}
+          onlogout={requestLogout}
+        />
+      {/if}
     </aside>
 
     <nav
@@ -887,19 +953,22 @@
     >
       <a
         class="mobile-quick-home"
-        href="/people"
-        aria-current={page.url.pathname === '/people' || page.url.pathname.startsWith('/people/')
+        href={isHomeV2Route ? '/home-v2' : '/people'}
+        aria-current={page.url.pathname === '/people' ||
+        page.url.pathname.startsWith('/people/') ||
+        isHomeV2Route
           ? 'page'
           : undefined}
       >
         <IconHome aria-hidden="true" size={22} />
         <span>Home</span>
       </a>
-      {#if canAccessSettings}
+      {#if effectiveCanAccessSettings}
+        {@const mobileSettingsHref = isHomeV2Route ? '/home-v2/settings' : '/settings'}
         <a
           class="mobile-quick-settings"
-          href="/settings"
-          aria-current={page.url.pathname === '/settings' ? 'page' : undefined}
+          href={mobileSettingsHref}
+          aria-current={page.url.pathname === mobileSettingsHref ? 'page' : undefined}
         >
           <IconSettings aria-hidden="true" size={22} />
           <span>Settings</span>
@@ -931,7 +1000,7 @@
 
     <MobileNavigationDrawer
       {churchName}
-      feedbackHref={`/feedback?source=${feedbackSource}`}
+      feedbackHref={feedbackNavHref}
       groups={mobileNavigationGroups}
       {isLoggingOut}
       open={mobileNavigationOpen}
