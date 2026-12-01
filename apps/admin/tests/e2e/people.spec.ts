@@ -101,8 +101,8 @@ test('uses directory totals as working type filters', async ({ page }) => {
   await expect(summary.getByText('Neighbourhood heatmap')).toHaveCount(0);
 
   await next.click();
-  await expect(page.getByText('Showing 11–20 of 25 records')).toBeVisible();
-  await expect(page.getByText('Page 2 of 3')).toBeVisible();
+  await expect(page.getByText('11–20 of 25')).toBeVisible();
+  await expect(page.getByText('2 / 3')).toBeVisible();
 
   const membership = page.getByRole('combobox', { name: 'Membership' });
 
@@ -112,8 +112,8 @@ test('uses directory totals as working type filters', async ({ page }) => {
   await page.keyboard.press('Enter');
 
   await expect(page.locator('.people-directory tbody tr')).toHaveCount(10);
-  await expect(page.getByText('Showing 1–10 of 16 records')).toBeVisible();
-  await expect(page.getByText('Page 1 of 2')).toBeVisible();
+  await expect(page.getByText('1–10 of 16')).toBeVisible();
+  await expect(page.getByText('1 / 2')).toBeVisible();
   await expect(membership).toHaveText('Not members');
   await expect(page.getByRole('button', { name: 'Clear filters' })).toBeVisible();
 
@@ -692,11 +692,11 @@ test('uses the app-native membership combobox and truthful first-page directory 
   await page.keyboard.press('End');
   await page.keyboard.press('Enter');
 
-  await expect(page.getByText('Showing 1–10 of 16 records')).toBeVisible();
+  await expect(page.getByText('1–10 of 16')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open Kojo Boateng' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open Ama Owusu' })).toHaveCount(0);
   await expect(page.getByText('Rows per page')).toHaveCount(0);
-  await expect(page.getByText('Page 1 of 2')).toBeVisible();
+  await expect(page.getByText('1 / 2')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Previous' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled();
 });
@@ -710,20 +710,20 @@ test('pages through the complete 25-person directory with truthful ranges and bo
   const previous = page.getByRole('button', { name: 'Previous' });
   const next = page.getByRole('button', { name: 'Next' });
 
-  await expect(page.getByText('Showing 1–10 of 25 records')).toBeVisible();
+  await expect(page.getByText('1–10 of 25')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open Ama Owusu' })).toBeVisible();
   await expect(previous).toBeDisabled();
   await expect(next).toBeEnabled();
 
   await next.click();
-  await expect(page.getByText('Showing 11–20 of 25 records')).toBeVisible();
+  await expect(page.getByText('11–20 of 25')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open Abena Osei' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open Ama Owusu' })).toHaveCount(0);
   await expect(previous).toBeEnabled();
   await expect(next).toBeEnabled();
 
   await next.click();
-  await expect(page.getByText('Showing 21–25 of 25 records')).toBeVisible();
+  await expect(page.getByText('21–25 of 25')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open Peter Boateng' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open Abena Osei' })).toHaveCount(0);
   await expect(previous).toBeEnabled();
@@ -741,7 +741,7 @@ test('anchors the sample import prompt to the bottom of the directory workspace'
 
   await summary.locator('[data-summary="first-timers"]').click();
   await expect(page.locator('.people-directory tbody tr')).toHaveCount(1);
-  await expect(page.getByText('Showing 1–1 of 1 record')).toBeVisible();
+  await expect(page.getByText('1–1 of 1')).toBeVisible();
   await expect(importPrompt).toHaveCSS('position', 'static');
 
   const footerPosition = await page.evaluate(() => {
@@ -778,7 +778,7 @@ test('keeps fixed ten-row pagination on a tall desktop while keeping the directo
     .poll(async () => (await page.locator('.people-directory tbody tr').count()) > 0)
     .toBe(true);
   await expect(page.locator('.people-directory tbody tr')).toHaveCount(10);
-  await expect(page.getByText('Showing 1–10 of 25 records')).toBeVisible();
+  await expect(page.getByText('1–10 of 25')).toBeVisible();
   await expect(importPrompt).toBeVisible();
   await expect(importAction).toBeVisible();
   await expect(motif).toHaveCSS('overflow', 'clip');
@@ -811,14 +811,14 @@ test('keeps fixed desktop pagination through resizing and falls back to document
   await expect(tableRows).toHaveCount(10);
 
   await page.getByRole('button', { name: 'Next' }).click();
-  await expect(page.getByText('Showing 11–20 of 25 records')).toBeVisible();
-  await expect(page.getByText('Page 2 of 3')).toBeVisible();
+  await expect(page.getByText('11–20 of 25')).toBeVisible();
+  await expect(page.getByText('2 / 3')).toBeVisible();
   const firstVisibleBeforeResize = await tableRows.first().locator('.person-name').textContent();
 
   await page.setViewportSize({ width: 1280, height: 620 });
   await expect(tableRows).toHaveCount(10);
-  await expect(page.getByText('Showing 11–20 of 25 records')).toBeVisible();
-  await expect(page.getByText('Page 2 of 3')).toBeVisible();
+  await expect(page.getByText('11–20 of 25')).toBeVisible();
+  await expect(page.getByText('2 / 3')).toBeVisible();
   await expect(tableRows.first().locator('.person-name')).toHaveText(
     firstVisibleBeforeResize ?? ''
   );
@@ -992,7 +992,7 @@ test('cancels an active membership option with Escape without changing the direc
 
   await expect(membership).toHaveText('All people');
   await expect(membership).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByText('Showing 1–10 of 25 records')).toBeVisible();
+  await expect(page.getByText('1–10 of 25')).toBeVisible();
   await expect(membership).toBeFocused();
 });
 
@@ -1012,7 +1012,7 @@ test('commits a membership option with Tab and moves to the next natural focus t
 
   await expect(membership).toHaveText('Members');
   await expect(membership).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByText('Showing 1–9 of 9 records')).toBeVisible();
+  await expect(page.getByText('1–9 of 9')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open Ama Owusu' })).toBeFocused();
 });
 
@@ -1032,7 +1032,7 @@ test('closes the membership listbox when a pointer lands outside it without comm
 
   await expect(membership).toHaveText('All people');
   await expect(membership).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByText('Showing 1–10 of 25 records')).toBeVisible();
+  await expect(page.getByText('1–10 of 25')).toBeVisible();
 });
 
 test('keeps the people directory readable without mobile horizontal overflow', async ({ page }) => {

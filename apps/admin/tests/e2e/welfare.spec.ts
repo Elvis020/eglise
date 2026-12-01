@@ -234,7 +234,7 @@ test('keeps compact welfare records locally scrollable on desktop and naturally 
   expect(frameEdges.seam).toBeLessThanOrEqual(1);
   await page.setViewportSize({ width: 1440, height: 1100 });
   await page.getByRole('button', { name: 'Next' }).click();
-  await expect(page.getByText('Page 2 of 2')).toBeVisible();
+  await expect(page.getByText('2 / 2')).toBeVisible();
   await scrollRegion.evaluate((scroll) => {
     scroll.scrollTop = 0;
   });

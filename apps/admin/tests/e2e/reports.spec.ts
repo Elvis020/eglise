@@ -158,18 +158,18 @@ test('paginates completed attendance events and keeps the table row a native eve
   const pageIndicator = pagination.locator('[aria-current="page"]');
 
   await expect(table.getByRole('row')).toHaveCount(9);
-  await expect(pageIndicator).toHaveText(/Page 1 of [2-9]/);
+  await expect(pageIndicator).toHaveText(/1 \/ [2-9]/);
 
   await pagination.getByRole('button', { name: 'Next' }).click();
-  await expect(pageIndicator).toHaveText(/Page 2 of [2-9]/);
+  await expect(pageIndicator).toHaveText(/2 \/ [2-9]/);
   await expect(table.getByRole('row')).toHaveCount(9);
 
   await page.getByRole('button', { name: 'Previous period' }).click();
   await expect(page).toHaveURL(/date=2025/);
   await page.getByRole('button', { name: 'Next period' }).click();
-  await expect(pageIndicator).toHaveText(/Page 1 of [2-9]/);
+  await expect(pageIndicator).toHaveText(/1 \/ [2-9]/);
   await pagination.getByRole('button', { name: 'Next' }).click();
-  await expect(pageIndicator).toHaveText(/Page 2 of [2-9]/);
+  await expect(pageIndicator).toHaveText(/2 \/ [2-9]/);
 
   let eventLink = table.getByRole('link').first();
   let eventHref = await eventLink.getAttribute('href');
@@ -302,7 +302,7 @@ test('paginates report events, preserves the report page, and keeps the PDF peri
   await expect(signedInAdministrator).toHaveCount(1);
   await expect(fullPeriodSummary).toHaveCount(1);
   await expect(table.getByRole('row')).toHaveCount(9);
-  await expect(pagination.locator('[aria-current="page"]')).toHaveText(/Page 1 of [2-9]/);
+  await expect(pagination.locator('[aria-current="page"]')).toHaveText(/1 \/ [2-9]/);
 
   const fullPeriodTotals = await fullPeriodSummary.innerText();
   const pdfButton = page.getByRole('button', { name: 'Download PDF' });
@@ -314,7 +314,7 @@ test('paginates report events, preserves the report page, and keeps the PDF peri
 
   await pagination.getByRole('button', { name: 'Next' }).click();
   await expect(page).toHaveURL(/page=2/);
-  await expect(pagination.locator('[aria-current="page"]')).toHaveText(/Page 2 of [2-9]/);
+  await expect(pagination.locator('[aria-current="page"]')).toHaveText(/2 \/ [2-9]/);
   await expect(fullPeriodSummary).toHaveText(fullPeriodTotals, { useInnerText: true });
 
   const downloadPromise = page.waitForEvent('download');
@@ -346,7 +346,7 @@ test('paginates report events, preserves the report page, and keeps the PDF peri
 
   await expect(attendeePagination.getByRole('button', { name: 'Previous' })).toBeDisabled();
   await attendeePagination.getByRole('button', { name: 'Next' }).click();
-  await expect(attendeePagination.locator('[aria-current="page"]')).toHaveText(/Page 2 of /);
+  await expect(attendeePagination.locator('[aria-current="page"]')).toHaveText(/2 \/ /);
   await expect(attendeeTable.locator('tbody tr').first()).not.toHaveText(firstAttendee);
   await expect(page).toHaveURL(/period=year&date=2026-11-28&page=2$/);
   const eventDownloadPromise = page.waitForEvent('download');
@@ -379,7 +379,7 @@ test('paginates report events, preserves the report page, and keeps the PDF peri
     .getByRole('link', { name: 'Reports' })
     .click();
   await expect(page).toHaveURL(/\/reports\?period=year&date=2026-11-28&page=2/);
-  await expect(pagination.locator('[aria-current="page"]')).toHaveText(/Page 2 of [2-9]/);
+  await expect(pagination.locator('[aria-current="page"]')).toHaveText(/2 \/ [2-9]/);
 
   await page.getByRole('button', { name: 'Previous period' }).click();
   await expect(page).toHaveURL(/date=2025/);
@@ -391,7 +391,7 @@ test('paginates report events, preserves the report page, and keeps the PDF peri
   const footer = frame.locator('.records-table-pagination');
 
   await pagination.getByRole('button', { name: 'Next' }).click();
-  await expect(pagination.getByText('Showing 17–19 of 19 records')).toBeVisible();
+  await expect(pagination.getByText('17–19 of 19')).toBeVisible();
 
   const frameBounds = (await frame.boundingBox())!;
   const bodyBounds = (await frame.locator('.records-table-scroll').boundingBox())!;
@@ -412,7 +412,7 @@ test('paginates report events, preserves the report page, and keeps the PDF peri
   const previous = pagination.getByRole('button', { name: 'Previous' });
   const next = pagination.getByRole('button', { name: 'Next' });
 
-  await expect(pagination.getByText('Showing 9–16 of 19 records')).toBeVisible();
+  await expect(pagination.getByText('9–16 of 19')).toBeVisible();
   expect((await pagination.boundingBox())!.width).toBeCloseTo((await frame.boundingBox())!.width);
 
   for (const button of [previous, next]) {
