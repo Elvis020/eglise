@@ -1,8 +1,10 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
+  import IconCheck from '@tabler/icons-svelte-runes/icons/check';
   import IconLock from '@tabler/icons-svelte-runes/icons/lock';
   import IconPlus from '@tabler/icons-svelte-runes/icons/plus';
+  import IconX from '@tabler/icons-svelte-runes/icons/x';
 
   import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
   import EgliseDatePicker from '$lib/components/EgliseDatePicker.svelte';
@@ -299,8 +301,14 @@
       {/if}
 
       <div class="school-form-actions">
-        <a class="button secondary" href={backHref}>Cancel</a>
-        <button class="button primary" type="submit">Save enrollment</button>
+        <a class="button secondary" href={backHref}>
+          <IconX aria-hidden="true" size={16} stroke={1.8} />
+          Cancel
+        </a>
+        <button class="button primary" type="submit">
+          <IconCheck aria-hidden="true" size={16} stroke={1.8} />
+          Save enrollment
+        </button>
       </div>
     </form>
   {/if}

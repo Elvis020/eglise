@@ -112,12 +112,15 @@ test('supports role switching, footer controls, role-scoped feedback, and tucked
   await expect(sidebar.locator('.navigation-group-label', { hasText: 'Finance' })).toHaveCount(0);
   await expect(sidebar.locator('.navigation-group-label', { hasText: 'Workspace' })).toBeVisible();
 
-  // Facilitator can add a new location, record attendance, and enter Word Digest sessions
+  // Facilitator can add a new location, step through attendee names, and enter Word Digest sessions
   await page.getByRole('link', { name: 'Record attendance' }).first().click();
   await expect(page).toHaveURL(/\/home-v2\/attendance\/new$/);
   await page.getByLabel('Add new location').fill('Tema Branch');
   await page.getByRole('button', { name: 'Add location' }).click();
   await page.getByLabel('Attendance count').fill('80');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByRole('heading', { name: 'Attendee names' })).toBeVisible();
+  await page.getByRole('button', { name: 'Next' }).click();
   await page.locator('#wd-fac-first-timers').fill('Ama');
   await page.locator('#wd-num-first-timers').fill('23');
   await page.getByRole('button', { name: 'Save attendance' }).click();

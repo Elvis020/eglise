@@ -1,5 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import IconCheck from '@tabler/icons-svelte-runes/icons/check';
+  import IconX from '@tabler/icons-svelte-runes/icons/x';
   import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
   import EgliseDatePicker from '$lib/components/EgliseDatePicker.svelte';
   import EgliseSelect from '$lib/components/EgliseSelect.svelte';
@@ -173,8 +175,14 @@
     {/if}
 
     <div class="offering-form-actions">
-      <a class="button secondary" href={backHref}>Cancel</a>
-      <button class="button primary" type="submit">{submitLabel}</button>
+      <a class="button secondary" href={backHref}>
+        <IconX aria-hidden="true" size={16} stroke={1.8} />
+        Cancel
+      </a>
+      <button class="button primary" type="submit">
+        <IconCheck aria-hidden="true" size={16} stroke={1.8} />
+        {submitLabel}
+      </button>
     </div>
   </form>
 </section>

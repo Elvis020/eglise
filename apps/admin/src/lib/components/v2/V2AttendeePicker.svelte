@@ -3,8 +3,13 @@
   import IconPlus from '@tabler/icons-svelte-runes/icons/plus';
   import IconX from '@tabler/icons-svelte-runes/icons/x';
 
-  import InlinePersonForm from '$lib/components/InlinePersonForm.svelte';
-  import type { Person } from '$lib/domain';
+  import {
+    createPerson,
+    validatePersonDetails,
+    type Person,
+    type PersonDetailsErrors,
+    type PersonKind
+  } from '$lib/domain';
   import { addPerson, people as fallbackPeople } from '$lib/people';
 
   let {
@@ -25,6 +30,14 @@
 
   let query = $state('');
   let creating = $state(false);
+  let fullName = $state('');
+  let phone = $state('');
+  let neighbourhood = $state('');
+  let errors = $state<PersonDetailsErrors>({});
+  let saveError = $state('');
+  let saving = $state(false);
+
+  const showQuickAdd = $derived(mode === 'first-timers' || creating);
 
   const activeDirectory = $derived($directory.filter((person) => person.recordState === 'active'));
 
@@ -63,15 +76,39 @@
     selectedIds = selectedIds.filter((item) => item !== id);
   }
 
-  async function handleCreated(person: Person): Promise<void> {
-    const id = $directory.some((item) => item.id === person.id)
-      ? person.id
-      : oncreate
-        ? await oncreate(person)
-        : addPerson(person).id;
+  function resetQuickAdd(): void {
+    fullName = '';
+    phone = '';
+    neighbourhood = '';
+    errors = {};
+    saveError = '';
+  }
 
-    addExisting(id);
-    creating = false;
+  async function submitQuickAdd(): Promise<void> {
+    if (saving) return;
+
+    const kind: PersonKind = mode === 'first-timers' ? 'first-timer' : 'visitor';
+
+    errors = validatePersonDetails({ name: fullName, kind, phone, neighbourhood });
+    saveError = '';
+
+    if (Object.keys(errors).length) return;
+
+    saving = true;
+
+    try {
+      const person = createPerson(fullName.trim(), phone.trim(), neighbourhood.trim(), kind);
+
+      const id = oncreate ? await oncreate(person) : addPerson(person).id;
+
+      addExisting(id);
+      resetQuickAdd();
+      if (mode === 'members') creating = false;
+    } catch (caught) {
+      saveError = caught instanceof Error ? caught.message : 'Unable to save person.';
+    } finally {
+      saving = false;
+    }
   }
 </script>
 
@@ -96,63 +133,117 @@
     <p class="picker-empty">{emptyLabel}</p>
   {/if}
 
-  {#if creating}
-    <div class="inline-person-box">
-      <InlinePersonForm
-        defaultKind={mode === 'first-timers' ? 'first-timer' : 'visitor'}
-        {directory}
-        {idPrefix}
-        oncancel={() => (creating = false)}
-        onsave={handleCreated}
-        submitLabel={mode === 'first-timers' ? 'Add first-timer' : 'Add person'}
-      />
+  {#if !showQuickAdd}
+    <div class="picker-controls">
+      <div class="picker-search-wrap">
+        <label class="sr-only" for={`${idPrefix}-search`}>Search recorded members</label>
+        <input
+          id={`${idPrefix}-search`}
+          type="search"
+          bind:value={query}
+          placeholder="Search recorded members by name or phone"
+        />
+        {#if query.trim()}
+          <div class="picker-results" role="region" aria-label="Matching members">
+            {#each searchResults as person (person.id)}
+              <button
+                class="picker-result-item"
+                onclick={() => addExisting(person.id)}
+                type="button"
+              >
+                <span>{person.name}</span>
+                <small>{person.phone}</small>
+              </button>
+            {:else}
+              <p class="picker-empty">No matching recorded members found.</p>
+            {/each}
+          </div>
+        {/if}
+      </div>
+      <button
+        class="button secondary compact-button"
+        onclick={() => {
+          resetQuickAdd();
+          creating = true;
+        }}
+        type="button"
+      >
+        <IconPlus aria-hidden="true" size={15} stroke={1.8} />
+        New person
+      </button>
     </div>
   {:else}
-    <div class="picker-controls">
+    <div class="quick-add-grid">
+      <div class="field">
+        <label for={`${idPrefix}-name`}>Full name</label>
+        <input
+          aria-invalid={Boolean(errors.name)}
+          disabled={saving}
+          id={`${idPrefix}-name`}
+          type="text"
+          bind:value={fullName}
+          placeholder="e.g. Kwame Boateng"
+        />
+        {#if errors.name}
+          <p class="quick-error" role="alert">{errors.name}</p>
+        {/if}
+      </div>
+
+      <div class="field">
+        <label for={`${idPrefix}-phone`}>Phone number</label>
+        <input
+          aria-invalid={Boolean(errors.phone)}
+          disabled={saving}
+          id={`${idPrefix}-phone`}
+          type="tel"
+          bind:value={phone}
+          placeholder="e.g. +233 24 000 0000"
+        />
+        {#if errors.phone}
+          <p class="quick-error" role="alert">{errors.phone}</p>
+        {/if}
+      </div>
+
+      <div class="field">
+        <label for={`${idPrefix}-neighbourhood`}>Neighbourhood (optional)</label>
+        <input
+          disabled={saving}
+          id={`${idPrefix}-neighbourhood`}
+          type="text"
+          bind:value={neighbourhood}
+          placeholder="e.g. East Legon"
+        />
+      </div>
+    </div>
+
+    {#if saveError}
+      <p class="quick-error" role="alert">{saveError}</p>
+    {/if}
+
+    <div class="quick-add-actions">
       {#if mode === 'members'}
-        <div class="picker-search-wrap">
-          <label class="sr-only" for={`${idPrefix}-search`}>Search recorded members</label>
-          <input
-            id={`${idPrefix}-search`}
-            type="search"
-            bind:value={query}
-            placeholder="Search recorded members by name or phone"
-          />
-          {#if query.trim()}
-            <div class="picker-results" role="region" aria-label="Matching members">
-              {#each searchResults as person (person.id)}
-                <button
-                  class="picker-result-item"
-                  onclick={() => addExisting(person.id)}
-                  type="button"
-                >
-                  <span>{person.name}</span>
-                  <small>{person.phone}</small>
-                </button>
-              {:else}
-                <p class="picker-empty">No matching recorded members found.</p>
-              {/each}
-            </div>
-          {/if}
-        </div>
         <button
           class="button secondary compact-button"
-          onclick={() => (creating = true)}
+          disabled={saving}
+          onclick={() => {
+            resetQuickAdd();
+            creating = false;
+          }}
           type="button"
         >
-          <IconPlus aria-hidden="true" size={15} stroke={1.8} />
-          New person
-        </button>
-      {:else}
-        <button
-          class="button secondary compact-button"
-          onclick={() => (creating = true)}
-          type="button"
-        >
-          <IconPlus aria-hidden="true" size={15} stroke={1.8} />
-          Add first-timer as new member
+          <IconX aria-hidden="true" size={15} stroke={1.8} />
+          Back to search
         </button>
       {/if}
+      <button
+        class="button secondary compact-button"
+        disabled={saving}
+        onclick={() => void submitQuickAdd()}
+        type="button"
+      >
+        <IconPlus aria-hidden="true" size={15} stroke={1.8} />
+        {mode === 'first-timers' ? 'Add first-timer' : 'Add person'}
+      </button>
     </div>
   {/if}
 </div>
@@ -160,7 +251,7 @@
 <style>
   .v2-attendee-picker {
     display: grid;
-    gap: 8px;
+    gap: 12px;
   }
 
   .selected-attendee-chips {
@@ -219,8 +310,20 @@
 
   .picker-search-wrap {
     position: relative;
-    flex: 1 1 220px;
+    flex: 1 1 260px;
     min-width: 0;
+  }
+
+  .picker-search-wrap input {
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 11px;
+    border: 2px solid var(--border);
+    border-radius: var(--radius-control);
+    background: var(--surface-raised);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: var(--text-sm);
   }
 
   .picker-results {
@@ -267,10 +370,28 @@
     font-size: 12px;
   }
 
-  .inline-person-box {
-    padding: 12px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--canvas);
+  .quick-add-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .quick-add-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .quick-error {
+    margin: 2px 0 0;
+    font-size: 12.5px;
+    color: var(--danger);
+  }
+
+  @media (max-width: 720px) {
+    .quick-add-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 </style>

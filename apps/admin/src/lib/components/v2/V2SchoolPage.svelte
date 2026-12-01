@@ -1,9 +1,12 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { page } from '$app/state';
   import IconLock from '@tabler/icons-svelte-runes/icons/lock';
   import IconPlus from '@tabler/icons-svelte-runes/icons/plus';
   import IconSchool from '@tabler/icons-svelte-runes/icons/school';
 
+  import { calendarBounds, calendarSelection } from '$lib/calendar-period';
+  import CalendarPeriodFilter from '$lib/components/CalendarPeriodFilter.svelte';
   import EgliseSelect, { type EgliseSelectOption } from '$lib/components/EgliseSelect.svelte';
   import RecordsTableFrame from '$lib/components/RecordsTableFrame.svelte';
   import { activeV2Role } from '$lib/v2-roles';
@@ -34,15 +37,22 @@
       ? 'Confidential pastoral care cohorts, intake records, and session progress.'
       : 'Pre-marital and marriage counseling cohorts, partner records, and session milestones.'
   );
+  const selection = $derived(calendarSelection(page.url.searchParams));
+  const periodRange = $derived(calendarBounds(selection.period, selection.anchor));
   const canViewDetails = $derived(canViewSchoolParticipantDetails($activeV2Role));
-  const summary = $derived(summarizeSchoolEnrollments($v2SchoolEnrollments, school));
+  const periodEnrollments = $derived(
+    $v2SchoolEnrollments.filter(
+      (item) => item.enrolledOn >= periodRange.start && item.enrolledOn <= periodRange.end
+    )
+  );
+  const summary = $derived(summarizeSchoolEnrollments(periodEnrollments, school));
 
   const filteredEnrollments = $derived.by(() => {
     if (!canViewDetails) return [];
 
     const needle = query.trim().toLocaleLowerCase();
 
-    return $v2SchoolEnrollments.filter((item) => {
+    return periodEnrollments.filter((item) => {
       if (item.school !== school) return false;
       if (statusFilter !== 'all' && item.status !== statusFilter) return false;
       if (!needle) return true;
@@ -118,6 +128,9 @@
       <RecordsTableFrame compact scrollLabel={`${title} participants`}>
         {#snippet toolbar()}
           <div class="school-toolbar">
+            <div class="school-toolbar-period">
+              <CalendarPeriodFilter compact />
+            </div>
             <div class="field school-search">
               <label class="sr-only" for="school-search-input">Search participants</label>
               <input
@@ -292,8 +305,13 @@
     background: var(--surface-raised);
   }
 
+  .school-toolbar-period {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
   .school-search {
-    flex: 1 1 260px;
+    flex: 1 1 220px;
   }
 
   .school-search input {
