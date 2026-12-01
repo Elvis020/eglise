@@ -36,10 +36,15 @@
     wordDigestClass: WordDigestClass;
   };
 
-  const steps = [
+  const allSteps = [
     { id: 1, label: 'Service & location' },
     { id: 2, label: 'Attendee names' },
     { id: 3, label: 'Word Digest & note' }
+  ] as const;
+
+  const midweekSteps = [
+    { id: 1, label: 'Service & location' },
+    { id: 2, label: 'Attendee names & note' }
   ] as const;
 
   const peopleWorkspace = usePeopleWorkspace();
@@ -49,6 +54,9 @@
   let date = $state(todayIso());
   let serviceDay = $state<V2ServiceDay>('sunday');
   let group = $state<V2AttendanceGroup>('adults');
+
+  const hasWordDigestStep = $derived(serviceDay !== 'mid-week');
+  const steps = $derived(hasWordDigestStep ? allSteps : midweekSteps);
   let serviceName = $state('First service English');
   let location = $state($v2AttendanceLocations[0] ?? 'Main Auditorium');
   let newLocationName = $state('');
@@ -108,6 +116,10 @@
 
     if (defaults.length) {
       serviceName = defaults[0];
+    }
+
+    if (typedDay === 'mid-week' && currentStep === 3) {
+      currentStep = 2;
     }
   }
 
@@ -175,6 +187,7 @@
 
   function goToStep(nextStep: 1 | 2 | 3): void {
     error = '';
+    if (nextStep === 3 && !hasWordDigestStep) return;
     if (nextStep > 1 && !validateStepOne()) return;
 
     currentStep = nextStep;
@@ -184,7 +197,7 @@
     if (currentStep === 1) {
       if (!validateStepOne()) return;
       currentStep = 2;
-    } else if (currentStep === 2) {
+    } else if (currentStep === 2 && hasWordDigestStep) {
       error = '';
       currentStep = 3;
     }
@@ -215,26 +228,28 @@
 
     const parsedDigestSessions = [];
 
-    for (const row of digestRows) {
-      const rawCount = row.countInput.trim();
-      const rowCount = rawCount ? Number(rawCount) : 0;
+    if (hasWordDigestStep) {
+      for (const row of digestRows) {
+        const rawCount = row.countInput.trim();
+        const rowCount = rawCount ? Number(rawCount) : 0;
 
-      if (rawCount && (!/^\d+$/.test(rawCount) || !Number.isSafeInteger(rowCount))) {
-        const label =
-          wordDigestClasses.find((item) => item.value === row.wordDigestClass)?.label ??
-          row.wordDigestClass;
+        if (rawCount && (!/^\d+$/.test(rawCount) || !Number.isSafeInteger(rowCount))) {
+          const label =
+            wordDigestClasses.find((item) => item.value === row.wordDigestClass)?.label ??
+            row.wordDigestClass;
 
-        error = `Enter a whole number for ${label}.`;
+          error = `Enter a whole number for ${label}.`;
 
-        return;
+          return;
+        }
+
+        parsedDigestSessions.push({
+          attendeeIds: row.attendeeIds,
+          facilitator: row.facilitator,
+          headcount: rowCount,
+          wordDigestClass: row.wordDigestClass
+        });
       }
-
-      parsedDigestSessions.push({
-        attendeeIds: row.attendeeIds,
-        facilitator: row.facilitator,
-        headcount: rowCount,
-        wordDigestClass: row.wordDigestClass
-      });
     }
 
     try {
@@ -275,7 +290,11 @@
     </div>
   </header>
 
-  <nav class="att-stepper" aria-label="Record attendance steps">
+  <nav
+    class:two-steps={steps.length === 2}
+    class="att-stepper"
+    aria-label="Record attendance steps"
+  >
     {#each steps as step (step.id)}
       {@const isDone = currentStep > step.id}
       {@const isActive = currentStep === step.id}
@@ -422,6 +441,14 @@
           oncreate={createMemberRecord}
         />
       </section>
+
+      {#if !hasWordDigestStep}
+        <div class="field">
+          <label for="att-note">Note (optional)</label>
+          <textarea id="att-note" rows={3} bind:value={note} placeholder="Additional service notes"
+          ></textarea>
+        </div>
+      {/if}
     {:else}
       <section class="att-section-box" aria-labelledby="att-word-digest-heading">
         <div class="att-section-head">
@@ -523,7 +550,7 @@
             Back
           </button>
         {/if}
-        {#if currentStep < 3}
+        {#if currentStep < steps.length}
           <button class="button primary" onclick={handleNext} type="button">
             Next
             <IconArrowRight aria-hidden="true" size={16} stroke={1.8} />
@@ -610,6 +637,10 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
+  }
+
+  .att-stepper.two-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .att-step-button {
