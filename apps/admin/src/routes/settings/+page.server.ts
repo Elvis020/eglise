@@ -6,13 +6,7 @@ import {
   normaliseEmail,
   requireOwnerWorkspace
 } from '$lib/server/manual-invites';
-import { decryptInviteToken, encryptInviteToken } from '$lib/server/invite-crypto';
-import {
-  configuredSiteUrl,
-  createSupabaseAdminClient,
-  invitationEncryptionSecret,
-  isSupabaseAuthConfigured
-} from '$lib/server/supabase';
+import { isSupabaseAuthConfigured } from '$lib/server/supabase';
 import { invalidateWorkspaceAccessForUser } from '$lib/server/workspace-access-cache';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -70,7 +64,11 @@ function accessFilters(url: URL) {
   };
 }
 
-function settingsAccessUrl(filters: ReturnType<typeof accessFilters>, page: number): string {
+function settingsAccessUrl(
+  pathname: string,
+  filters: ReturnType<typeof accessFilters>,
+  page: number
+): string {
   const searchParams = new URLSearchParams();
 
   if (filters.query) searchParams.set('accessQuery', filters.query);
@@ -78,7 +76,7 @@ function settingsAccessUrl(filters: ReturnType<typeof accessFilters>, page: numb
   if (filters.role !== 'all') searchParams.set('accessRole', filters.role);
   if (page > 1) searchParams.set('accessPage', String(page));
 
-  return `/settings${searchParams.size ? `?${searchParams}` : ''}`;
+  return `${pathname}${searchParams.size ? `?${searchParams}` : ''}`;
 }
 
 export const load: PageServerLoad = async ({ locals, parent, url }) => {
@@ -123,7 +121,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
   const accessPageCount = Math.max(1, Math.ceil(accessTotalCount / accessPageSize));
 
   if (filters.page > accessPageCount) {
-    throw redirect(303, settingsAccessUrl(filters, accessPageCount));
+    throw redirect(303, settingsAccessUrl(url.pathname, filters, accessPageCount));
   }
 
   return {
@@ -141,7 +139,6 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
           }
         : {
             email: row.email,
-            expiresAt: row.expiresAt ?? '',
             id: row.id,
             role: row.role,
             status: 'pending' as const
@@ -152,12 +149,12 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 };
 
 export const actions: Actions = {
-  invite: async ({ locals, request, url }) => {
+  invite: async ({ locals, request }) => {
     const formData = await request.formData();
     const email = normaliseEmail(String(formData.get('email') ?? ''));
     const role = String(formData.get('role') ?? '');
 
-    if (!/^\S+@\S+\.\S+$/.test(email)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return fail(400, { inviteError: 'Enter a valid email address.', email, role });
     }
 
@@ -166,16 +163,14 @@ export const actions: Actions = {
     }
 
     const workspaceId = await requireOwnerWorkspace(locals);
-    const token = createInviteToken();
-    const tokenHash = await hashInviteToken(token);
-    const tokenCiphertext = await encryptInviteToken(token, invitationEncryptionSecret());
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    const tokenHash = await hashInviteToken(createInviteToken());
+    const expiresAt = new Date(Date.now() + 3650 * 24 * 60 * 60 * 1000).toISOString();
     const { data: invitationId, error: inviteError } = (await locals.supabase?.rpc(
       'create_workspace_invite',
       {
         candidate_workspace_id: workspaceId,
         invitation_expires_at: expiresAt,
-        invitation_token_ciphertext: tokenCiphertext,
+        invitation_token_ciphertext: 'google-oauth',
         invitation_token_hash: tokenHash,
         invited_email: email,
         invited_role: role
@@ -183,77 +178,28 @@ export const actions: Actions = {
     )) ?? { data: null, error: new Error('Workspace access is unavailable.') };
 
     if (inviteError) {
+      if ('code' in inviteError && inviteError.code === '23505') {
+        return fail(409, {
+          inviteError:
+            'This email address already has active access. Change their role in the list below.',
+          email,
+          role
+        });
+      }
+
       return fail(500, {
-        inviteError: 'We could not create this invitation. Please try again.',
+        inviteError: 'We could not save this invitation. Please try again.',
         email,
         role
       });
     }
 
-    const inviteUrl = new URL('/accept-invite', configuredSiteUrl(url.origin));
-
-    inviteUrl.searchParams.set('token', token);
-
     return {
+      accessMessage: `Invited ${email} as ${roleLabels[role]}.`,
       invitationId,
-      inviteLink: inviteUrl.toString(),
       invitedEmail: email,
       invitedRole: roleLabels[role]
     };
-  },
-
-  copyInvitation: async ({ locals, request, url }) => {
-    const formData = await request.formData();
-    const invitationId = String(formData.get('invitationId') ?? '');
-
-    if (!isUuid(invitationId)) {
-      return fail(400, { accessError: 'We could not identify that invitation.' });
-    }
-
-    const workspaceId = await requireOwnerWorkspace(locals);
-    const admin = createSupabaseAdminClient();
-    const { data: invitation, error: invitationError } = await admin
-      .from('workspace_invites')
-      .select('token_ciphertext')
-      .eq('id', invitationId)
-      .eq('workspace_id', workspaceId)
-      .is('accepted_at', null)
-      .is('revoked_at', null)
-      .gt('expires_at', new Date().toISOString())
-      .maybeSingle();
-
-    if (invitationError) {
-      return fail(500, {
-        accessError: 'We could not retrieve this invitation. Please try again.'
-      });
-    }
-
-    if (!invitation) {
-      return fail(404, { accessError: 'That invitation is no longer available.' });
-    }
-
-    if (!invitation.token_ciphertext) {
-      return fail(409, {
-        accessError:
-          'This older invitation cannot be copied again. Revoke it and create a new invitation.'
-      });
-    }
-
-    let token: string;
-
-    try {
-      token = await decryptInviteToken(invitation.token_ciphertext, invitationEncryptionSecret());
-    } catch {
-      return fail(500, {
-        accessError: 'We could not copy this invitation. Create a new invitation.'
-      });
-    }
-
-    const inviteUrl = new URL('/accept-invite', configuredSiteUrl(url.origin));
-
-    inviteUrl.searchParams.set('token', token);
-
-    return { invitationId, inviteLink: inviteUrl.toString() };
   },
 
   changeRole: async ({ locals, request }) => {
@@ -277,12 +223,49 @@ export const actions: Actions = {
     })) ?? { error: new Error('Workspace access is unavailable.') };
 
     if (updateError) {
+      if ('code' in updateError && updateError.code === 'P0002') {
+        return fail(404, { accessError: 'That workspace member no longer has access.' });
+      }
+
       return fail(500, { accessError: 'We could not change access. Please try again.' });
     }
 
     invalidateWorkspaceAccessForUser(userId);
 
     return { accessMessage: `Access changed to ${roleLabels[role]}.` };
+  },
+
+  changeInvitationRole: async ({ locals, request }) => {
+    const formData = await request.formData();
+    const invitationId = String(formData.get('invitationId') ?? '');
+    const role = String(formData.get('role') ?? '');
+
+    if (!isUuid(invitationId)) {
+      return fail(400, { accessError: 'We could not identify that invitation.' });
+    }
+
+    if (!isValidInviteRole(role)) {
+      return fail(400, { accessError: 'Choose a valid workspace role.' });
+    }
+
+    const workspaceId = await requireOwnerWorkspace(locals);
+    const { error: updateError } = (await locals.supabase?.rpc('change_workspace_invite_role', {
+      candidate_invitation_id: invitationId,
+      candidate_workspace_id: workspaceId,
+      next_role: role
+    })) ?? { error: new Error('Workspace access is unavailable.') };
+
+    if (updateError) {
+      if ('code' in updateError && updateError.code === 'P0002') {
+        return fail(404, { accessError: 'That invitation is no longer available.' });
+      }
+
+      return fail(500, {
+        accessError: 'We could not change this invitation role. Please try again.'
+      });
+    }
+
+    return { accessMessage: `Invitation role changed to ${roleLabels[role]}.` };
   },
 
   revokeMembership: async ({ locals, request }) => {
@@ -300,6 +283,10 @@ export const actions: Actions = {
     })) ?? { error: new Error('Workspace access is unavailable.') };
 
     if (revokeError) {
+      if ('code' in revokeError && revokeError.code === 'P0002') {
+        return fail(404, { accessError: 'That workspace member no longer has access.' });
+      }
+
       return fail(500, { accessError: 'We could not remove access. Please try again.' });
     }
 
@@ -323,6 +310,10 @@ export const actions: Actions = {
     })) ?? { error: new Error('Workspace access is unavailable.') };
 
     if (revokeError) {
+      if ('code' in revokeError && revokeError.code === 'P0002') {
+        return fail(404, { accessError: 'That invitation is no longer available.' });
+      }
+
       return fail(500, { accessError: 'We could not revoke this invitation. Please try again.' });
     }
 

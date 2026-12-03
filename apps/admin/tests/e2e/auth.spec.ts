@@ -165,3 +165,16 @@ test('lets a person reveal and hide their password without losing their place', 
   await password.fill('');
   await expect(toggle).toHaveCount(0);
 });
+
+test('redirects retired invitation-link and password-recovery URLs to sign in', async ({
+  page
+}) => {
+  for (const retiredPath of [
+    '/accept-invite?token=legacy-token',
+    '/forgot-password',
+    '/auth/recovery/reset'
+  ]) {
+    await page.goto(retiredPath);
+    await expect(page).toHaveURL(/\/login$/);
+  }
+});

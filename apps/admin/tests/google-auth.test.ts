@@ -1,15 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const envState = vi.hoisted(() => ({
-  env: {} as Record<string, string | undefined>
-}));
 const authMode = vi.hoisted(() => ({ prototype: false }));
 const adminState = vi.hoisted(() => ({ client: null as unknown }));
 const cacheMocks = vi.hoisted(() => ({
   invalidateUser: vi.fn()
 }));
-
-vi.mock('$env/dynamic/private', () => ({ env: envState.env }));
 
 vi.mock('$lib/server/supabase', () => ({
   createSupabaseAdminClient: () => {
@@ -27,11 +22,12 @@ vi.mock('$lib/server/workspace-access-cache', () => ({
 }));
 
 import {
-  defaultGoogleWorkspaceRole,
   deriveGoogleProfileFullName,
   ensureGoogleWorkspaceAccess,
   googleLoginErrorMessage,
-  isGoogleOpenAccessEnabled,
+  hasGoogleOAuthSessionClaims,
+  hasVerifiedGoogleIdentity,
+  isUnauthorizedLoginError,
   OAUTH_NEXT_COOKIE_NAME
 } from '../src/lib/server/google-auth';
 import { POST as googleSignIn } from '../src/routes/auth/google/+server';
@@ -39,18 +35,25 @@ import { GET as authCallback } from '../src/routes/auth/callback/+server';
 
 type MockTables = {
   auditInserts: Array<Record<string, unknown>>;
-  inviteUpdates: Array<{ payload: Record<string, unknown>; id: string }>;
+  inviteUpdates: Array<{ id: string; payload: Record<string, unknown> }>;
   membershipInserts: Array<Record<string, unknown>>;
-  membershipInsertError?: { code?: string; message?: string } | null;
-  membershipAfterConflict?: { revoked_at: string | null } | null;
-  memberships: Array<{ workspace_id: string; role: string; revoked_at: string | null }>;
-  pendingInvite?: {
-    id: string;
-    workspace_id: string;
+  membershipUpdates: Array<Record<string, unknown>>;
+  memberships: Array<{
+    created_at?: string | null;
+    revoked_at: string | null;
     role: string;
+    workspace_id: string;
+  }>;
+  pendingInvite?: {
+    created_at?: string | null;
     created_by: string | null;
+    id: string;
+    role: string;
+    workspace_id: string;
   } | null;
   profileUpserts: Array<Record<string, unknown>>;
+  rpcError?: { code?: string; message?: string } | null;
+  rpcResult?: Record<string, unknown> | null;
   workspace?: { id: string } | null;
 };
 
@@ -59,9 +62,12 @@ function createAdminMock(overrides: Partial<MockTables> = {}) {
     auditInserts: [],
     inviteUpdates: [],
     membershipInserts: [],
+    membershipUpdates: [],
     memberships: [],
     pendingInvite: null,
     profileUpserts: [],
+    rpcError: { code: 'PGRST202', message: 'Function not deployed yet' },
+    rpcResult: null,
     workspace: { id: '11111111-1111-4111-8111-111111111111' },
     ...overrides
   };
@@ -70,33 +76,27 @@ function createAdminMock(overrides: Partial<MockTables> = {}) {
     from(table: string) {
       if (table === 'workspace_memberships') {
         return {
-          select(columns: string) {
-            if (columns === 'revoked_at') {
-              return {
-                eq() {
-                  return {
-                    eq() {
-                      return {
-                        maybeSingle: vi.fn().mockResolvedValue({
-                          data: state.membershipAfterConflict ?? null,
-                          error: null
-                        })
-                      };
-                    }
-                  };
-                }
-              };
-            }
+          insert: vi.fn((payload: Record<string, unknown>) => {
+            state.membershipInserts.push(payload);
 
+            return Promise.resolve({ error: null });
+          }),
+          select() {
             return {
               eq: vi.fn().mockResolvedValue({ data: state.memberships, error: null })
             };
           },
-          insert: vi.fn((payload: Record<string, unknown>) => {
-            state.membershipInserts.push(payload);
+          update(payload: Record<string, unknown>) {
+            state.membershipUpdates.push(payload);
 
-            return Promise.resolve({ error: state.membershipInsertError ?? null });
-          })
+            return {
+              eq() {
+                return {
+                  eq: vi.fn().mockResolvedValue({ error: null })
+                };
+              }
+            };
+          }
         };
       }
 
@@ -134,7 +134,6 @@ function createAdminMock(overrides: Partial<MockTables> = {}) {
         return {
           select() {
             const chain = {
-              eq: () => chain,
               limit: () => chain,
               maybeSingle: vi.fn().mockResolvedValue({ data: state.workspace, error: null }),
               order: () => chain
@@ -166,7 +165,13 @@ function createAdminMock(overrides: Partial<MockTables> = {}) {
       }
 
       throw new Error(`Unexpected table: ${table}`);
-    }
+    },
+    rpc: vi.fn().mockImplementation(() =>
+      Promise.resolve({
+        data: state.rpcResult,
+        error: state.rpcError
+      })
+    )
   };
 
   return { client: client as never, state };
@@ -189,42 +194,107 @@ function createCookieJar(initial: Record<string, string> = {}) {
 
 describe('google-auth helpers', () => {
   beforeEach(() => {
-    for (const key of Object.keys(envState.env)) {
-      delete envState.env[key];
-    }
     authMode.prototype = false;
     adminState.client = null;
     vi.clearAllMocks();
   });
 
-  it('defaults temporary open Google access to enabled and disables cleanly via env', () => {
-    expect(isGoogleOpenAccessEnabled()).toBe(true);
-
-    envState.env.EGLISE_GOOGLE_OPEN_ACCESS = 'false';
-    expect(isGoogleOpenAccessEnabled()).toBe(false);
-
-    envState.env.EGLISE_GOOGLE_OPEN_ACCESS = '0';
-    expect(isGoogleOpenAccessEnabled()).toBe(false);
-
-    envState.env.EGLISE_GOOGLE_OPEN_ACCESS = 'true';
-    expect(isGoogleOpenAccessEnabled()).toBe(true);
-  });
-
-  it('defaults auto-provisioned Google role to people_administrator and never allows owner', () => {
-    expect(defaultGoogleWorkspaceRole()).toBe('people_administrator');
-
-    envState.env.EGLISE_GOOGLE_DEFAULT_ROLE = 'people_viewer';
-    expect(defaultGoogleWorkspaceRole()).toBe('people_viewer');
-
-    envState.env.EGLISE_GOOGLE_DEFAULT_ROLE = 'owner';
-    expect(defaultGoogleWorkspaceRole()).toBe('people_administrator');
+  it('recognises unauthorized login error codes for 401 handling', () => {
+    expect(isUnauthorizedLoginError('unauthorized')).toBe(true);
+    expect(isUnauthorizedLoginError('access_unavailable')).toBe(true);
+    expect(isUnauthorizedLoginError('google_cancelled')).toBe(false);
+    expect(isUnauthorizedLoginError(null)).toBe(false);
   });
 
   it('maps only allowlisted OAuth error codes to user-facing messages', () => {
     expect(googleLoginErrorMessage('google_cancelled')).toContain('cancelled');
-    expect(googleLoginErrorMessage('access_unavailable')).toContain('not available');
+    expect(googleLoginErrorMessage('unauthorized')).toContain('does not have a role');
+    expect(googleLoginErrorMessage('access_unavailable')).toContain('does not have a role');
     expect(googleLoginErrorMessage('arbitrary_injected_text')).toBeNull();
     expect(googleLoginErrorMessage(null)).toBeNull();
+  });
+
+  it('verifies Google identity and supports linked legacy email+google accounts', () => {
+    expect(
+      hasVerifiedGoogleIdentity({
+        app_metadata: { provider: 'email', providers: ['email', 'google'] },
+        email: 'existing@gmail.com',
+        email_confirmed_at: '2026-10-05T10:00:00Z',
+        id: 'user-linked',
+        identities: [
+          { provider: 'email' },
+          {
+            identity_data: { email: 'existing@gmail.com', email_verified: true },
+            provider: 'google'
+          }
+        ]
+      })
+    ).toBe(true);
+
+    expect(
+      hasVerifiedGoogleIdentity({
+        app_metadata: { provider: 'email', providers: ['email'] },
+        email: 'password.only@gmail.com',
+        email_confirmed_at: '2026-10-05T10:00:00Z',
+        id: 'user-password',
+        identities: [{ provider: 'email' }]
+      })
+    ).toBe(false);
+
+    expect(
+      hasVerifiedGoogleIdentity({
+        app_metadata: { provider: 'google' },
+        email: 'unconfirmed@gmail.com',
+        email_confirmed_at: null,
+        id: 'user-unconfirmed'
+      })
+    ).toBe(false);
+
+    expect(
+      hasVerifiedGoogleIdentity({
+        app_metadata: { provider: 'google' },
+        email: 'omitted-confirmed@gmail.com',
+        id: 'user-omitted-confirmed'
+      })
+    ).toBe(false);
+
+    expect(
+      hasVerifiedGoogleIdentity({
+        app_metadata: { provider: 'google' },
+        email: 'primary@gmail.com',
+        email_confirmed_at: '2026-12-03T10:00:00Z',
+        id: 'user-mismatch',
+        identities: [
+          {
+            identity_data: { email: 'other@gmail.com', email_verified: true },
+            provider: 'google'
+          }
+        ]
+      })
+    ).toBe(false);
+  });
+
+  it('accepts only OAuth Google session claims and rejects legacy password session claims', () => {
+    expect(
+      hasGoogleOAuthSessionClaims({
+        amr: [{ method: 'oauth', timestamp: 1700000000 }],
+        app_metadata: { provider: 'google', providers: ['google'] }
+      })
+    ).toBe(true);
+
+    expect(
+      hasGoogleOAuthSessionClaims({
+        amr: [{ method: 'oauth', timestamp: 1700000000 }],
+        app_metadata: { provider: 'email', providers: ['email', 'google'] }
+      })
+    ).toBe(true);
+
+    expect(
+      hasGoogleOAuthSessionClaims({
+        amr: [{ method: 'password', timestamp: 1700000000 }],
+        app_metadata: { provider: 'email', providers: ['email', 'google'] }
+      })
+    ).toBe(false);
   });
 
   it('derives a valid profile name from Google metadata or email fallback', () => {
@@ -256,38 +326,105 @@ describe('google-auth helpers', () => {
 
 describe('ensureGoogleWorkspaceAccess', () => {
   beforeEach(() => {
-    for (const key of Object.keys(envState.env)) {
-      delete envState.env[key];
-    }
     vi.clearAllMocks();
   });
 
-  it('allows an existing active workspace member without re-provisioning', async () => {
-    const mock = createAdminMock({
-      memberships: [
+  it('preserves existing active user roles across linked email+google accounts', async () => {
+    for (const role of [
+      'owner',
+      'people_administrator',
+      'people_editor',
+      'people_viewer'
+    ] as const) {
+      const mock = createAdminMock({
+        memberships: [
+          {
+            revoked_at: null,
+            role,
+            workspace_id: '11111111-1111-4111-8111-111111111111'
+          }
+        ]
+      });
+
+      const outcome = await ensureGoogleWorkspaceAccess(
         {
-          revoked_at: null,
-          role: 'owner',
-          workspace_id: '11111111-1111-4111-8111-111111111111'
-        }
-      ]
+          app_metadata: { provider: 'email', providers: ['email', 'google'] },
+          email: `${role}@gmail.com`,
+          email_confirmed_at: '2026-10-05T10:00:00Z',
+          id: `user-${role}`,
+          user_metadata: { full_name: 'Existing Member' }
+        },
+        mock.client
+      );
+
+      expect(outcome).toEqual({ ok: true, provisioned: false, role });
+      expect(mock.state.membershipInserts).toHaveLength(0);
+    }
+  });
+
+  it('claims a pending email-and-role invitation via the atomic RPC', async () => {
+    const mock = createAdminMock({
+      rpcError: null,
+      rpcResult: {
+        role: 'people_editor',
+        status: 'created',
+        workspace_id: '11111111-1111-4111-8111-111111111111'
+      }
     });
 
     const outcome = await ensureGoogleWorkspaceAccess(
       {
         app_metadata: { provider: 'google' },
-        email: 'owner@gmail.com',
-        id: 'user-owner',
-        user_metadata: { full_name: 'Workspace Owner' }
+        email: 'invited.editor@gmail.com',
+        email_confirmed_at: '2026-12-03T12:00:00Z',
+        id: 'user-invited',
+        user_metadata: { full_name: 'Invited Editor' }
       },
       mock.client
     );
 
-    expect(outcome).toEqual({ ok: true, provisioned: false, role: 'owner' });
-    expect(mock.state.membershipInserts).toHaveLength(0);
+    expect(outcome).toEqual({ ok: true, provisioned: true, role: 'people_editor' });
   });
 
-  it('never reinstates a revoked workspace membership', async () => {
+  it('reinstates a previously removed member when re-invited after revocation', async () => {
+    const mock = createAdminMock({
+      memberships: [
+        {
+          revoked_at: '2026-11-01T10:00:00Z',
+          role: 'people_viewer',
+          workspace_id: '11111111-1111-4111-8111-111111111111'
+        }
+      ],
+      pendingInvite: {
+        created_at: '2026-12-03T12:00:00Z',
+        created_by: 'user-owner',
+        id: 'invite-reinstate',
+        role: 'people_administrator',
+        workspace_id: '11111111-1111-4111-8111-111111111111'
+      }
+    });
+
+    const outcome = await ensureGoogleWorkspaceAccess(
+      {
+        app_metadata: { provider: 'google' },
+        email: 'reinvited@gmail.com',
+        email_confirmed_at: '2026-12-03T12:05:00Z',
+        id: 'user-reinvited',
+        user_metadata: { full_name: 'Reinvited Admin' }
+      },
+      mock.client
+    );
+
+    expect(outcome).toEqual({ ok: true, provisioned: true, role: 'people_administrator' });
+    expect(mock.state.membershipUpdates).toHaveLength(1);
+    expect(mock.state.membershipUpdates[0]).toMatchObject({
+      revoked_at: null,
+      revoked_by: null,
+      role: 'people_administrator'
+    });
+  });
+
+  it('denies a revoked member when no newer invitation exists', async () => {
     const mock = createAdminMock({
       memberships: [
         {
@@ -302,93 +439,32 @@ describe('ensureGoogleWorkspaceAccess', () => {
       {
         app_metadata: { provider: 'google' },
         email: 'revoked@gmail.com',
+        email_confirmed_at: '2026-11-01T09:00:00Z',
         id: 'user-revoked',
         user_metadata: { full_name: 'Revoked User' }
       },
       mock.client
     );
 
-    expect(outcome).toEqual({ ok: false, reason: 'access_unavailable' });
+    expect(outcome).toEqual({ ok: false, reason: 'unauthorized' });
     expect(mock.state.membershipInserts).toHaveLength(0);
   });
 
-  it('provisions any Google account into the workspace while temporary open access is enabled', async () => {
-    const mock = createAdminMock();
-
-    const outcome = await ensureGoogleWorkspaceAccess(
-      {
-        app_metadata: { provider: 'google' },
-        email: 'new.person@gmail.com',
-        id: 'user-google-1',
-        user_metadata: { full_name: 'Ama Owusu' }
-      },
-      mock.client
-    );
-
-    expect(outcome).toEqual({ ok: true, provisioned: true, role: 'people_administrator' });
-    expect(mock.state.profileUpserts).toEqual([{ full_name: 'Ama Owusu', id: 'user-google-1' }]);
-    expect(mock.state.membershipInserts).toEqual([
-      {
-        created_by: null,
-        role: 'people_administrator',
-        user_id: 'user-google-1',
-        workspace_id: '11111111-1111-4111-8111-111111111111'
-      }
-    ]);
-    expect(mock.state.auditInserts).toHaveLength(1);
-    expect(mock.state.auditInserts[0]).toMatchObject({
-      action: 'google_workspace_access_granted',
-      actor_user_id: 'user-google-1'
-    });
-  });
-
-  it('honors a pending workspace invitation even after open Google access is turned off', async () => {
-    envState.env.EGLISE_GOOGLE_OPEN_ACCESS = 'false';
-
-    const mock = createAdminMock({
-      pendingInvite: {
-        created_by: 'user-owner',
-        id: 'invite-1',
-        role: 'people_administrator',
-        workspace_id: '11111111-1111-4111-8111-111111111111'
-      }
-    });
-
-    const outcome = await ensureGoogleWorkspaceAccess(
-      {
-        app_metadata: { provider: 'google' },
-        email: 'invited@gmail.com',
-        id: 'user-invited',
-        user_metadata: { full_name: 'Invited Admin' }
-      },
-      mock.client
-    );
-
-    expect(outcome).toEqual({ ok: true, provisioned: true, role: 'people_administrator' });
-    expect(mock.state.membershipInserts[0]).toMatchObject({
-      created_by: 'user-owner',
-      role: 'people_administrator',
-      user_id: 'user-invited'
-    });
-    expect(mock.state.inviteUpdates).toHaveLength(1);
-    expect(mock.state.inviteUpdates[0]?.id).toBe('invite-1');
-  });
-
-  it('denies uninvited Google accounts when temporary open access is disabled', async () => {
-    envState.env.EGLISE_GOOGLE_OPEN_ACCESS = 'false';
+  it('returns unauthorized when a Google user has no role or invitation', async () => {
     const mock = createAdminMock();
 
     const outcome = await ensureGoogleWorkspaceAccess(
       {
         app_metadata: { provider: 'google' },
         email: 'uninvited@gmail.com',
+        email_confirmed_at: '2026-12-03T12:00:00Z',
         id: 'user-uninvited',
         user_metadata: { full_name: 'Uninvited User' }
       },
       mock.client
     );
 
-    expect(outcome).toEqual({ ok: false, reason: 'access_unavailable' });
+    expect(outcome).toEqual({ ok: false, reason: 'unauthorized' });
     expect(mock.state.membershipInserts).toHaveLength(0);
   });
 
@@ -399,6 +475,7 @@ describe('ensureGoogleWorkspaceAccess', () => {
       {
         app_metadata: { provider: 'google' },
         email: 'someone@gmail.com',
+        email_confirmed_at: '2026-12-03T12:00:00Z',
         id: 'user-1',
         user_metadata: { full_name: 'Someone' }
       },
@@ -411,9 +488,6 @@ describe('ensureGoogleWorkspaceAccess', () => {
 
 describe('Google OAuth endpoints', () => {
   beforeEach(() => {
-    for (const key of Object.keys(envState.env)) {
-      delete envState.env[key];
-    }
     authMode.prototype = false;
     adminState.client = null;
     vi.clearAllMocks();
@@ -461,8 +535,15 @@ describe('Google OAuth endpoints', () => {
     );
   });
 
-  it('exchanges the OAuth code, provisions access, and redirects to the stored destination', async () => {
-    const mock = createAdminMock();
+  it('exchanges the OAuth code, claims invited role, and redirects to the stored destination', async () => {
+    const mock = createAdminMock({
+      rpcError: null,
+      rpcResult: {
+        role: 'people_administrator',
+        status: 'created',
+        workspace_id: '11111111-1111-4111-8111-111111111111'
+      }
+    });
 
     adminState.client = mock.client;
 
@@ -471,7 +552,8 @@ describe('Google OAuth endpoints', () => {
       data: {
         user: {
           app_metadata: { provider: 'google' },
-          email: 'google.user@gmail.com',
+          email: 'invited.admin@gmail.com',
+          email_confirmed_at: '2026-12-03T12:00:00Z',
           id: 'user-callback-1',
           user_metadata: { full_name: 'Google User' }
         }
@@ -501,13 +583,10 @@ describe('Google OAuth endpoints', () => {
       path: '/auth/callback'
     });
     expect(exchangeCodeForSession).toHaveBeenCalledWith('oauth-code-1', { flowId: 'flow-9' });
-    expect(mock.state.membershipInserts).toHaveLength(1);
     expect(cacheMocks.invalidateUser).toHaveBeenCalledWith('user-callback-1');
   });
 
-  it('signs out and redirects to login when Google workspace access is denied', async () => {
-    envState.env.EGLISE_GOOGLE_OPEN_ACCESS = 'false';
-
+  it('signs out and redirects to /login?error=unauthorized when a Google user has no role', async () => {
     const mock = createAdminMock();
 
     adminState.client = mock.client;
@@ -525,7 +604,8 @@ describe('Google OAuth endpoints', () => {
                 data: {
                   user: {
                     app_metadata: { provider: 'google' },
-                    email: 'blocked@gmail.com',
+                    email: 'no.role@gmail.com',
+                    email_confirmed_at: '2026-12-03T12:00:00Z',
                     id: 'user-blocked',
                     user_metadata: { full_name: 'Blocked User' }
                   }
@@ -539,7 +619,7 @@ describe('Google OAuth endpoints', () => {
         url: new URL('https://eglise.test/auth/callback?code=oauth-code-2')
       } as never)
     ).rejects.toMatchObject({
-      location: '/login?error=access_unavailable',
+      location: '/login?error=unauthorized',
       status: 303
     });
 

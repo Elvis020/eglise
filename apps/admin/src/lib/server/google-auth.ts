@@ -1,51 +1,55 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { env } from '$env/dynamic/private';
 import { isWorkspaceRole, type WorkspaceRole } from '$lib/access';
-import {
-  isValidInviteRole,
-  normaliseEmail,
-  normaliseFullName,
-  type InviteRole
-} from '$lib/server/manual-invites';
+import { normaliseEmail, normaliseFullName } from '$lib/server/manual-invites';
 import { createSupabaseAdminClient } from '$lib/server/supabase';
 
 export const OAUTH_NEXT_COOKIE_NAME = 'eglise-oauth-next';
 export const OAUTH_NEXT_COOKIE_MAX_AGE = 10 * 60;
 
 export type GoogleLoginErrorCode =
+  | 'unauthorized'
+  | 'access_unavailable'
   | 'google_cancelled'
   | 'google_failed'
-  | 'access_unavailable'
   | 'workspace_unavailable'
   | 'google_not_configured';
+
+export type GoogleAuthIdentity = {
+  identity_data?: Record<string, unknown> | null;
+  provider?: string | null;
+};
 
 export type GoogleAuthUser = {
   app_metadata?: Record<string, unknown> | null;
   email?: string | null;
+  email_confirmed_at?: string | null;
   id: string;
-  identities?: Array<{ provider?: string | null }> | null;
+  identities?: Array<GoogleAuthIdentity> | null;
   user_metadata?: Record<string, unknown> | null;
 };
 
 export type GoogleWorkspaceAccessOutcome =
-  | { ok: true; provisioned: boolean; role?: WorkspaceRole }
+  | { ok: true; provisioned: boolean; role: WorkspaceRole }
   | {
       ok: false;
-      reason: 'access_unavailable' | 'workspace_unavailable' | 'google_failed';
+      reason: 'unauthorized' | 'workspace_unavailable' | 'google_failed';
     };
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const googleLoginErrors: Record<GoogleLoginErrorCode, string> = {
   access_unavailable:
-    'Your workspace access is not available. Ask a workspace owner for an invitation.',
-  google_cancelled:
-    'Google sign-in was cancelled. Try again or sign in with your email and password.',
+    'This Google account does not have a role in this workspace yet. Ask the workspace owner to invite your email address.',
+  google_cancelled: 'Google sign-in was cancelled. Try again when you are ready.',
   google_failed: 'We could not complete Google sign-in. Please try again.',
   google_not_configured: 'Google sign-in is not configured yet.',
+  unauthorized:
+    'This Google account does not have a role in this workspace yet. Ask the workspace owner to invite your email address.',
   workspace_unavailable:
     'No church workspace is configured yet. Ask an administrator to finish setup.'
 };
+
+export function isUnauthorizedLoginError(code: string | null | undefined): boolean {
+  return code === 'unauthorized' || code === 'access_unavailable';
+}
 
 export function googleLoginErrorMessage(code: string | null): string | null {
   if (!code) {
@@ -53,28 +57,6 @@ export function googleLoginErrorMessage(code: string | null): string | null {
   }
 
   return code in googleLoginErrors ? googleLoginErrors[code as GoogleLoginErrorCode] : null;
-}
-
-export function isGoogleOpenAccessEnabled(): boolean {
-  const configured = env.EGLISE_GOOGLE_OPEN_ACCESS?.trim().toLocaleLowerCase();
-
-  if (!configured) {
-    return true;
-  }
-
-  return !['false', '0', 'no', 'off'].includes(configured);
-}
-
-export function defaultGoogleWorkspaceRole(): InviteRole {
-  const configured = env.EGLISE_GOOGLE_DEFAULT_ROLE?.trim() ?? '';
-
-  return isValidInviteRole(configured) ? configured : 'people_administrator';
-}
-
-export function configuredGoogleWorkspaceId(): string | null {
-  const configured = env.EGLISE_GOOGLE_WORKSPACE_ID?.trim() ?? '';
-
-  return UUID_PATTERN.test(configured) ? configured : null;
 }
 
 export function hasGoogleProvider(user: GoogleAuthUser): boolean {
@@ -90,6 +72,72 @@ export function hasGoogleProvider(user: GoogleAuthUser): boolean {
   }
 
   return Boolean(user.identities?.some((identity) => identity.provider === 'google'));
+}
+
+export function hasVerifiedGoogleIdentity(user: GoogleAuthUser): boolean {
+  const email = normaliseEmail(user.email ?? '');
+
+  if (!email || !hasGoogleProvider(user)) {
+    return false;
+  }
+
+  if (typeof user.email_confirmed_at !== 'string' || !user.email_confirmed_at.trim()) {
+    return false;
+  }
+
+  if (Array.isArray(user.identities) && user.identities.length > 0) {
+    const googleIdentity = user.identities.find((identity) => identity.provider === 'google');
+
+    if (!googleIdentity) {
+      return false;
+    }
+
+    const identityData = googleIdentity.identity_data;
+
+    if (identityData && typeof identityData === 'object') {
+      if ('email_verified' in identityData && identityData.email_verified !== true) {
+        return false;
+      }
+
+      if (typeof identityData.email === 'string' && normaliseEmail(identityData.email) !== email) {
+        return false;
+      }
+    }
+  }
+
+  return true;
+}
+
+export function hasGoogleOAuthSessionClaims(claims: Record<string, unknown>): boolean {
+  const amr = claims.amr;
+  const hasOAuthAmr =
+    Array.isArray(amr) &&
+    amr.some(
+      (entry) =>
+        entry === 'oauth' ||
+        (entry !== null &&
+          typeof entry === 'object' &&
+          (entry as { method?: unknown }).method === 'oauth')
+    );
+
+  if (!hasOAuthAmr) {
+    return false;
+  }
+
+  const appMetadata =
+    claims.app_metadata && typeof claims.app_metadata === 'object'
+      ? (claims.app_metadata as Record<string, unknown>)
+      : null;
+
+  if (!appMetadata) {
+    return false;
+  }
+
+  if (appMetadata.provider === 'google') {
+    return true;
+  }
+
+  return Array.isArray(appMetadata.providers) && appMetadata.providers.includes('google');
 }
 
 export function deriveGoogleProfileFullName(user: GoogleAuthUser): string {
@@ -121,40 +169,6 @@ export function buildLoginErrorRedirect(errorCode: GoogleLoginErrorCode, next: s
   return `/login?${params.toString()}`;
 }
 
-async function resolveTargetWorkspaceId(admin: SupabaseClient): Promise<{
-  error: boolean;
-  workspaceId: string | null;
-}> {
-  const configuredId = configuredGoogleWorkspaceId();
-
-  if (configuredId) {
-    const { data, error } = await admin
-      .from('workspaces')
-      .select('id')
-      .eq('id', configuredId)
-      .maybeSingle();
-
-    if (error) {
-      return { error: true, workspaceId: null };
-    }
-
-    return { error: false, workspaceId: typeof data?.id === 'string' ? data.id : null };
-  }
-
-  const { data, error } = await admin
-    .from('workspaces')
-    .select('id')
-    .order('created_at', { ascending: true })
-    .limit(1)
-    .maybeSingle();
-
-  if (error) {
-    return { error: true, workspaceId: null };
-  }
-
-  return { error: false, workspaceId: typeof data?.id === 'string' ? data.id : null };
-}
-
 async function upsertProfile(admin: SupabaseClient, user: GoogleAuthUser): Promise<boolean> {
   const { error } = await admin.from('profiles').upsert(
     {
@@ -167,48 +181,239 @@ async function upsertProfile(admin: SupabaseClient, user: GoogleAuthUser): Promi
   return !error;
 }
 
-async function insertMembership(
+async function hasAnyWorkspace(admin: SupabaseClient): Promise<{
+  error: boolean;
+  exists: boolean;
+}> {
+  const { data, error } = await admin
+    .from('workspaces')
+    .select('id')
+    .order('created_at', { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    return { error: true, exists: false };
+  }
+
+  return { error: false, exists: typeof data?.id === 'string' };
+}
+
+type MembershipRow = {
+  created_at?: string | null;
+  revoked_at: string | null;
+  role: string;
+  workspace_id: string;
+};
+
+type InviteClaimResult =
+  | { role: WorkspaceRole; status: 'created' | 'reinstated' | 'already_active' }
+  | { status: 'no_invite' | 'unauthorized' | 'failed' };
+
+async function claimInviteFallback(
   admin: SupabaseClient,
-  input: {
-    createdBy?: string | null;
-    role: WorkspaceRole;
-    userId: string;
-    workspaceId: string;
+  user: GoogleAuthUser,
+  email: string,
+  memberships: MembershipRow[]
+): Promise<InviteClaimResult> {
+  const nowIso = new Date().toISOString();
+  const { data: invite, error: inviteError } = await admin
+    .from('workspace_invites')
+    .select('id, workspace_id, role, created_by, created_at')
+    .eq('email', email)
+    .is('accepted_at', null)
+    .is('revoked_at', null)
+    .gt('expires_at', nowIso)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (inviteError) {
+    return { status: 'failed' };
   }
-): Promise<'created' | 'exists_active' | 'exists_revoked' | 'failed'> {
-  const { error } = await admin.from('workspace_memberships').insert({
-    created_by: input.createdBy ?? null,
-    role: input.role,
-    user_id: input.userId,
-    workspace_id: input.workspaceId
-  });
 
-  if (!error) {
-    return 'created';
+  if (!invite || !isWorkspaceRole(invite.role as string)) {
+    return { status: 'no_invite' };
   }
 
-  if (error.code === '23505') {
-    const { data: existing, error: existingError } = await admin
-      .from('workspace_memberships')
-      .select('revoked_at')
-      .eq('workspace_id', input.workspaceId)
-      .eq('user_id', input.userId)
-      .maybeSingle();
+  const invitedRole = invite.role as WorkspaceRole;
+  const existing = memberships.find((row) => row.workspace_id === invite.workspace_id);
 
-    if (existingError || !existing) {
-      return 'failed';
+  if (existing && existing.revoked_at === null && isWorkspaceRole(existing.role)) {
+    await upsertProfile(admin, user);
+    await admin
+      .from('workspace_invites')
+      .update({ accepted_at: nowIso, accepted_by: user.id })
+      .eq('id', invite.id)
+      .is('accepted_at', null);
+
+    return { role: existing.role, status: 'already_active' };
+  }
+
+  if (existing && existing.revoked_at !== null) {
+    const inviteCreatedMs = invite.created_at ? Date.parse(invite.created_at as string) : 0;
+    const revokedMs = Date.parse(existing.revoked_at);
+
+    if (!inviteCreatedMs || Number.isNaN(revokedMs) || inviteCreatedMs <= revokedMs) {
+      await admin
+        .from('workspace_invites')
+        .update({ revoked_at: nowIso })
+        .eq('id', invite.id)
+        .is('accepted_at', null);
+
+      return { status: 'unauthorized' };
     }
 
-    return existing.revoked_at === null ? 'exists_active' : 'exists_revoked';
+    const profileSaved = await upsertProfile(admin, user);
+
+    if (!profileSaved) {
+      return { status: 'failed' };
+    }
+
+    const { error: reinstateError } = await admin
+      .from('workspace_memberships')
+      .update({
+        created_at: nowIso,
+        created_by: (invite.created_by as string | null) ?? null,
+        revoked_at: null,
+        revoked_by: null,
+        role: invitedRole
+      })
+      .eq('workspace_id', invite.workspace_id)
+      .eq('user_id', user.id);
+
+    if (reinstateError) {
+      return { status: 'failed' };
+    }
+
+    await admin
+      .from('workspace_invites')
+      .update({ accepted_at: nowIso, accepted_by: user.id })
+      .eq('id', invite.id)
+      .is('accepted_at', null);
+
+    await admin.from('audit_events').insert({
+      action: 'workspace_invite_accepted',
+      actor_user_id: user.id,
+      metadata: { provider: 'google', reinstated: true, role: invitedRole },
+      target_id: user.id,
+      target_type: 'workspace_membership',
+      workspace_id: invite.workspace_id
+    });
+
+    return { role: invitedRole, status: 'reinstated' };
   }
 
-  return 'failed';
+  const profileSaved = await upsertProfile(admin, user);
+
+  if (!profileSaved) {
+    return { status: 'failed' };
+  }
+
+  const { error: insertError } = await admin.from('workspace_memberships').insert({
+    created_by: (invite.created_by as string | null) ?? null,
+    role: invitedRole,
+    user_id: user.id,
+    workspace_id: invite.workspace_id
+  });
+
+  if (insertError) {
+    if (insertError.code === '23505') {
+      const { data: conflictMembership, error: conflictError } = await admin
+        .from('workspace_memberships')
+        .select('role, revoked_at')
+        .eq('workspace_id', invite.workspace_id)
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (conflictError || !conflictMembership) {
+        return { status: 'failed' };
+      }
+
+      if (conflictMembership.revoked_at === null && isWorkspaceRole(conflictMembership.role)) {
+        return { role: conflictMembership.role, status: 'already_active' };
+      }
+
+      return { status: 'unauthorized' };
+    }
+
+    return { status: 'failed' };
+  }
+
+  await admin
+    .from('workspace_invites')
+    .update({ accepted_at: nowIso, accepted_by: user.id })
+    .eq('id', invite.id)
+    .is('accepted_at', null);
+
+  await admin.from('audit_events').insert({
+    action: 'workspace_invite_accepted',
+    actor_user_id: user.id,
+    metadata: { provider: 'google', role: invitedRole },
+    target_id: user.id,
+    target_type: 'workspace_membership',
+    workspace_id: invite.workspace_id
+  });
+
+  return { role: invitedRole, status: 'created' };
+}
+
+async function claimGoogleWorkspaceInvite(
+  admin: SupabaseClient,
+  user: GoogleAuthUser,
+  email: string,
+  memberships: MembershipRow[]
+): Promise<InviteClaimResult> {
+  if (typeof admin.rpc === 'function') {
+    const { data, error } = await admin.rpc('claim_google_workspace_invite', {
+      invited_email: email,
+      invited_full_name: deriveGoogleProfileFullName(user),
+      invited_user_id: user.id
+    });
+
+    if (error) {
+      if (error.code === 'PGRST202') {
+        return claimInviteFallback(admin, user, email, memberships);
+      }
+
+      return { status: 'failed' };
+    }
+
+    const payload = data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
+    const status = typeof payload?.status === 'string' ? payload.status : '';
+    const role = typeof payload?.role === 'string' ? payload.role : '';
+
+    if (
+      (status === 'created' || status === 'reinstated' || status === 'already_active') &&
+      isWorkspaceRole(role)
+    ) {
+      return { role, status };
+    }
+
+    if (status === 'no_invite') {
+      return { status: 'no_invite' };
+    }
+
+    if (status === 'unauthorized' || status === 'access_unavailable') {
+      return { status: 'unauthorized' };
+    }
+
+    return { status: 'failed' };
+  }
+
+  return claimInviteFallback(admin, user, email, memberships);
 }
 
 export async function ensureGoogleWorkspaceAccess(
   user: GoogleAuthUser,
   adminClient?: SupabaseClient
 ): Promise<GoogleWorkspaceAccessOutcome> {
+  const email = normaliseEmail(user.email ?? '');
+
+  if (!hasVerifiedGoogleIdentity(user) || !email) {
+    return { ok: false, reason: 'unauthorized' };
+  }
+
   let admin: SupabaseClient;
 
   try {
@@ -219,143 +424,57 @@ export async function ensureGoogleWorkspaceAccess(
 
   const { data: memberships, error: membershipsError } = await admin
     .from('workspace_memberships')
-    .select('workspace_id, role, revoked_at')
+    .select('workspace_id, role, revoked_at, created_at')
     .eq('user_id', user.id);
 
   if (membershipsError) {
     return { ok: false, reason: 'google_failed' };
   }
 
-  const rows = Array.isArray(memberships) ? memberships : [];
-  const activeMembership = rows.find(
-    (row) => row.revoked_at === null && isWorkspaceRole(row.role as string)
-  );
+  const rows: MembershipRow[] = Array.isArray(memberships) ? (memberships as MembershipRow[]) : [];
+
+  // Existing active members keep their exact role without modification.
+  const activeMembership = rows.find((row) => row.revoked_at === null && isWorkspaceRole(row.role));
 
   if (activeMembership) {
+    await upsertProfile(admin, user);
+
     return { ok: true, provisioned: false, role: activeMembership.role as WorkspaceRole };
   }
 
-  // Never automatically reinstate access that a workspace owner explicitly revoked.
-  if (rows.length > 0) {
-    return { ok: false, reason: 'access_unavailable' };
-  }
-
-  const email = normaliseEmail(user.email ?? '');
-
-  if (!hasGoogleProvider(user) || !email) {
-    return { ok: false, reason: 'access_unavailable' };
-  }
-
-  // If a pending invitation exists for this Google email, honor its role and claim it.
-  const { data: pendingInvite, error: pendingInviteError } = await admin
-    .from('workspace_invites')
-    .select('id, workspace_id, role, created_by')
-    .eq('email', email)
-    .is('accepted_at', null)
-    .is('revoked_at', null)
-    .gt('expires_at', new Date().toISOString())
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (pendingInviteError) {
-    return { ok: false, reason: 'google_failed' };
-  }
+  // Invited emails receive the role assigned to them when they sign in with Google.
+  const claim = await claimGoogleWorkspaceInvite(admin, user, email, rows);
 
   if (
-    pendingInvite &&
-    typeof pendingInvite.workspace_id === 'string' &&
-    isWorkspaceRole(pendingInvite.role as string)
+    claim.status === 'created' ||
+    claim.status === 'reinstated' ||
+    claim.status === 'already_active'
   ) {
-    const profileSaved = await upsertProfile(admin, user);
-
-    if (!profileSaved) {
-      return { ok: false, reason: 'google_failed' };
-    }
-
-    const membershipStatus = await insertMembership(admin, {
-      createdBy: typeof pendingInvite.created_by === 'string' ? pendingInvite.created_by : null,
-      role: pendingInvite.role as WorkspaceRole,
-      userId: user.id,
-      workspaceId: pendingInvite.workspace_id
-    });
-
-    if (membershipStatus === 'exists_revoked') {
-      return { ok: false, reason: 'access_unavailable' };
-    }
-
-    if (membershipStatus === 'failed') {
-      return { ok: false, reason: 'google_failed' };
-    }
-
-    await admin
-      .from('workspace_invites')
-      .update({
-        accepted_at: new Date().toISOString(),
-        accepted_by: user.id
-      })
-      .eq('id', pendingInvite.id)
-      .is('accepted_at', null);
-
-    if (membershipStatus === 'created') {
-      await admin.from('audit_events').insert({
-        action: 'workspace_invite_accepted',
-        actor_user_id: user.id,
-        metadata: { provider: 'google', role: pendingInvite.role },
-        target_id: user.id,
-        target_type: 'workspace_membership',
-        workspace_id: pendingInvite.workspace_id
-      });
-    }
-
-    return { ok: true, provisioned: membershipStatus === 'created', role: pendingInvite.role };
+    return {
+      ok: true,
+      provisioned: claim.status !== 'already_active',
+      role: claim.role
+    };
   }
 
-  if (!isGoogleOpenAccessEnabled()) {
-    return { ok: false, reason: 'access_unavailable' };
-  }
-
-  const targetWorkspace = await resolveTargetWorkspaceId(admin);
-
-  if (targetWorkspace.error) {
+  if (claim.status === 'failed') {
     return { ok: false, reason: 'google_failed' };
   }
 
-  if (!targetWorkspace.workspaceId) {
+  // Revoked members without a new invitation are never reinstated.
+  if (rows.length > 0) {
+    return { ok: false, reason: 'unauthorized' };
+  }
+
+  const workspaceCheck = await hasAnyWorkspace(admin);
+
+  if (workspaceCheck.error) {
+    return { ok: false, reason: 'google_failed' };
+  }
+
+  if (!workspaceCheck.exists) {
     return { ok: false, reason: 'workspace_unavailable' };
   }
 
-  const profileSaved = await upsertProfile(admin, user);
-
-  if (!profileSaved) {
-    return { ok: false, reason: 'google_failed' };
-  }
-
-  const role = defaultGoogleWorkspaceRole();
-  const membershipStatus = await insertMembership(admin, {
-    role,
-    userId: user.id,
-    workspaceId: targetWorkspace.workspaceId
-  });
-
-  if (membershipStatus === 'exists_revoked') {
-    return { ok: false, reason: 'access_unavailable' };
-  }
-
-  if (membershipStatus === 'failed') {
-    return { ok: false, reason: 'google_failed' };
-  }
-
-  if (membershipStatus === 'created') {
-    await admin.from('audit_events').insert({
-      action: 'google_workspace_access_granted',
-      actor_user_id: user.id,
-      metadata: { mode: 'temporary_open_access', provider: 'google', role },
-      target_id: user.id,
-      target_type: 'workspace_membership',
-      workspace_id: targetWorkspace.workspaceId
-    });
-  }
-
-  return { ok: true, provisioned: membershipStatus === 'created', role };
+  return { ok: false, reason: 'unauthorized' };
 }

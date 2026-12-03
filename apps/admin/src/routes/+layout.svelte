@@ -95,17 +95,9 @@
   let seededPeopleActivityScope: string | undefined;
 
   const isAuthenticationRoute = $derived(
-    page.url.pathname === '/login' ||
-      page.url.pathname === '/signup' ||
-      page.url.pathname === '/accept-invite' ||
-      page.url.pathname === '/forgot-password' ||
-      page.url.pathname === '/auth/recovery/reset'
+    page.url.pathname === '/login' || page.url.pathname === '/signup'
   );
-  const allowsSignedInAccess = $derived(
-    page.url.pathname === '/forgot-password' ||
-      page.url.pathname === '/auth/recovery/reset' ||
-      (page.url.pathname === '/login' && page.url.searchParams.get('reset') === 'success')
-  );
+  const allowsSignedInAccess = $derived(false);
   // Action failures populate `page.form`; they are still part of the current
   // workspace screen and must retain its navigation and contextual feedback.
   const isErrorRoute = $derived(page.status >= 400 && !page.form);

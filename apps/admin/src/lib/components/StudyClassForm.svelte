@@ -257,7 +257,8 @@
       outline-offset: -2px;
     }
     .duration-stepper input {
-      min-height: 46px;
+      height: 44px;
+      min-height: 44px;
     }
     .form-actions .button {
       width: 100%;

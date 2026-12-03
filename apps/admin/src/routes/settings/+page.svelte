@@ -1,13 +1,12 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { goto } from '$app/navigation';
+  import { page } from '$app/state';
   import type { SubmitFunction } from '@sveltejs/kit';
   import { onDestroy, tick } from 'svelte';
   import IconArrowLeft from '@tabler/icons-svelte-runes/icons/arrow-left';
-  import IconCheck from '@tabler/icons-svelte-runes/icons/check';
   import IconCircleCheck from '@tabler/icons-svelte-runes/icons/circle-check';
   import IconClockHour4 from '@tabler/icons-svelte-runes/icons/clock-hour-4';
-  import IconCopy from '@tabler/icons-svelte-runes/icons/copy';
   import IconDeviceFloppy from '@tabler/icons-svelte-runes/icons/device-floppy';
   import IconTrash from '@tabler/icons-svelte-runes/icons/trash';
 
@@ -25,12 +24,10 @@
   let inviteEmailTouched = $state(false);
   let inviteRole = $state('people_editor');
   let isCreatingInvitation = $state(false);
-  let copyingInvitationId = $state('');
-  let copiedInvitationId = $state('');
-  let invitationCopyError = $state('');
   let accessActionPending = $state('');
   let revocationError = $state('');
   let memberRoles = $state<Record<string, string>>({});
+  let pendingRoles = $state<Record<string, string>>({});
   let accessQuery = $state('');
   let accessStatus = $state('all');
   let accessRole = $state('all');
@@ -39,7 +36,6 @@
   let revokeTarget = $state<
     { id: string; kind: 'member' | 'invitation'; name: string } | undefined
   >(undefined);
-  let copyResetTimer: ReturnType<typeof setTimeout> | undefined;
   let accessSearchTimer: ReturnType<typeof setTimeout> | undefined;
 
   const inviteRoleOptions: EgliseSelectOption[] = [
@@ -78,24 +74,6 @@
     Boolean(revocationActionId) && accessActionPending === revocationActionId
   );
 
-  const roleLabel = (role: string): string => {
-    switch (role) {
-      case 'owner':
-        return 'Owner';
-      case 'people_administrator':
-        return 'Administrator';
-      case 'people_editor':
-        return 'Editor';
-      default:
-        return 'Viewer';
-    }
-  };
-
-  const invitationExpiry = (value: string): string =>
-    new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(
-      new Date(value)
-    );
-
   type AccessRow =
     | {
         email: string;
@@ -106,7 +84,6 @@
       }
     | {
         email: string;
-        expiresAt: string;
         id: string;
         role: string;
         status: 'pending';
@@ -145,6 +122,8 @@
     for (const row of accessRows) {
       if (row.status === 'active') {
         memberRoles[row.userId] = row.role;
+      } else {
+        pendingRoles[row.id] = row.role;
       }
     }
   });
@@ -180,7 +159,7 @@
     accessRole = nextRole;
     accessPage = nextPage;
 
-    void goto(`/settings${searchParams.size ? `?${searchParams}` : ''}`, {
+    void goto(`${page.url.pathname}${searchParams.size ? `?${searchParams}` : ''}`, {
       keepFocus: true,
       noScroll: true
     });
@@ -199,9 +178,13 @@
       try {
         await update();
 
-        if (result.type === 'success' && typeof result.data?.inviteLink === 'string') {
+        if (result.type === 'success') {
+          inviteEmail = '';
           inviteEmailTouched = false;
-          await copyInvitationLink(result.data.inviteLink, result.data.invitationId);
+
+          if (typeof result.data?.accessMessage === 'string') {
+            showToast(result.data.accessMessage);
+          }
         }
       } finally {
         isCreatingInvitation = false;
@@ -242,24 +225,6 @@
       };
     };
 
-  const trackInvitationCopy =
-    (invitationId: string): SubmitFunction =>
-    () => {
-      copyingInvitationId = invitationId;
-
-      return async ({ result, update }) => {
-        try {
-          await update();
-
-          if (result.type === 'success' && typeof result.data?.inviteLink === 'string') {
-            await copyInvitationLink(result.data.inviteLink, invitationId);
-          }
-        } finally {
-          copyingInvitationId = '';
-        }
-      };
-    };
-
   function openRevocationDialog(target: {
     id: string;
     kind: 'member' | 'invitation';
@@ -270,40 +235,7 @@
     void tick().then(() => revokeDialog?.showModal());
   }
 
-  async function copyInvitationLink(link: string, invitationId?: unknown): Promise<boolean> {
-    invitationCopyError = '';
-
-    try {
-      await navigator.clipboard.writeText(link);
-      showToast('Invitation link copied.');
-
-      if (typeof invitationId === 'string') {
-        copiedInvitationId = invitationId;
-
-        if (copyResetTimer) {
-          clearTimeout(copyResetTimer);
-        }
-
-        copyResetTimer = setTimeout(() => {
-          copiedInvitationId = '';
-          copyResetTimer = undefined;
-        }, 3000);
-      }
-
-      return true;
-    } catch {
-      invitationCopyError =
-        'Your browser could not copy the invitation link. Try the copy button again.';
-
-      return false;
-    }
-  }
-
   onDestroy(() => {
-    if (copyResetTimer) {
-      clearTimeout(copyResetTimer);
-    }
-
     if (accessSearchTimer) {
       clearTimeout(accessSearchTimer);
     }
@@ -391,8 +323,8 @@
           <p class="eyebrow">Workspace</p>
           <h2 id="access-title">Access</h2>
           <p class="access-intro">
-            Invite people and manage who can open this workspace. Invitation links are single-use;
-            send the copied link only to the intended person.
+            Enter a person’s email address and choose their role. They receive that role
+            automatically when they sign in with Google.
           </p>
         </div>
 
@@ -415,6 +347,7 @@
                   id="invite-email"
                   name="email"
                   onblur={() => (inviteEmailTouched = true)}
+                  placeholder="name@gmail.com"
                   required
                   type="email"
                 />
@@ -441,11 +374,11 @@
                 class="button"
                 disabled={!canCreateInvitation}
                 pending={isCreatingInvitation}
-                pendingLabel="Creating invitation…"
+                pendingLabel="Saving invitation…"
                 type="submit"
                 variant="primary"
               >
-                Create invitation link
+                Invite person
               </PendingButton>
             </form>
 
@@ -472,14 +405,13 @@
             <div>
               <h3 id="workspace-access-title">People with access</h3>
               <p>
-                Active people can open the workspace. Pending invitations have not yet been
-                accepted.
+                Active people can open the workspace with Google. Pending invitations take effect as
+                soon as that email signs in.
               </p>
             </div>
 
-            {#if form?.accessError || invitationCopyError}
-              {@const accessError = form?.accessError ?? invitationCopyError}
-              <p class="field-error access-feedback" role="alert">{accessError}</p>
+            {#if form?.accessError}
+              <p class="field-error access-feedback" role="alert">{form.accessError}</p>
             {/if}
 
             <div class="access-filters" aria-label="Filter workspace access">
@@ -519,7 +451,6 @@
                   <col class="access-person-column" />
                   <col class="access-status-column" />
                   <col class="access-role-column" />
-                  <col class="access-expiry-column" />
                   <col class="access-actions-column" />
                 </colgroup>
                 <thead>
@@ -527,7 +458,6 @@
                     <th scope="col">Person</th>
                     <th scope="col">Access</th>
                     <th scope="col">Role</th>
-                    <th scope="col">Expiry</th>
                     <th class="access-actions-heading" scope="col">Actions</th>
                   </tr>
                 </thead>
@@ -596,14 +526,39 @@
                             value="owner"
                           />
                         {:else}
-                          <span>{roleLabel(row.role)}</span>
-                        {/if}
-                      </td>
-                      <td class="access-expiry-cell" data-label="Expiry">
-                        {#if row.status === 'active'}
-                          <span aria-hidden="true">—</span><span class="sr-only">No expiry</span>
-                        {:else}
-                          {invitationExpiry(row.expiresAt)}
+                          <form
+                            class="role-change-form"
+                            method="POST"
+                            action="?/changeInvitationRole"
+                            use:enhance={trackAccessAction(() => `invite-role-${row.id}`)}
+                          >
+                            <input name="invitationId" type="hidden" value={row.id} />
+                            <input
+                              name="role"
+                              type="hidden"
+                              value={pendingRoles[row.id] ?? row.role}
+                            />
+                            <label class="sr-only" for={`invite-role-${row.id}`}>
+                              Access for {row.email}
+                            </label>
+                            <EgliseSelect
+                              id={`invite-role-${row.id}`}
+                              menuMode="floating"
+                              options={inviteRoleOptions}
+                              value={pendingRoles[row.id] ?? row.role}
+                              onchange={(value) => (pendingRoles[row.id] = value)}
+                            />
+                            <PendingButton
+                              class="compact-action"
+                              disabled={(pendingRoles[row.id] ?? row.role) === row.role}
+                              pending={accessActionPending === `invite-role-${row.id}`}
+                              pendingLabel="Saving…"
+                              type="submit"
+                              variant="secondary"
+                            >
+                              Save role
+                            </PendingButton>
+                          </form>
                         {/if}
                       </td>
                       <td
@@ -629,44 +584,18 @@
                               Remove access
                             </button>
                           {:else}
-                            <form
-                              class="copy-invitation-form"
-                              method="POST"
-                              action="?/copyInvitation"
-                              use:enhance={trackInvitationCopy(row.id)}
-                            >
-                              <input name="invitationId" type="hidden" value={row.id} />
-                              <button
-                                aria-label={copiedInvitationId === row.id
-                                  ? `Invitation link copied for ${row.email}`
-                                  : `Copy invitation link for ${row.email}`}
-                                class="icon-action"
-                                disabled={copyingInvitationId === row.id}
-                                title={copiedInvitationId === row.id
-                                  ? 'Invitation link copied'
-                                  : 'Copy invitation link'}
-                                type="submit"
-                              >
-                                {#if copiedInvitationId === row.id}
-                                  <IconCheck aria-hidden="true" size={18} stroke={1.8} />
-                                {:else}
-                                  <IconCopy aria-hidden="true" size={18} stroke={1.8} />
-                                {/if}
-                              </button>
-                            </form>
                             <button
-                              aria-label={`Revoke invitation for ${row.email}`}
-                              class="icon-action danger-icon"
+                              class="button danger-outline compact-action"
                               onclick={() =>
                                 openRevocationDialog({
                                   id: row.id,
                                   kind: 'invitation',
                                   name: row.email
                                 })}
-                              title="Revoke invitation"
                               type="button"
                             >
-                              <IconTrash aria-hidden="true" size={18} stroke={1.8} />
+                              <IconTrash aria-hidden="true" size={16} stroke={1.8} />
+                              Revoke invitation
                             </button>
                           {/if}
                         </div>
@@ -674,7 +603,7 @@
                     </tr>
                   {:else}
                     <tr>
-                      <td class="access-empty" colspan="5"
+                      <td class="access-empty" colspan="4"
                         >No people or invitations match these filters.</td
                       >
                     </tr>
@@ -741,8 +670,8 @@
           {revokeTarget.name} will no longer be able to open this workspace. Their people records are
           not deleted.
         {:else}
-          The link for {revokeTarget?.name} will stop working immediately. You can create a new invitation
-          later if needed.
+          {revokeTarget?.name} will not gain workspace access if they sign in with Google. You can invite
+          their email again later if needed.
         {/if}
       </p>
       {#if revocationError}
@@ -893,18 +822,27 @@
     table-layout: fixed;
     text-align: left;
   }
-  .access-person-column,
-  .access-status-column,
-  .access-role-column,
-  .access-expiry-column,
+  .access-person-column {
+    width: 34%;
+  }
+  .access-status-column {
+    width: 16%;
+  }
+  .access-role-column {
+    width: 28%;
+  }
   .access-actions-column {
-    width: 20%;
+    width: 22%;
   }
   .access-table th,
   .access-table td {
-    padding: 12px 10px;
+    padding: 12px 14px;
     border-bottom: 1px solid var(--border);
     vertical-align: middle;
+  }
+  .access-table tbody tr:last-child th,
+  .access-table tbody tr:last-child td {
+    border-bottom: 0;
   }
   .access-table thead th {
     color: var(--text-secondary);
@@ -964,38 +902,6 @@
     font-size: 14px;
     white-space: nowrap;
   }
-  .icon-action {
-    display: inline-grid;
-    width: 40px;
-    min-height: 40px;
-    place-items: center;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    color: var(--primary);
-    background: transparent;
-    cursor: pointer;
-    transition:
-      background-color 120ms cubic-bezier(0.2, 0, 0, 1),
-      border-color 120ms cubic-bezier(0.2, 0, 0, 1),
-      color 120ms cubic-bezier(0.2, 0, 0, 1);
-  }
-  .icon-action:hover:not(:disabled),
-  .icon-action:focus-visible {
-    border-color: var(--primary);
-    background: var(--surface);
-  }
-  .icon-action:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  .danger-icon {
-    color: var(--danger);
-  }
-  .danger-icon:hover,
-  .danger-icon:focus-visible {
-    border-color: var(--danger);
-    background: #f8e9e5;
-  }
   .access-actions {
     text-align: right;
   }
@@ -1004,9 +910,6 @@
     gap: 8px;
     align-items: center;
     justify-content: flex-end;
-  }
-  .copy-invitation-form {
-    display: contents;
   }
   .dialog-pending {
     margin: 16px 0 0;
@@ -1087,7 +990,7 @@
     }
     .access-table tr {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: minmax(0, 1fr) auto;
       gap: 12px;
       padding: 16px 0;
       border-bottom: 1px solid var(--border);
@@ -1100,7 +1003,6 @@
       padding: 0;
       border: 0;
     }
-    .access-table tbody th,
     .access-role-cell,
     .access-actions {
       grid-column: 1 / -1;
@@ -1122,16 +1024,11 @@
       font-size: 14px;
       font-weight: 600;
     }
-    .access-status-cell,
-    .access-expiry-cell {
+    .access-status-cell {
       display: flex !important;
       min-height: 24px;
       align-items: center;
-    }
-    .access-expiry-cell {
       justify-content: flex-end;
-      color: var(--text-secondary);
-      font-size: 14px;
     }
     .role-change-form :global(.button) {
       width: 100%;
@@ -1142,12 +1039,11 @@
     }
     .access-action-controls {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: 1fr;
       width: 100%;
       justify-content: start;
     }
     .access-action-controls .button {
-      grid-column: 1 / -1;
       justify-content: flex-start;
       min-height: 44px;
       margin-top: 0;
@@ -1159,11 +1055,6 @@
     }
     .access-actions.owner-access {
       display: none;
-    }
-    .access-action-controls .icon-action {
-      width: 100%;
-      min-height: 44px;
-      margin-top: 4px;
     }
     .access-pagination {
       align-items: flex-start;

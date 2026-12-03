@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   createInviteToken,
-  decryptInviteToken,
-  encryptInviteToken,
   hashInviteToken,
   normaliseEmail,
   normaliseFullName
 } from '$lib/server/invite-crypto';
+import { isValidInviteRole } from '$lib/server/manual-invites';
 
-describe('manual invitations', () => {
+describe('workspace invitations', () => {
   it('creates opaque URL-safe tokens with stable hashes', async () => {
     const token = createInviteToken();
 
@@ -17,20 +16,19 @@ describe('manual invitations', () => {
     expect(await hashInviteToken(token)).toBe(await hashInviteToken(token));
   });
 
-  it('encrypts an invitation token for secure repeat copying', async () => {
-    const token = createInviteToken();
-    const ciphertext = await encryptInviteToken(token, 'test-invitation-encryption-secret');
-
-    expect(ciphertext).not.toContain(token);
-    expect(await decryptInviteToken(ciphertext, 'test-invitation-encryption-secret')).toBe(token);
-    await expect(decryptInviteToken(ciphertext, 'other-secret')).rejects.toThrow();
+  it('validates only assignable workspace invitation roles', () => {
+    expect(isValidInviteRole('people_administrator')).toBe(true);
+    expect(isValidInviteRole('people_editor')).toBe(true);
+    expect(isValidInviteRole('people_viewer')).toBe(true);
+    expect(isValidInviteRole('owner')).toBe(false);
+    expect(isValidInviteRole('')).toBe(false);
   });
 
   it('normalises an invited email before looking it up', () => {
     expect(normaliseEmail('  Owner@Church.org ')).toBe('owner@church.org');
   });
 
-  it('normalises name whitespace before duplicate checks', () => {
+  it('normalises name whitespace before profile storage', () => {
     expect(normaliseFullName('  Ama   Owusu  ')).toBe('Ama Owusu');
   });
 });

@@ -28,12 +28,19 @@ function removeOldestEntry(): void {
   if (typeof oldestSessionId === 'string') entries.delete(oldestSessionId);
 }
 
-export function readWorkspaceAccess(sessionId: string, now = Date.now()): WorkspaceAccess | null {
+export function readWorkspaceAccess(
+  sessionId: string,
+  userIdOrNow?: string | number,
+  nowArg?: number
+): WorkspaceAccess | null {
   const entry = entries.get(sessionId);
 
   if (!entry) return null;
 
-  if (entry.expiresAt <= now) {
+  const userId = typeof userIdOrNow === 'string' ? userIdOrNow : undefined;
+  const now = typeof userIdOrNow === 'number' ? userIdOrNow : (nowArg ?? Date.now());
+
+  if (entry.expiresAt <= now || (userId !== undefined && entry.userId !== userId)) {
     entries.delete(sessionId);
 
     return null;

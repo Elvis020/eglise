@@ -57,9 +57,8 @@ if (!supabaseUrl || !serviceRoleKey || !siteUrl) {
   process.exit(1);
 }
 
-const token = randomBytes(32).toString('base64url');
-const tokenHash = createHash('sha256').update(token).digest('hex');
-const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+const tokenHash = createHash('sha256').update(randomBytes(32)).digest('hex');
+const expiresAt = new Date(Date.now() + 3650 * 24 * 60 * 60 * 1000).toISOString();
 const client = createClient(supabaseUrl, serviceRoleKey, {
   auth: { autoRefreshToken: false, persistSession: false }
 });
@@ -91,15 +90,13 @@ if (inviteError) {
 
 await client.from('audit_events').insert({
   action: 'workspace_bootstrapped',
-  metadata: { owner_email: ownerEmail },
+  metadata: { owner_email: ownerEmail, provider: 'google' },
   target_id: workspace.id,
   target_type: 'workspace',
   workspace_id: workspace.id
 });
 
-const inviteUrl = new URL('/accept-invite', siteUrl);
+const loginUrl = new URL('/login', siteUrl);
 
-inviteUrl.searchParams.set('token', token);
-
-console.log(`Owner invitation for ${ownerEmail} (expires ${expiresAt}):`);
-console.log(inviteUrl.toString());
+console.log(`Owner role assigned to ${ownerEmail}. Sign in with Google at:`);
+console.log(loginUrl.toString());

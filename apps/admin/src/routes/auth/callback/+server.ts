@@ -5,6 +5,7 @@ import {
   OAUTH_NEXT_COOKIE_NAME
 } from '$lib/server/google-auth';
 import { safeNextPath } from '$lib/server/navigation';
+import { isPrototypeAuthMode } from '$lib/server/supabase';
 import { invalidateWorkspaceAccessForUser } from '$lib/server/workspace-access-cache';
 
 export const GET: RequestHandler = async ({ cookies, locals, url }) => {
@@ -13,6 +14,11 @@ export const GET: RequestHandler = async ({ cookies, locals, url }) => {
   cookies.delete(OAUTH_NEXT_COOKIE_NAME, { path: '/auth/callback' });
 
   const next = safeNextPath(cookieNext ?? url.searchParams.get('next'));
+
+  if (isPrototypeAuthMode() || !locals.supabase) {
+    throw redirect(303, buildLoginErrorRedirect('google_not_configured', next));
+  }
+
   const oauthError = url.searchParams.get('error');
 
   if (oauthError) {
