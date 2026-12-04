@@ -15,6 +15,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "npm run build && playwright test",
+    "migrations:check": "node scripts/migration-check.mjs check",
+    "migrations:hooks:install": "node scripts/migration-hooks.mjs install",
+    "migrations:hooks:uninstall": "node scripts/migration-hooks.mjs uninstall",
     "auth:bootstrap-owner": "node scripts/bootstrap-owner.mjs"
   },
   "devDependencies": {

@@ -28,6 +28,20 @@ This is iterative discovery, not a promised release schedule. Sandra is the chur
 
 Run `npm run dev:demo` from `apps/admin` to start a prototype-only, browser-seeded demo. It creates 5,000 fictional people, 260 attendance events (more than 50,000 linked check-ins), and 2,000 welfare records. The data is ephemeral, resets on reload, and is never sent to Supabase. Search `Demo 5000` in the directory to confirm it is active.
 
+## Migration checks for developers
+
+Set up the local Eglise database and its read-only migration connection. Then enable the hook from the repository root. [Local database setup](docs/local-migration-database.md)
+
+```sh
+npm --prefix apps/admin run migrations:hooks:install
+```
+
+The installer chains the existing pre-commit hook with a check of every migration in the proposed commit. Plain `git add` and interactive staging still work. For example, `git add-checked -- README.md` checks the proposed index and stages the README on success. Rerun the installer after updating the checker or adding a hook to your original hooks directory.
+
+If the check lists a missing migration, review the local SQL and run `supabase --workdir apps/admin migration up --local` from the repository root. Retry the original command. If the database is unavailable, start the local database and rerun the check. Corrections to previously applied SQL need a new migration version. The checker compares version IDs.
+
+Run `npm --prefix apps/admin run migrations:check` for a standalone check or `npm --prefix apps/admin run migrations:hooks:uninstall` to restore the prior hook configuration. The hook runs on ordinary local commits. Git supports bypassing it with `--no-verify`, and automatic merge commits use a separate Git hook.
+
 ## Confirmed foundation
 
 - One-church pilot; product discovery precedes implementation.

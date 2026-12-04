@@ -1,0 +1,10 @@
+# Dedicated local development database; see docs/local-migration-database.md.
+project_id = "eglise-dev"
+
+[db]
+port = 56422
+shadow_port = 56420
+major_version = 17
+
+[db.seed]
+enabled = false
