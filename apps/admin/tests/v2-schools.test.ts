@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   addSchoolEnrollment,
+  canManageSchoolEnrollments,
   canViewSchoolParticipantDetails,
   createSampleSchoolEnrollments,
+  summarizeSchoolCohorts,
   summarizeSchoolEnrollments,
   updateSchoolEnrollmentStatus,
   v2SchoolEnrollments
@@ -15,9 +17,11 @@ describe('v2-schools', () => {
     v2SchoolEnrollments.set(createSampleSchoolEnrollments('2026-11-30'));
   });
 
-  it('restricts Healing & Deliverance and Marriage Counseling participant details to school_facilitator', () => {
+  it('allows admins to view details while reserving management for school facilitators', () => {
     expect(canViewSchoolParticipantDetails('school_facilitator')).toBe(true);
-    expect(canViewSchoolParticipantDetails('admin')).toBe(false);
+    expect(canViewSchoolParticipantDetails('admin')).toBe(true);
+    expect(canManageSchoolEnrollments('admin')).toBe(false);
+    expect(canManageSchoolEnrollments('school_facilitator')).toBe(true);
     expect(canViewSchoolParticipantDetails('owner')).toBe(false);
     expect(canViewSchoolParticipantDetails('facilitator')).toBe(false);
   });
@@ -67,5 +71,46 @@ describe('v2-schools', () => {
     expect(marriageSummary.intake).toBe(2);
     expect(marriageSummary.inProgress).toBe(3);
     expect(marriageSummary.completed).toBe(3);
+  });
+
+  it('returns cohort aggregates without participant details and scopes them to the school', () => {
+    const records = get(v2SchoolEnrollments);
+    const cohorts = summarizeSchoolCohorts(records, 'healing');
+    const q4 = cohorts.find((cohort) => cohort.cohort === 'Cohort 2026-Q4');
+
+    expect(q4).toEqual({
+      cohort: 'Cohort 2026-Q4',
+      total: 5,
+      intake: 2,
+      inProgress: 3,
+      completed: 0,
+      sessionsAttended: 10,
+      sessionsPlanned: 30,
+      sessionsRemaining: 20,
+      facilitators: [
+        { name: 'Deaconess Akua', total: 2, active: 2 },
+        { name: 'Elder Owusu', total: 1, active: 1 },
+        { name: 'Pastor Mensah', total: 2, active: 2 }
+      ],
+      focusAreas: [
+        { name: 'Deliverance ministry', total: 1 },
+        { name: 'Foundations & prayer support', total: 1 },
+        { name: 'Grief & trauma care', total: 1 },
+        { name: 'Inner healing & restoration', total: 2 }
+      ]
+    });
+    expect(JSON.stringify(cohorts)).not.toContain(records[0].participantName);
+    expect(JSON.stringify(cohorts)).not.toContain(records[0].confidentialNotes);
+    const marriageQ3 = summarizeSchoolCohorts(records, 'marriage-counseling').find(
+      (cohort) => cohort.cohort === 'Couples 2026-Q3'
+    );
+
+    expect(marriageQ3).toMatchObject({
+      completed: 2,
+      sessionsAttended: 16,
+      sessionsPlanned: 16,
+      sessionsRemaining: 0
+    });
+    expect(summarizeSchoolCohorts([], 'healing')).toEqual([]);
   });
 });

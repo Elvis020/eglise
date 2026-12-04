@@ -6,11 +6,14 @@
   import IconSchool from '@tabler/icons-svelte-runes/icons/school';
 
   import { calendarBounds, calendarSelection } from '$lib/calendar-period';
+  import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
   import CalendarPeriodFilter from '$lib/components/CalendarPeriodFilter.svelte';
   import EgliseSelect, { type EgliseSelectOption } from '$lib/components/EgliseSelect.svelte';
   import RecordsTableFrame from '$lib/components/RecordsTableFrame.svelte';
+  import V2SchoolOwnerPage from '$lib/components/v2/V2SchoolOwnerPage.svelte';
   import { activeV2Role } from '$lib/v2-roles';
   import {
+    canManageSchoolEnrollments,
     canViewSchoolParticipantDetails,
     schoolStatusLabel,
     schoolStatusOptions,
@@ -39,21 +42,30 @@
   );
   const selection = $derived(calendarSelection(page.url.searchParams));
   const periodRange = $derived(calendarBounds(selection.period, selection.anchor));
+  const selectedCohort = $derived(page.url.searchParams.get('cohort'));
+  const showParticipants = $derived(page.url.searchParams.get('view') === 'participants');
+  const canManage = $derived(canManageSchoolEnrollments($activeV2Role));
   const canViewDetails = $derived(canViewSchoolParticipantDetails($activeV2Role));
   const periodEnrollments = $derived(
     $v2SchoolEnrollments.filter(
       (item) => item.enrolledOn >= periodRange.start && item.enrolledOn <= periodRange.end
     )
   );
-  const summary = $derived(summarizeSchoolEnrollments(periodEnrollments, school));
+  const registerEnrollments = $derived(
+    periodEnrollments.filter(
+      (item) =>
+        item.school === school &&
+        ($activeV2Role !== 'admin' || !selectedCohort || item.cohort === selectedCohort)
+    )
+  );
+  const summary = $derived(summarizeSchoolEnrollments(registerEnrollments, school));
 
   const filteredEnrollments = $derived.by(() => {
     if (!canViewDetails) return [];
 
     const needle = query.trim().toLocaleLowerCase();
 
-    return periodEnrollments.filter((item) => {
-      if (item.school !== school) return false;
+    return registerEnrollments.filter((item) => {
       if (statusFilter !== 'all' && item.status !== statusFilter) return false;
       if (!needle) return true;
 
@@ -64,165 +76,185 @@
     });
   });
 
+  function overviewHref(): string {
+    const url = new URL(page.url);
+
+    url.searchParams.delete('view');
+
+    return `${url.pathname}${url.search}${url.hash}`;
+  }
+
   function participantHref(id: string): string {
-    return `/home-v2/schools/${school}/participants/${id}`;
+    return `/home-v2/schools/${school}/participants/${id}${page.url.search}${page.url.hash}`;
   }
 </script>
 
 <svelte:head><title>{title} | Eglise</title></svelte:head>
 
-<section class="page v2-school-page records-viewport-page">
-  <header class="page-head">
-    <div>
-      <p class="eyebrow">Schools</p>
-      <h1 tabindex="-1">{title}</h1>
-      <p class="page-intro">{intro}</p>
-    </div>
-    {#if canViewDetails}
-      <a class="button primary" href={`/home-v2/schools/${school}/new`}>
-        <IconPlus aria-hidden="true" size={18} stroke={1.8} />
-        {isHealing ? 'New intake enrollment' : 'Enroll couple or member'}
-      </a>
+{#if $activeV2Role === 'owner' || ($activeV2Role === 'admin' && (!selectedCohort || !showParticipants))}
+  <V2SchoolOwnerPage {school} />
+{:else}
+  <section class="page v2-school-page records-viewport-page">
+    {#if $activeV2Role === 'admin' && selectedCohort}
+      <Breadcrumbs items={[{ href: overviewHref(), label: selectedCohort }]} />
     {/if}
-  </header>
-
-  <dl class="school-kpi-grid" aria-label={`${title} summary`}>
-    <div class="school-kpi-card">
-      <dt>Total enrolled</dt>
-      <dd>{summary.total}</dd>
-    </div>
-    <div class="school-kpi-card">
-      <dt>Intake</dt>
-      <dd>{summary.intake}</dd>
-    </div>
-    <div class="school-kpi-card">
-      <dt>In progress</dt>
-      <dd>{summary.inProgress}</dd>
-    </div>
-    <div class="school-kpi-card">
-      <dt>Completed</dt>
-      <dd>{summary.completed}</dd>
-    </div>
-  </dl>
-
-  {#if !canViewDetails}
-    <section class="panel school-privacy-panel" aria-label="Privacy protection">
-      <div class="privacy-icon" aria-hidden="true">
-        <IconLock size={22} stroke={1.8} />
-      </div>
+    <header class="page-head">
       <div>
-        <h2>Protected school records</h2>
-        <p>
-          {#if isHealing}
-            Participant names, intake details, and pastoral notes for Healing &amp; Deliverance are
-            strictly private and visible only to the School facilitator role.
-          {:else}
-            Marriage Counseling participant rosters, intake details, and session notes are managed
-            exclusively by the School facilitator role.
-          {/if}
+        <p class="eyebrow">Schools</p>
+        <h1 tabindex="-1">
+          {selectedCohort && $activeV2Role === 'admin' ? selectedCohort : title}
+        </h1>
+        <p class="page-intro">
+          {$activeV2Role === 'admin'
+            ? 'Review participants and enrollment progress for this cohort.'
+            : intro}
         </p>
       </div>
-    </section>
-  {:else}
-    <section class="school-register" aria-label={`${title} participants`}>
-      <RecordsTableFrame compact scrollLabel={`${title} participants`}>
-        {#snippet toolbar()}
-          <div class="school-toolbar">
-            <div class="school-toolbar-period">
-              <CalendarPeriodFilter compact />
-            </div>
-            <div class="field school-search">
-              <label class="sr-only" for="school-search-input">Search participants</label>
-              <input
-                id="school-search-input"
-                type="search"
-                bind:value={query}
-                placeholder="Search participant, cohort, or facilitator"
-              />
-            </div>
-            <div class="field school-status-select">
-              <label class="sr-only" for="school-status-filter">Status</label>
-              <EgliseSelect
-                id="school-status-filter"
-                bind:value={statusFilter}
-                menuMode="floating"
-                options={statusFilterOptions}
-              />
-            </div>
-          </div>
-        {/snippet}
+      {#if canManage}
+        <a class="button primary" href={`/home-v2/schools/${school}/new`}>
+          <IconPlus aria-hidden="true" size={18} stroke={1.8} />
+          {isHealing ? 'New intake enrollment' : 'Enroll couple or member'}
+        </a>
+      {/if}
+    </header>
 
-        {#if filteredEnrollments.length}
-          <table class="directory school-table">
-            <colgroup>
-              <col class="school-col-participant" />
-              <col class="school-col-cohort" />
-              <col class="school-col-focus" />
-              <col class="school-col-facilitator" />
-              <col class="school-col-sessions" />
-              <col class="school-col-status" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">Participant</th>
-                <th scope="col">Cohort</th>
-                <th scope="col">Focus area</th>
-                <th scope="col">Facilitator</th>
-                <th scope="col">Sessions</th>
-                <th scope="col">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each filteredEnrollments as item (item.id)}
-                <tr
-                  class="school-row"
-                  onclick={(event) => {
-                    if ((event.target as HTMLElement).closest('a, button')) return;
+    <dl class="school-kpi-grid" aria-label={`${title} summary`}>
+      <div class="school-kpi-card">
+        <dt>Total enrolled</dt>
+        <dd>{summary.total}</dd>
+      </div>
+      <div class="school-kpi-card">
+        <dt>Intake</dt>
+        <dd>{summary.intake}</dd>
+      </div>
+      <div class="school-kpi-card">
+        <dt>In progress</dt>
+        <dd>{summary.inProgress}</dd>
+      </div>
+      <div class="school-kpi-card">
+        <dt>Completed</dt>
+        <dd>{summary.completed}</dd>
+      </div>
+    </dl>
 
-                    void goto(participantHref(item.id));
-                  }}
-                >
-                  <th data-label="Participant" scope="row">
-                    <a
-                      class="school-row-trigger"
-                      href={participantHref(item.id)}
-                      title={item.partnerName
-                        ? `${item.participantName} & ${item.partnerName}`
-                        : item.participantName}
-                    >
-                      {item.partnerName
-                        ? `${item.participantName} & ${item.partnerName}`
-                        : item.participantName}
-                    </a>
-                  </th>
-                  <td data-label="Cohort" title={item.cohort}>{item.cohort}</td>
-                  <td data-label="Focus area" title={item.focusArea}>{item.focusArea}</td>
-                  <td data-label="Facilitator" title={item.facilitator}>{item.facilitator}</td>
-                  <td data-label="Sessions">{item.sessionsAttended}/{item.totalSessions}</td>
-                  <td data-label="Status">
-                    <span class="school-status-pill" data-status={item.status}>
-                      {schoolStatusLabel(item.status)}
-                    </span>
-                  </td>
+    {#if !canViewDetails}
+      <section class="panel school-privacy-panel" aria-label="Privacy protection">
+        <div class="privacy-icon" aria-hidden="true">
+          <IconLock size={22} stroke={1.8} />
+        </div>
+        <div>
+          <h2>Protected school records</h2>
+          <p>
+            Admins and school facilitators can review enrolled participants. School facilitators
+            manage intake and confidential notes.
+          </p>
+        </div>
+      </section>
+    {:else}
+      <section class="school-register" aria-label={`${title} participants`}>
+        <RecordsTableFrame compact scrollLabel={`${title} participants`}>
+          {#snippet toolbar()}
+            <div class="school-toolbar">
+              <div class="school-toolbar-period">
+                <CalendarPeriodFilter compact />
+              </div>
+              <div class="field school-search">
+                <label class="sr-only" for="school-search-input">Search participants</label>
+                <input
+                  id="school-search-input"
+                  type="search"
+                  bind:value={query}
+                  placeholder="Search participant, cohort, or facilitator"
+                />
+              </div>
+              <div class="field school-status-select">
+                <label class="sr-only" for="school-status-filter">Status</label>
+                <EgliseSelect
+                  id="school-status-filter"
+                  bind:value={statusFilter}
+                  menuMode="floating"
+                  options={statusFilterOptions}
+                />
+              </div>
+            </div>
+          {/snippet}
+
+          {#if filteredEnrollments.length}
+            <table class="directory school-table">
+              <colgroup>
+                <col class="school-col-participant" />
+                <col class="school-col-cohort" />
+                <col class="school-col-focus" />
+                <col class="school-col-facilitator" />
+                <col class="school-col-sessions" />
+                <col class="school-col-status" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">Participant</th>
+                  <th scope="col">Cohort</th>
+                  <th scope="col">Focus area</th>
+                  <th scope="col">Facilitator</th>
+                  <th scope="col">Sessions</th>
+                  <th scope="col">Status</th>
                 </tr>
-              {/each}
-            </tbody>
-          </table>
-        {:else}
-          <div class="school-empty">
-            <span class="school-empty-icon" aria-hidden="true">
-              <IconSchool size={24} stroke={1.6} />
-            </span>
-            <div>
-              <h2>No matching enrollments</h2>
-              <p>Clear your filters or enroll a new participant into {title}.</p>
+              </thead>
+              <tbody>
+                {#each filteredEnrollments as item (item.id)}
+                  <tr
+                    class="school-row"
+                    onclick={(event) => {
+                      if ((event.target as HTMLElement).closest('a, button')) return;
+
+                      void goto(participantHref(item.id));
+                    }}
+                  >
+                    <th data-label="Participant" scope="row">
+                      <a
+                        class="school-row-trigger"
+                        href={participantHref(item.id)}
+                        title={item.partnerName
+                          ? `${item.participantName} & ${item.partnerName}`
+                          : item.participantName}
+                      >
+                        {item.partnerName
+                          ? `${item.participantName} & ${item.partnerName}`
+                          : item.participantName}
+                      </a>
+                    </th>
+                    <td data-label="Cohort" title={item.cohort}>{item.cohort}</td>
+                    <td data-label="Focus area" title={item.focusArea}>{item.focusArea}</td>
+                    <td data-label="Facilitator" title={item.facilitator}>{item.facilitator}</td>
+                    <td data-label="Sessions">{item.sessionsAttended}/{item.totalSessions}</td>
+                    <td data-label="Status">
+                      <span class="school-status-pill" data-status={item.status}>
+                        {schoolStatusLabel(item.status)}
+                      </span>
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          {:else}
+            <div class="school-empty">
+              <span class="school-empty-icon" aria-hidden="true">
+                <IconSchool size={24} stroke={1.6} />
+              </span>
+              <div>
+                <h2>No matching enrollments</h2>
+                <p>
+                  {canManage
+                    ? `Clear your filters or enroll a new participant into ${title}.`
+                    : 'Choose another period or clear your filters.'}
+                </p>
+              </div>
             </div>
-          </div>
-        {/if}
-      </RecordsTableFrame>
-    </section>
-  {/if}
-</section>
+          {/if}
+        </RecordsTableFrame>
+      </section>
+    {/if}
+  </section>
+{/if}
 
 <style>
   .v2-school-page {

@@ -50,6 +50,10 @@ export function schoolStatusLabel(status: SchoolEnrollmentStatus): string {
 }
 
 export function canViewSchoolParticipantDetails(role: V2Role): boolean {
+  return role === 'admin' || role === 'school_facilitator';
+}
+
+export function canManageSchoolEnrollments(role: V2Role): boolean {
   return role === 'school_facilitator';
 }
 
@@ -397,4 +401,48 @@ export function summarizeSchoolEnrollments(enrollments: SchoolEnrollment[], scho
     intake: scoped.filter((item) => item.status === 'intake').length,
     total: scoped.length
   };
+}
+
+/** Aggregate operational data without returning participant or pastoral details. */
+export function summarizeSchoolCohorts(enrollments: SchoolEnrollment[], school: SchoolKind) {
+  const cohorts = new Map<string, SchoolEnrollment[]>();
+
+  for (const enrollment of enrollments) {
+    if (enrollment.school !== school) continue;
+
+    const records = cohorts.get(enrollment.cohort) ?? [];
+
+    records.push(enrollment);
+    cohorts.set(enrollment.cohort, records);
+  }
+
+  return [...cohorts.entries()]
+    .map(([cohort, records]) => ({
+      cohort,
+      ...summarizeSchoolEnrollments(records, school),
+      sessionsAttended: records.reduce((total, record) => total + record.sessionsAttended, 0),
+      sessionsPlanned: records.reduce((total, record) => total + record.totalSessions, 0),
+      sessionsRemaining: records.reduce(
+        (total, record) => total + Math.max(0, record.totalSessions - record.sessionsAttended),
+        0
+      ),
+      facilitators: [...new Set(records.map((record) => record.facilitator))]
+        .map((name) => {
+          const assigned = records.filter((record) => record.facilitator === name);
+
+          return {
+            name,
+            total: assigned.length,
+            active: assigned.filter((record) => record.status !== 'completed').length
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name)),
+      focusAreas: [...new Set(records.map((record) => record.focusArea))]
+        .map((name) => ({
+          name,
+          total: records.filter((record) => record.focusArea === name).length
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name))
+    }))
+    .sort((a, b) => a.cohort.localeCompare(b.cohort));
 }

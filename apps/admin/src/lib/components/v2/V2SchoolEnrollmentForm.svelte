@@ -17,7 +17,7 @@
   import { activeV2Role } from '$lib/v2-roles';
   import {
     addSchoolEnrollment,
-    canViewSchoolParticipantDetails,
+    canManageSchoolEnrollments,
     healingFocusAreas,
     marriageFocusAreas,
     type SchoolKind
@@ -31,7 +31,7 @@
   const isHealing = $derived(school === 'healing');
   const title = $derived(isHealing ? 'Healing & Deliverance' : 'Marriage Counseling');
   const backHref = $derived(`/home-v2/schools/${school}`);
-  const canEnroll = $derived(canViewSchoolParticipantDetails($activeV2Role));
+  const canEnroll = $derived(canManageSchoolEnrollments($activeV2Role));
   const focusOptions = $derived(isHealing ? healingFocusAreas : marriageFocusAreas);
 
   let personQuery = $state('');
@@ -94,6 +94,9 @@
 
   async function handleSubmit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+
+    if (!canEnroll) return;
+
     error = '';
 
     const parsedSessions = Number(totalSessions.trim() || '6');
@@ -142,8 +145,7 @@
       <div>
         <h1>Restricted to School facilitator</h1>
         <p>
-          Enrollment intake forms and participant details for {title} can only be accessed by the School
-          facilitator role.
+          School facilitators manage new enrollments for {title}.
         </p>
         <a class="button secondary" href={backHref}>Back to {title}</a>
       </div>

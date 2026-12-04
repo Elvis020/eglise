@@ -1,12 +1,14 @@
 <script lang="ts">
   import { page } from '$app/state';
 
+  import PageSkeleton from '$lib/components/PageSkeleton.svelte';
   import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
   import V2PersonDetailPage from '$lib/components/v2/V2PersonDetailPage.svelte';
   import type { Person } from '$lib/domain';
   import { usePeopleWorkspace } from '$lib/people-workspace';
 
-  const { people } = usePeopleWorkspace();
+  const workspace = usePeopleWorkspace();
+  const { people, ready, error } = workspace;
 
   const person = $derived<Person | null>(
     $people.find((item) => item.id === page.params.id) ?? null
@@ -18,8 +20,23 @@
   const backLabel = $derived(backHref.includes('attendance') ? 'Attendance' : 'Membership');
 </script>
 
-{#if person}
+{#if !$ready && !$error}
+  <PageSkeleton routeId={page.url.pathname} />
+{:else if person}
   <V2PersonDetailPage {backHref} {backLabel} eyebrow="People" {person} />
+{:else if $error}
+  <section class="page person-missing-page">
+    <Breadcrumbs items={[{ href: backHref, label: backLabel }]} />
+    <div class="panel notice" role="alert">
+      <h1>Person record unavailable</h1>
+      <p>{$error}</p>
+      <button
+        class="button secondary"
+        type="button"
+        onclick={() => void workspace.reload().catch(() => {})}>Retry</button
+      >
+    </div>
+  </section>
 {:else}
   <section class="page person-missing-page">
     <Breadcrumbs items={[{ href: backHref, label: backLabel }]} />

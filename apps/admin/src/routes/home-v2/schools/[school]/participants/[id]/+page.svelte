@@ -22,7 +22,12 @@
   const schoolLabel = $derived(
     school === 'healing' ? 'Healing & Deliverance' : 'Marriage Counseling'
   );
-  const backHref = $derived(`/home-v2/schools/${school}`);
+  const backHref = $derived(`/home-v2/schools/${school}${page.url.search}${page.url.hash}`);
+  const backLabel = $derived(
+    $activeV2Role === 'admin' && page.url.searchParams.get('view') === 'participants'
+      ? `${page.url.searchParams.get('cohort') ?? schoolLabel} participants`
+      : schoolLabel
+  );
   const canView = $derived(canViewSchoolParticipantDetails($activeV2Role));
 
   const enrollment = $derived<SchoolEnrollment | null>(
@@ -52,7 +57,7 @@
       <div>
         <h1>Protected school records</h1>
         <p>
-          Participant details for {schoolLabel} are restricted to the School facilitator role.
+          Admins and school facilitators can review participant details for {schoolLabel}.
         </p>
         <a class="button secondary" href={backHref}>Back to {schoolLabel}</a>
       </div>
@@ -61,7 +66,7 @@
 {:else if enrollment}
   <V2PersonDetailPage
     {backHref}
-    backLabel={schoolLabel}
+    {backLabel}
     {enrollment}
     eyebrow={`Schools · ${schoolLabel}`}
     fallbackName={enrollment.participantName}

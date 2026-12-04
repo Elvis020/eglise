@@ -265,12 +265,6 @@ export function createSampleV2Attendance(today = todayIso()): V2AttendanceEntry[
 
 export const v2AttendanceEntries = writable<V2AttendanceEntry[]>(createSampleV2Attendance());
 
-function clampDateToCurrentMonth(candidateIso: string, today: string): string {
-  const monthPrefix = today.slice(0, 7);
-
-  return candidateIso.startsWith(monthPrefix) ? candidateIso : today;
-}
-
 function monthDayIso(today: string, monthOffset: number, dayOfMonth: number): string {
   const [year, month] = today.split('-').map(Number);
   const date = new Date(Date.UTC(year, month - 1 + monthOffset, 1, 12));
@@ -284,12 +278,12 @@ function monthDayIso(today: string, monthOffset: number, dayOfMonth: number): st
 }
 
 export function createCurrentV2Attendance(today = todayIso()): V2AttendanceEntry[] {
-  const sunday = clampDateToCurrentMonth(mostRecentWeekday(0, today), today);
-  const wednesday = clampDateToCurrentMonth(mostRecentWeekday(3, today), today);
-  const friday = clampDateToCurrentMonth(mostRecentWeekday(5, today), today);
-  const prevMonthSunday = monthDayIso(today, -1, 22);
-  const prevMonthWednesday = monthDayIso(today, -1, 18);
-  const prevMonthFriday = monthDayIso(today, -1, 20);
+  const sunday = mostRecentWeekday(0, today);
+  const wednesday = mostRecentWeekday(3, today);
+  const friday = mostRecentWeekday(5, today);
+  const prevMonthSunday = mostRecentWeekday(0, monthDayIso(today, -1, 22));
+  const prevMonthWednesday = mostRecentWeekday(3, monthDayIso(today, -1, 18));
+  const prevMonthFriday = mostRecentWeekday(5, monthDayIso(today, -1, 20));
 
   return [
     ...createSampleV2Attendance(today).map((entry, index) => ({
@@ -362,7 +356,7 @@ export function ensureCurrentV2Attendance(today = todayIso()): void {
       (entry) => entry.date >= bounds.start && entry.date <= bounds.end
     );
 
-    if (hasCurrentMonth) return entries;
+    if (hasCurrentMonth || entries.some((entry) => entry.id.startsWith('v2-curr-'))) return entries;
 
     const onlySamples = entries.every((entry) => entry.id.startsWith('v2-att-'));
 

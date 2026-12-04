@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  import { activeV2Role } from '$lib/v2-roles';
   import IconCheck from '@tabler/icons-svelte-runes/icons/check';
   import IconLock from '@tabler/icons-svelte-runes/icons/lock';
   import IconMapPin from '@tabler/icons-svelte-runes/icons/map-pin';
@@ -15,6 +17,7 @@
     wordDigestClassLabel
   } from '$lib/v2-attendance';
   import {
+    canManageSchoolEnrollments,
     schoolStatusLabel,
     schoolStatusOptions,
     updateSchoolEnrollmentStatus,
@@ -42,7 +45,15 @@
     person: Person | null;
   } = $props();
 
+  const canManageSchool = $derived(canManageSchoolEnrollments($activeV2Role));
+
   type CoupleViewScope = 'couple' | 'primary' | 'partner';
+
+  const projectedPerson = $derived(
+    page.data.authMode === 'supabase' &&
+      (page.data.workspace?.role === 'facilitator' ||
+        page.data.workspace?.role === 'school_facilitator')
+  );
 
   const hasCouple = $derived(Boolean(enrollment?.partnerName));
   let viewScope = $state<CoupleViewScope>('couple');
@@ -165,7 +176,9 @@
   ]);
   const primaryGroup = $derived(attendanceHistory[0]?.group ?? 'Not linked');
   const regularLocation = $derived(
-    attendanceHistory[0]?.location ?? focusedPerson?.neighbourhood ?? 'Not specified'
+    attendanceHistory[0]?.location ??
+      (!projectedPerson ? focusedPerson?.neighbourhood : undefined) ??
+      'Not specified'
   );
   const facilitatorsLinked = $derived.by(() => {
     const names = [
@@ -188,17 +201,21 @@
     return dates[0];
   });
 
-  const journeyNodes = $derived<
+  const journeyNodes = $derived.by<
     { detail: string; label: string; state: JourneyState; statusText: string }[]
-  >([
-    {
-      detail: earliestActivityDate
-        ? `Connected since ${formatDate(earliestActivityDate)}`
-        : 'Recorded in church directory',
-      label: 'Welcome & First visit',
-      state: 'done',
-      statusText: 'Completed'
-    },
+  >(() => [
+    ...(!projectedPerson
+      ? [
+          {
+            detail: earliestActivityDate
+              ? `Connected since ${formatDate(earliestActivityDate)}`
+              : 'Recorded in church directory',
+            label: 'Welcome & First visit',
+            state: 'done' as JourneyState,
+            statusText: 'Completed'
+          }
+        ]
+      : []),
     {
       detail: wordDigestClassesAttended.length
         ? wordDigestClassesAttended.join(', ')
@@ -217,12 +234,16 @@
           ? 'Attending'
           : 'Not started'
     },
-    {
-      detail: membershipSummary.detail,
-      label: 'Church membership',
-      state: membershipSummary.completed ? 'done' : 'active',
-      statusText: membershipSummary.completed ? 'Member' : 'In progress'
-    },
+    ...(!projectedPerson
+      ? [
+          {
+            detail: membershipSummary.detail,
+            label: 'Church membership',
+            state: (membershipSummary.completed ? 'done' : 'active') as JourneyState,
+            statusText: membershipSummary.completed ? 'Member' : 'In progress'
+          }
+        ]
+      : []),
     {
       detail: enrollment
         ? `${enrollment.school === 'healing' ? 'Healing & Deliverance' : 'Marriage Counseling'} (${enrollment.sessionsAttended}/${enrollment.totalSessions})`
@@ -244,7 +265,7 @@
   }
 
   function handleStatusChange(nextStatus: string): void {
-    if (!enrollment) return;
+    if (!enrollment || !canManageSchool) return;
 
     updateSchoolEnrollmentStatus(enrollment.id, nextStatus as SchoolEnrollmentStatus);
   }
@@ -265,10 +286,10 @@
         <div class="person-title-line">
           <h1 tabindex="-1">{displayName}</h1>
           <span class="kind-badge">{displayKind}</span>
-          {#if person?.membership.recognised}
+          {#if !projectedPerson && person?.membership.recognised}
             <span class="member-badge">Recognised member</span>
           {/if}
-          {#if enrollment?.school === 'healing'}
+          {#if enrollment?.school === 'healing' && canManageSchool}
             <span class="privacy-pill">
               <IconLock aria-hidden="true" size={12} stroke={2} />
               School facilitator only
@@ -280,11 +301,13 @@
             <IconPhone aria-hidden="true" size={14} stroke={1.8} />
             {displayPhone || 'No phone recorded'}
           </span>
-          <span class="meta-sep" aria-hidden="true">·</span>
-          <span>
-            <IconMapPin aria-hidden="true" size={14} stroke={1.8} />
-            {focusedPerson?.neighbourhood || 'Neighbourhood not specified'}
-          </span>
+          {#if !projectedPerson}
+            <span class="meta-sep" aria-hidden="true">·</span>
+            <span>
+              <IconMapPin aria-hidden="true" size={14} stroke={1.8} />
+              {focusedPerson?.neighbourhood || 'Neighbourhood not specified'}
+            </span>
+          {/if}
         </div>
       </div>
     </div>
@@ -325,7 +348,11 @@
   <section class="panel journey-editorial-panel" aria-labelledby="journey-map-heading">
     <div class="journey-header">
       <h2 id="journey-map-heading">Journey map &amp; relation</h2>
-      <p>Membership milestones across church life.</p>
+      <p>
+        {projectedPerson
+          ? 'Attendance and school activity.'
+          : 'Membership milestones across church life.'}
+      </p>
     </div>
 
     <ol class="editorial-stepper" aria-label="Church journey milestones">
@@ -483,6 +510,12 @@
             <dt>Focus area</dt>
             <dd>{enrollment.focusArea}</dd>
           </div>
+          {#if !canManageSchool}
+            <div>
+              <dt>Progress status</dt>
+              <dd>{schoolStatusLabel(enrollment.status)}</dd>
+            </div>
+          {/if}
           {#if enrollment.partnerName}
             <div>
               <dt>Partner</dt>
@@ -491,23 +524,25 @@
           {/if}
         </dl>
 
-        <div class="field side-status-field">
-          <label for="page-enrollment-status">Progress status</label>
-          <EgliseSelect
-            id="page-enrollment-status"
-            menuMode="floating"
-            value={enrollment.status}
-            onchange={handleStatusChange}
-            options={schoolStatusOptions}
-          />
-        </div>
+        {#if canManageSchool}
+          <div class="field side-status-field">
+            <label for="page-enrollment-status">Progress status</label>
+            <EgliseSelect
+              id="page-enrollment-status"
+              menuMode="floating"
+              value={enrollment.status}
+              onchange={handleStatusChange}
+              options={schoolStatusOptions}
+            />
+          </div>
 
-        <div class="editorial-notes">
-          <h3>
-            {enrollment.school === 'healing' ? 'Confidential pastoral notes' : 'Counseling notes'}
-          </h3>
-          <p>{enrollment.confidentialNotes || 'No notes recorded yet.'}</p>
-        </div>
+          <div class="editorial-notes">
+            <h3>
+              {enrollment.school === 'healing' ? 'Confidential pastoral notes' : 'Counseling notes'}
+            </h3>
+            <p>{enrollment.confidentialNotes || 'No notes recorded yet.'}</p>
+          </div>
+        {/if}
       </aside>
     {/if}
   </div>
