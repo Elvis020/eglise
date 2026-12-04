@@ -52,6 +52,13 @@ textarea {
   text-wrap-style: auto;
 }
 
+.money-value,
+.field input.money-value {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
 input {
   accent-color: var(--accent-warm);
 }
@@ -1004,12 +1011,16 @@ a:focus-visible {
 @media (hover: hover) {
   .breadcrumb a:hover {
     color: var(--primary-hover);
-    background: var(--surface);
     text-decoration-line: underline;
   }
   .breadcrumb a.breadcrumb-back:hover svg,
   .breadcrumb a.breadcrumb-parent-link:hover .breadcrumb-mobile-arrow {
     transform: translateX(-2px);
+  }
+}
+@media (max-width: 960px) and (hover: hover) {
+  .breadcrumb a:hover {
+    background: var(--surface);
   }
 }
 .breadcrumb a:focus-visible {
@@ -2801,6 +2812,25 @@ dialog p {
   .directory td {
     padding: 4px 0;
     border: 0;
+  }
+  :is(.report-page, .owner-school-page, .v2-attendance-page) .directory tbody th {
+    display: block;
+    width: 100%;
+    padding: 4px 0;
+    border: 0;
+    text-align: left;
+  }
+  :is(.report-page, .owner-school-page, .v2-attendance-page) .directory tbody th::before {
+    display: block;
+    color: var(--text-secondary);
+    content: attr(data-label);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  :is(.report-page, .owner-school-page, .v2-attendance-page) .directory tbody th :is(a, button) {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
   }
   .directory td::before {
     display: block;

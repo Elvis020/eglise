@@ -4,7 +4,13 @@
   import { tick } from 'svelte';
   import IconChevronLeft from '@tabler/icons-svelte-runes/icons/chevron-left';
   import IconChevronRight from '@tabler/icons-svelte-runes/icons/chevron-right';
-  import { calendarBounds, calendarSelection, movePeriod, todayIso } from '$lib/calendar-period';
+  import {
+    calendarBounds,
+    calendarSelection,
+    movePeriod,
+    todayIso,
+    type CalendarPeriod
+  } from '$lib/calendar-period';
   import EgliseSelect, { type EgliseSelectOption } from './EgliseSelect.svelte';
   import EgliseDatePicker from './EgliseDatePicker.svelte';
 
@@ -14,9 +20,21 @@
     { value: 'year', label: 'Calendar year' }
   ];
 
-  let { compact = false, resetPage = false }: { compact?: boolean; resetPage?: boolean } = $props();
+  let {
+    compact = false,
+    resetPage = false,
+    defaultPeriod = 'month',
+    defaultAnchor
+  }: {
+    compact?: boolean;
+    resetPage?: boolean;
+    defaultPeriod?: CalendarPeriod;
+    defaultAnchor?: string;
+  } = $props();
 
-  const selection = $derived(calendarSelection(page.url.searchParams));
+  const selection = $derived(
+    calendarSelection(page.url.searchParams, defaultPeriod, defaultAnchor)
+  );
   const bounds = $derived(calendarBounds(selection.period, selection.anchor));
   const today = $derived(todayIso());
   const showReturnToCurrentPeriod = $derived(selection.anchor !== today);

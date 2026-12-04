@@ -276,15 +276,15 @@
         <dl class="amount-breakdown welfare-totals" aria-label="Recurring support payment totals">
           <div>
             <dt>Paid</dt>
-            <dd>{money(totals.paid)}</dd>
+            <dd class="money-value">{money(totals.paid)}</dd>
           </div>
           <div>
             <dt aria-label="Outstanding payments due but unpaid">Outstanding</dt>
-            <dd>{money(totals.outstanding)}</dd>
+            <dd class="money-value">{money(totals.outstanding)}</dd>
           </div>
           <div>
             <dt aria-label="Upcoming future payments">Upcoming</dt>
-            <dd>{money(totals.upcoming)}</dd>
+            <dd class="money-value">{money(totals.upcoming)}</dd>
           </div>
         </dl>
       {:else}
@@ -294,7 +294,7 @@
         >
           <div>
             <dt>{category === 'contributions' ? 'Received' : 'Paid'}</dt>
-            <dd>{money(totals.paid)}</dd>
+            <dd class="money-value">{money(totals.paid)}</dd>
           </div>
         </dl>
       {/if}
@@ -374,7 +374,9 @@
                       >
                       <small>{row.record.title}</small>
                     </th>
-                    <td data-label="Amount">{money(row.payment.amount)}</td>
+                    <td data-label="Amount"
+                      ><span class="money-value">{money(row.payment.amount)}</span></td
+                    >
                     <td data-label={category === 'recurring-support' ? 'Due date' : 'Date'}>
                       <time datetime={row.payment.dueDate}>{row.payment.dueDate}</time>
                     </td>
@@ -460,7 +462,7 @@
         <dl>
           <div>
             <dt>Amount</dt>
-            <dd>{money(detailRow.payment.amount)}</dd>
+            <dd class="money-value">{money(detailRow.payment.amount)}</dd>
           </div>
           <div>
             <dt>Status</dt>
@@ -513,7 +515,8 @@
     <div class="payment-dialog-content">
       <h2 id="payment-dialog-title">Record support payment</h2>
       <p>
-        Record {money(selectedPayment.amount)} for {selectedPayment.personName} for
+        Record <span class="money-value">{money(selectedPayment.amount)}</span> for {selectedPayment.personName}
+        for
         {selectedPayment.title}, due {selectedPayment.dueDate}.
       </p>
       <div class="field">
@@ -608,8 +611,6 @@
   .welfare-totals dd {
     margin: 4px 0 0;
     font-size: 18px;
-    font-variant-numeric: tabular-nums;
-    font-weight: 650;
     overflow-wrap: anywhere;
   }
 

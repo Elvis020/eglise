@@ -117,12 +117,6 @@ export function createSampleOfferings(today = todayIso()): OfferingRecord[] {
 
 export const offeringRecords = writable<OfferingRecord[]>(createSampleOfferings());
 
-function clampDateToCurrentMonth(candidateIso: string, today: string): string {
-  const monthPrefix = today.slice(0, 7);
-
-  return candidateIso.startsWith(monthPrefix) ? candidateIso : today;
-}
-
 function monthDayIso(today: string, monthOffset: number, dayOfMonth: number): string {
   const [year, month] = today.split('-').map(Number);
   const date = new Date(Date.UTC(year, month - 1 + monthOffset, 1, 12));
@@ -136,17 +130,17 @@ function monthDayIso(today: string, monthOffset: number, dayOfMonth: number): st
 }
 
 export function createV2SampleOfferings(today = todayIso()): OfferingRecord[] {
-  const recentSunday = clampDateToCurrentMonth(mostRecentWeekday(0, today), today);
-  const recentWednesday = clampDateToCurrentMonth(mostRecentWeekday(3, today), today);
-  const recentFriday = clampDateToCurrentMonth(mostRecentWeekday(5, today), today);
-  const prevMonthLateSunday = monthDayIso(today, -1, 29);
-  const prevMonthMidWednesday = monthDayIso(today, -1, 25);
-  const prevMonthMidFriday = monthDayIso(today, -1, 20);
-  const prevMonthEarlySunday = monthDayIso(today, -1, 15);
-  const prevMonthFirstSunday = monthDayIso(today, -1, 8);
-  const twoMonthsAgoSunday = monthDayIso(today, -2, 25);
-  const twoMonthsAgoWednesday = monthDayIso(today, -2, 21);
-  const twoMonthsAgoFriday = monthDayIso(today, -2, 16);
+  const recentSunday = mostRecentWeekday(0, today);
+  const recentWednesday = mostRecentWeekday(3, today);
+  const recentFriday = mostRecentWeekday(5, today);
+  const prevMonthLateSunday = mostRecentWeekday(0, monthDayIso(today, -1, 29));
+  const prevMonthMidWednesday = mostRecentWeekday(3, monthDayIso(today, -1, 25));
+  const prevMonthMidFriday = mostRecentWeekday(5, monthDayIso(today, -1, 20));
+  const prevMonthEarlySunday = mostRecentWeekday(0, monthDayIso(today, -1, 15));
+  const prevMonthFirstSunday = mostRecentWeekday(0, monthDayIso(today, -1, 8));
+  const twoMonthsAgoSunday = mostRecentWeekday(0, monthDayIso(today, -2, 25));
+  const twoMonthsAgoWednesday = mostRecentWeekday(3, monthDayIso(today, -2, 21));
+  const twoMonthsAgoFriday = mostRecentWeekday(5, monthDayIso(today, -2, 16));
 
   return [
     {
@@ -385,7 +379,11 @@ export function ensureV2SampleOfferings(today = todayIso()): void {
       (record) => record.date >= bounds.start && record.date <= bounds.end
     );
 
-    if (hasCurrentMonthSample) return records;
+    if (
+      hasCurrentMonthSample ||
+      records.some((record) => record.id.startsWith('v2-sample-offering-'))
+    )
+      return records;
 
     const onlyDefaultSamples = records.every((record) => record.id.startsWith('sample-offering-'));
 

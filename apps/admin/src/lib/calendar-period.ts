@@ -14,7 +14,11 @@ export function validDate(value: string): boolean {
   );
 }
 
-export function calendarSelection(params: URLSearchParams): {
+export function calendarSelection(
+  params: URLSearchParams,
+  defaultPeriod: CalendarPeriod = 'month',
+  defaultAnchor = todayIso()
+): {
   period: CalendarPeriod;
   anchor: string;
 } {
@@ -22,8 +26,8 @@ export function calendarSelection(params: URLSearchParams): {
   const anchor = params.get('date') ?? '';
 
   return {
-    period: value === 'week' || value === 'year' ? value : 'month',
-    anchor: validDate(anchor) ? anchor : todayIso()
+    period: value === 'week' || value === 'month' || value === 'year' ? value : defaultPeriod,
+    anchor: validDate(anchor) ? anchor : defaultAnchor
   };
 }
 

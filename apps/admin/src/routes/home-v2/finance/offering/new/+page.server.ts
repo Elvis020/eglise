@@ -6,6 +6,7 @@ export const load: PageServerLoad = async ({ parent }) => {
   const canRecord =
     parentData.authMode === 'prototype' ||
     parentData.workspace?.role === 'owner' ||
+    parentData.workspace?.role === 'admin' ||
     parentData.workspace?.role === 'people_administrator';
 
   if (!canRecord) {

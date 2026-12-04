@@ -237,6 +237,7 @@
         <label for="welfare-amount"
           >Amount (GHS){category === 'recurring-support' ? ' per payment' : ''}</label
         ><input
+          class="money-value"
           id="welfare-amount"
           bind:value={amount}
           inputmode="decimal"

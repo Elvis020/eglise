@@ -28,7 +28,7 @@
     type OfferingRecord,
     type OfferingServiceDay
   } from '$lib/offerings';
-  import { activeV2Role, getV2RoleMeta } from '$lib/v2-roles';
+  import { activeV2Role, canRecordV2Offerings } from '$lib/v2-roles';
 
   ensureV2SampleOfferings();
 
@@ -93,10 +93,7 @@
 
   const selection = $derived(calendarSelection(page.url.searchParams));
   const canRecordOfferings = $derived(
-    getV2RoleMeta($activeV2Role).canRecordOfferings &&
-      (page.data.authMode === 'prototype' ||
-        page.data.workspace?.role === 'owner' ||
-        page.data.workspace?.role === 'people_administrator')
+    canRecordV2Offerings($activeV2Role, page.data.authMode, page.data.workspace?.role)
   );
 
   const filteredOfferings = $derived(
@@ -219,7 +216,9 @@
       <p class="eyebrow">Finance</p>
       <h1 tabindex="-1">Offering</h1>
       <p class="page-intro">
-        Record and review service offerings by Sunday, Mid-Week, and Friday services.
+        {canRecordOfferings
+          ? 'Record and review service offerings by Sunday, Mid-Week, and Friday services.'
+          : 'Review offerings received across services and explore each entry.'}
       </p>
     </div>
     {#if canRecordOfferings}
@@ -233,7 +232,7 @@
   <dl class="offering-kpi-grid" aria-label="Offering totals for selected period">
     <div class="offering-kpi-card offering-kpi-total">
       <dt>Total received</dt>
-      <dd>{money(summary.total)}</dd>
+      <dd class="money-value">{money(summary.total)}</dd>
       <span class="offering-kpi-meta">
         {filteredOfferings.length}
         {filteredOfferings.length === 1 ? 'entry' : 'entries'} across {summary.byService.length}
@@ -243,11 +242,11 @@
     <div class="offering-kpi-card">
       <div class="offering-kpi-head">
         <dt>Regular offering</dt>
-        <span class="offering-kpi-share"
+        <span class="offering-kpi-share money-value"
           >{sharePercent(summary.byCategory['service-offering'], summary.total)}%</span
         >
       </div>
-      <dd>{money(summary.byCategory['service-offering'])}</dd>
+      <dd class="money-value">{money(summary.byCategory['service-offering'])}</dd>
       <div class="offering-share-track" aria-hidden="true">
         <span
           class="offering-share-fill regular"
@@ -258,11 +257,11 @@
     <div class="offering-kpi-card">
       <div class="offering-kpi-head">
         <dt>Welfare offering</dt>
-        <span class="offering-kpi-share"
+        <span class="offering-kpi-share money-value"
           >{sharePercent(summary.byCategory['welfare-offering'], summary.total)}%</span
         >
       </div>
-      <dd>{money(summary.byCategory['welfare-offering'])}</dd>
+      <dd class="money-value">{money(summary.byCategory['welfare-offering'])}</dd>
       <div class="offering-share-track" aria-hidden="true">
         <span
           class="offering-share-fill welfare"
@@ -273,11 +272,11 @@
     <div class="offering-kpi-card">
       <div class="offering-kpi-head">
         <dt>Project offering</dt>
-        <span class="offering-kpi-share"
+        <span class="offering-kpi-share money-value"
           >{sharePercent(summary.byCategory['project-offering'], summary.total)}%</span
         >
       </div>
-      <dd>{money(summary.byCategory['project-offering'])}</dd>
+      <dd class="money-value">{money(summary.byCategory['project-offering'])}</dd>
       <div class="offering-share-track" aria-hidden="true">
         <span
           class="offering-share-fill project"
@@ -296,14 +295,30 @@
       scrollKey={`${selection.period}:${selection.anchor}:${serviceDayFilter}:${categoryFilter}:${query}:${safePage}`}
     >
       {#snippet toolbar()}
-        <div class="offering-table-toolbar">
+        <div
+          class="offering-table-toolbar"
+          class:offering-review-toolbar={$activeV2Role !== 'admin'}
+        >
           <div class="offering-toolbar-filters">
             <div class="offering-toolbar-period">
               <CalendarPeriodFilter compact />
             </div>
+            {#if $activeV2Role !== 'admin'}
+              <div class="field offering-search-field">
+                <label for="offering-search">Search offerings</label>
+                <input
+                  id="offering-search"
+                  type="search"
+                  bind:value={query}
+                  placeholder="Service name or note"
+                />
+              </div>
+            {/if}
             <div class="offering-toolbar-selects">
               <div class="field offering-compact-field">
-                <label class="sr-only" for="offering-service-day">Service</label>
+                <label class:sr-only={$activeV2Role === 'admin'} for="offering-service-day"
+                  >Service</label
+                >
                 <EgliseSelect
                   id="offering-service-day"
                   bind:value={serviceDayFilter}
@@ -312,7 +327,9 @@
                 />
               </div>
               <div class="field offering-compact-field">
-                <label class="sr-only" for="offering-category">Offering type</label>
+                <label class:sr-only={$activeV2Role === 'admin'} for="offering-category"
+                  >Offering type</label
+                >
                 <EgliseSelect
                   id="offering-category"
                   bind:value={categoryFilter}
@@ -323,23 +340,18 @@
             </div>
           </div>
         </div>
-        {#if $activeV2Role !== 'admin'}
-          <div class="workflow-controls offering-toolbar">
-            <div class="field">
-              <label for="offering-search">Search offerings</label>
-              <input
-                id="offering-search"
-                type="search"
-                bind:value={query}
-                placeholder="Service name or note"
-              />
-            </div>
-          </div>
-        {/if}
       {/snippet}
 
       {#if pagedOfferings.length}
-        <table class="directory offering-table">
+        <table class="directory offering-table" class:offering-review-table={!canRecordOfferings}>
+          {#if !canRecordOfferings}
+            <colgroup>
+              <col class="offering-date-column" />
+              <col class="offering-service-column" />
+              <col class="offering-type-column" />
+              <col class="offering-amount-column" />
+            </colgroup>
+          {/if}
           <thead>
             <tr>
               <th scope="col">Date</th>
@@ -380,7 +392,8 @@
                 <td data-label="Offering type">
                   <span class="offering-type-tag">{offeringCategoryLabel(record.category)}</span>
                 </td>
-                <td class="offering-amount-cell" data-label="Amount">{plainMoney(record.amount)}</td
+                <td class="offering-amount-cell money-value" data-label="Amount"
+                  >{plainMoney(record.amount)}</td
                 >
                 {#if canRecordOfferings}
                   <td class="offering-actions-cell" data-label="Actions">
@@ -408,7 +421,9 @@
             <p>
               {hasActiveFilters
                 ? 'Try clearing your search or filters to see all entries in this period.'
-                : 'Switch to another reporting period or record a new service offering.'}
+                : canRecordOfferings
+                  ? 'Switch to another reporting period or record a new service offering.'
+                  : 'Switch to another reporting period to review offerings.'}
             </p>
           </div>
           {#if hasActiveFilters}
@@ -439,6 +454,12 @@
       aria-labelledby="offering-detail-heading"
       class="offering-detail-dialog"
       oncancel={handleDetailDialogCancel}
+      onkeydown={(event) => {
+        if (!desktop && event.key === 'Escape') {
+          event.preventDefault();
+          closeDetail();
+        }
+      }}
       onclick={handleDetailDialogClick}
       onpointerdown={(event) => {
         detailBackdropPointerDown = event.target === event.currentTarget;
@@ -462,7 +483,7 @@
 
         <div class="offering-detail-amount-card">
           <span class="offering-type-tag">{offeringCategoryLabel(selectedRecord.category)}</span>
-          <p class="offering-detail-amount">{money(selectedRecord.amount)}</p>
+          <p class="offering-detail-amount money-value">{money(selectedRecord.amount)}</p>
         </div>
 
         <dl class="offering-detail-list">
@@ -605,15 +626,13 @@
   .offering-kpi-share {
     color: var(--text-secondary);
     font-size: 12px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
   }
 
   .offering-kpi-card dd {
     margin: 0;
     color: var(--text-primary);
-    font: 600 24px/1.15 var(--font-ui);
-    font-variant-numeric: tabular-nums;
+    font-size: 24px;
+    line-height: 1.15;
   }
 
   .offering-kpi-total dd {
@@ -653,8 +672,51 @@
     background: var(--accent-warm);
   }
 
-  .offering-toolbar {
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  .offering-review-toolbar .offering-toolbar-filters {
+    align-items: end;
+    justify-content: flex-start;
+  }
+
+  .offering-review-toolbar .offering-toolbar-period {
+    flex: 0 0 100%;
+  }
+
+  .offering-search-field {
+    flex: 1 1 210px;
+    min-width: 0;
+  }
+
+  .offering-search-field input {
+    width: 100%;
+    min-width: 0;
+    min-height: 38px;
+    font-size: var(--text-sm);
+  }
+
+  .offering-review-toolbar label {
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+
+  .offering-review-toolbar .offering-toolbar-selects {
+    align-items: end;
+    margin-left: 0;
+  }
+
+  .offering-review-table .offering-date-column {
+    width: 19%;
+  }
+
+  .offering-review-table .offering-service-column {
+    width: 34%;
+  }
+
+  .offering-review-table .offering-type-column {
+    width: 27%;
+  }
+
+  .offering-review-table .offering-amount-column {
+    width: 20%;
   }
 
   .offering-table th[scope='row'] {
@@ -703,9 +765,16 @@
     transition: background-color 140ms ease;
   }
 
-  .offering-row:hover,
-  .offering-row.selected {
+  .offering-table:not(.offering-review-table) .offering-row:hover,
+  .offering-table:not(.offering-review-table) .offering-row.selected {
     background: #f4efe3;
+  }
+
+  .offering-review-table .offering-row:hover .offering-row-trigger,
+  .offering-review-table .offering-row.selected .offering-row-trigger {
+    color: var(--primary);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   .offering-row-trigger {
@@ -719,6 +788,10 @@
     font-weight: 550;
     text-align: left;
     cursor: pointer;
+  }
+
+  .offering-review-table .offering-row-trigger {
+    font-weight: 400;
   }
 
   .offering-row-trigger:focus-visible {
@@ -741,8 +814,6 @@
   }
 
   .offering-amount-cell {
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
     text-align: right;
     white-space: nowrap;
   }
@@ -821,8 +892,8 @@
   .offering-detail-amount {
     margin: 0;
     color: var(--primary);
-    font: 600 28px/1.15 var(--font-ui);
-    font-variant-numeric: tabular-nums;
+    font-size: 28px;
+    line-height: 1.15;
   }
 
   .offering-detail-list {
@@ -914,7 +985,99 @@
   }
 
   @media (max-width: 960px) {
-    .offering-toolbar {
+    .offering-review-toolbar .offering-toolbar-filters,
+    .offering-review-toolbar .offering-toolbar-selects {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      width: 100%;
+      gap: 12px;
+    }
+
+    .offering-search-field,
+    .offering-toolbar-period,
+    .offering-review-toolbar .offering-toolbar-selects {
+      grid-column: 1 / -1;
+      max-width: none;
+    }
+
+    .offering-review-toolbar .offering-compact-field {
+      min-width: 0;
+    }
+
+    .offering-review-toolbar :global(.calendar-filter .sr-only) {
+      position: static;
+      width: auto;
+      height: auto;
+      margin: 0;
+      overflow: visible;
+      clip: auto;
+      white-space: normal;
+    }
+
+    .offering-review-toolbar :global(.calendar-filter.compact .field) {
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .offering-review-toolbar :global(.calendar-filter.compact .eglise-select-trigger),
+    .offering-review-toolbar :global(.calendar-filter.compact input),
+    .offering-review-toolbar :global(.calendar-filter.compact .period-step-btn),
+    .offering-review-toolbar :global(.calendar-filter.compact .date-picker-trigger),
+    .offering-review-toolbar .offering-compact-field :global(.eglise-select-trigger),
+    .offering-search-field input {
+      min-height: 44px;
+      height: 44px;
+      font-size: 16px;
+    }
+
+    .offering-review-toolbar :global(.calendar-filter.compact .date-picker-trigger),
+    .offering-review-toolbar :global(.calendar-filter.compact .period-step-btn) {
+      min-width: 44px;
+      width: 44px;
+    }
+
+    .offering-review-toolbar :global(.calendar-filter.compact .current-period-action) {
+      min-height: 44px;
+    }
+
+    .offering-review-table colgroup {
+      display: none;
+    }
+
+    .offering-review-table tbody tr {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 16px;
+      padding: 16px;
+    }
+
+    .offering-review-table tbody th,
+    .offering-review-table tbody td {
+      display: block;
+      width: auto;
+      padding: 0;
+      border: 0;
+      white-space: normal;
+    }
+
+    .offering-review-table tbody th::before {
+      display: block;
+      color: var(--text-secondary);
+      content: attr(data-label);
+      font-size: 13px;
+    }
+
+    .offering-review-table .offering-row-trigger {
+      min-height: 44px;
+    }
+
+    .offering-review-table .offering-amount-cell {
+      text-align: right;
+    }
+  }
+
+  @media (max-width: 440px) {
+    .offering-review-toolbar .offering-toolbar-selects {
       grid-template-columns: minmax(0, 1fr);
     }
   }

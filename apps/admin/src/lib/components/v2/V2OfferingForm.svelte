@@ -125,6 +125,7 @@
       <div class="field">
         <label for="offering-amount">Amount (GHS)</label>
         <input
+          class="money-value"
           id="offering-amount"
           inputmode="decimal"
           type="text"
