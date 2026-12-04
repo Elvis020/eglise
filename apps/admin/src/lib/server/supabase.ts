@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { env } from '$env/dynamic/private';
-import type { RequestEvent } from '@sveltejs/kit';
+import type { Cookies } from '@sveltejs/kit';
 
 function requiredEnvironmentValue(name: keyof typeof env): string | null {
   const value = env[name]?.trim();
@@ -11,6 +11,16 @@ function requiredEnvironmentValue(name: keyof typeof env): string | null {
 
 export function isPrototypeAuthMode(): boolean {
   return requiredEnvironmentValue('EGLISE_AUTH_MODE') === 'prototype';
+}
+
+export function requiredGoogleSignInSecret(): string {
+  const secret = requiredEnvironmentValue('SUPABASE_SERVICE_ROLE_KEY');
+
+  if (!secret) {
+    throw new Error('Google sign-in configuration is incomplete.');
+  }
+
+  return secret;
 }
 
 export function isSupabaseAuthConfigured(): boolean {
@@ -27,7 +37,9 @@ export function isAuthenticationConfigurationValid(): boolean {
   return isPrototypeAuthMode() || isSupabaseAuthConfigured();
 }
 
-export function createSupabaseServerClient(event: RequestEvent): SupabaseClient | null {
+export function createSupabaseServerClient(event: {
+  cookies: Pick<Cookies, 'getAll' | 'set'>;
+}): SupabaseClient | null {
   if (isPrototypeAuthMode()) {
     return null;
   }
@@ -40,6 +52,7 @@ export function createSupabaseServerClient(event: RequestEvent): SupabaseClient 
   }
 
   return createServerClient(url, publishableKey, {
+    auth: { experimental: { appendPkceFlowIdToRedirects: true } },
     cookies: {
       getAll: () => event.cookies.getAll(),
       setAll: (cookies) => {

@@ -1,16 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isWorkspaceRole, type WorkspaceRole } from '$lib/access';
+import { isWorkspaceRole, normaliseWorkspaceRole, type WorkspaceRole } from '$lib/access';
 import { normaliseEmail, normaliseFullName } from '$lib/server/manual-invites';
 import { createSupabaseAdminClient } from '$lib/server/supabase';
-
-export const OAUTH_NEXT_COOKIE_NAME = 'eglise-oauth-next';
-export const OAUTH_NEXT_COOKIE_MAX_AGE = 10 * 60;
 
 export type GoogleLoginErrorCode =
   | 'unauthorized'
   | 'access_unavailable'
   | 'google_cancelled'
   | 'google_failed'
+  | 'google_restart'
+  | 'google_email_mismatch'
   | 'workspace_unavailable'
   | 'google_not_configured';
 
@@ -40,6 +39,8 @@ const googleLoginErrors: Record<GoogleLoginErrorCode, string> = {
     'This Google account does not have a role in this workspace yet. Ask the workspace owner to invite your email address.',
   google_cancelled: 'Google sign-in was cancelled. Try again when you are ready.',
   google_failed: 'We could not complete Google sign-in. Please try again.',
+  google_restart: 'Enter your email again to start Google sign-in.',
+  google_email_mismatch: 'Enter your email again and choose the matching Google account.',
   google_not_configured: 'Google sign-in is not configured yet.',
   unauthorized:
     'This Google account does not have a role in this workspace yet. Ask the workspace owner to invite your email address.',
@@ -162,7 +163,7 @@ export function deriveGoogleProfileFullName(user: GoogleAuthUser): string {
 export function buildLoginErrorRedirect(errorCode: GoogleLoginErrorCode, next: string): string {
   const params = new URLSearchParams({ error: errorCode });
 
-  if (next && next !== '/home-v2') {
+  if (next && next !== '/') {
     params.set('next', next);
   }
 
@@ -236,7 +237,7 @@ async function claimInviteFallback(
     return { status: 'no_invite' };
   }
 
-  const invitedRole = invite.role as WorkspaceRole;
+  const invitedRole = normaliseWorkspaceRole(invite.role as WorkspaceRole);
   const existing = memberships.find((row) => row.workspace_id === invite.workspace_id);
 
   if (existing && existing.revoked_at === null && isWorkspaceRole(existing.role)) {
@@ -247,7 +248,7 @@ async function claimInviteFallback(
       .eq('id', invite.id)
       .is('accepted_at', null);
 
-    return { role: existing.role, status: 'already_active' };
+    return { role: normaliseWorkspaceRole(existing.role), status: 'already_active' };
   }
 
   if (existing && existing.revoked_at !== null) {
@@ -331,7 +332,7 @@ async function claimInviteFallback(
       }
 
       if (conflictMembership.revoked_at === null && isWorkspaceRole(conflictMembership.role)) {
-        return { role: conflictMembership.role, status: 'already_active' };
+        return { role: normaliseWorkspaceRole(conflictMembership.role), status: 'already_active' };
       }
 
       return { status: 'unauthorized' };
@@ -387,7 +388,7 @@ async function claimGoogleWorkspaceInvite(
       (status === 'created' || status === 'reinstated' || status === 'already_active') &&
       isWorkspaceRole(role)
     ) {
-      return { role, status };
+      return { role: normaliseWorkspaceRole(role), status };
     }
 
     if (status === 'no_invite') {
@@ -433,13 +434,17 @@ export async function ensureGoogleWorkspaceAccess(
 
   const rows: MembershipRow[] = Array.isArray(memberships) ? (memberships as MembershipRow[]) : [];
 
-  // Existing active members keep their exact role without modification.
+  // Existing active memberships remain unchanged in storage.
   const activeMembership = rows.find((row) => row.revoked_at === null && isWorkspaceRole(row.role));
 
   if (activeMembership) {
     await upsertProfile(admin, user);
 
-    return { ok: true, provisioned: false, role: activeMembership.role as WorkspaceRole };
+    return {
+      ok: true,
+      provisioned: false,
+      role: normaliseWorkspaceRole(activeMembership.role as WorkspaceRole)
+    };
   }
 
   // Invited emails receive the role assigned to them when they sign in with Google.

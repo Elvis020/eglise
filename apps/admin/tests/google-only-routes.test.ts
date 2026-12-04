@@ -33,8 +33,8 @@ describe('Google-only auth routes and hooks', () => {
     vi.clearAllMocks();
   });
 
-  it('exposes no password form action on /login and flags 401 unauthorized state', () => {
-    expect('actions' in loginServer).toBe(false);
+  it('exposes only the Google form action on /login and flags 401 unauthorized state', () => {
+    expect(Object.keys(loginServer.actions)).toEqual(['google']);
 
     const headers: Record<string, string> = {};
     const result = loginServer.load({
@@ -208,7 +208,7 @@ describe('Google-only auth routes and hooks', () => {
     const formData = new FormData();
 
     formData.set('email', '  New.Member@Gmail.com ');
-    formData.set('role', 'people_editor');
+    formData.set('role', 'facilitator');
 
     const result = await settingsActions.invite({
       locals: {
@@ -226,14 +226,66 @@ describe('Google-only auth routes and hooks', () => {
       expect.objectContaining({
         candidate_workspace_id: '11111111-1111-4111-8111-111111111111',
         invited_email: 'new.member@gmail.com',
-        invited_role: 'people_editor'
+        invited_role: 'facilitator'
       })
     );
     expect(result).toEqual({
-      accessMessage: 'Invited new.member@gmail.com as People editor.',
+      accessMessage: 'Invited new.member@gmail.com as Facilitator.',
       invitationId: '22222222-2222-4222-8222-222222222222',
       invitedEmail: 'new.member@gmail.com',
-      invitedRole: 'People editor'
+      invitedRole: 'Facilitator'
     });
   });
+
+  it.each([
+    ['changeRole', 'userId', 'change_workspace_member_role'],
+    ['changeInvitationRole', 'invitationId', 'change_workspace_invite_role']
+  ] as const)(
+    'persists canonical roles through %s and rejects legacy assignments',
+    async (action, idField, rpcName) => {
+      const rpc = vi.fn().mockResolvedValue({ error: null });
+      const supabase = {
+        from: vi.fn().mockReturnValue({
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                is: () => ({
+                  order: () => ({
+                    limit: () => ({
+                      maybeSingle: vi.fn().mockResolvedValue({
+                        data: { workspace: { id: '11111111-1111-4111-8111-111111111111' } },
+                        error: null
+                      })
+                    })
+                  })
+                })
+              })
+            })
+          })
+        }),
+        rpc
+      };
+      const formData = new FormData();
+
+      formData.set(idField, '22222222-2222-4222-8222-222222222222');
+      formData.set('role', 'school_facilitator');
+
+      const event = () =>
+        ({
+          locals: { supabase, user: { id: 'owner-1' } },
+          request: new Request('https://eglise.test/settings', { body: formData, method: 'POST' })
+        }) as never;
+
+      await settingsActions[action](event());
+      expect(rpc).toHaveBeenCalledWith(
+        rpcName,
+        expect.objectContaining({ next_role: 'school_facilitator' })
+      );
+
+      rpc.mockClear();
+      formData.set('role', 'people_editor');
+      expect(await settingsActions[action](event())).toMatchObject({ status: 400 });
+      expect(rpc).not.toHaveBeenCalled();
+    }
+  );
 });
