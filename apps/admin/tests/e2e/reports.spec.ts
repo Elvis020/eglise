@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
 test('adds a visitor, checks them in and carries the calendar filter into a PDF report', async ({
   page
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/attendance/sample-sunday-service');
   await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
   const attendeePagination = page.locator('.attendance-person-results + .directory-pagination');
@@ -31,20 +31,20 @@ test('adds a visitor, checks them in and carries the calendar filter into a PDF 
   await page.getByRole('searchbox', { name: 'Find a person' }).fill('');
   await expect(attendeePagination).toBeVisible();
   await page.getByRole('button', { name: 'Add person and check in' }).click();
-  await page.getByLabel('Full name').fill('Mobile Visitor');
+  await page.getByLabel('Full name').fill('Report Visitor');
   await page.getByRole('button', { name: 'Save and check in' }).click();
   await expect(page.locator('#phone-error')).not.toBeEmpty();
   await page.getByLabel('Phone number').fill('024 555 0199');
   await page.getByRole('button', { name: 'Save and check in' }).click();
   await expect(page.getByRole('button', { name: 'Undo check-in', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Attendance', exact: true }).click();
+  await page.locator('.sidebar').getByRole('link', { name: 'Attendance', exact: true }).click();
   await page.getByLabel('Date within period', { exact: true }).fill('05/10/2026');
   await page.getByLabel('Date within period', { exact: true }).press('Tab');
   await page.getByRole('link', { name: /Total attendance/ }).click();
   await expect(page).toHaveURL(/reports\?period=month&date=2026-10-05/);
   await page.getByRole('link', { name: /View report for Sunday service/ }).click();
   await expect(page).toHaveURL(/reports\/sample-sunday-service\?period=month&date=2026-10-05/);
-  await expect(page.getByText('Mobile Visitor', { exact: true })).toBeVisible();
+  await expect(page.getByText('Report Visitor', { exact: true })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/reports\?period=month&date=2026-10-05/);
   const downloadPromise = page.waitForEvent('download');
@@ -61,25 +61,18 @@ test('adds a visitor, checks them in and carries the calendar filter into a PDF 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true
   );
-  await page.screenshot({ path: 'test-results/attendance-mobile.png', fullPage: true });
+  await page.screenshot({ path: 'test-results/attendance-desktop.png', fullPage: true });
 });
 
-test('keeps quick navigation on forms and uses browser history', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/people');
-  const quick = page.getByRole('navigation', { name: 'Mobile quick navigation' });
-
-  await quick.getByRole('link', { name: 'Settings' }).click();
+test('uses browser history when navigating from the sidebar', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/people?view=classic');
+  await page.locator('.sidebar').getByRole('link', { name: 'Church settings' }).click();
   await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   await page.goBack();
-  await expect(page).toHaveURL(/\/people$/);
-  await quick.getByRole('button', { name: 'Menu', exact: true }).click();
-  await expect(quick).toBeHidden();
-  await page.getByRole('button', { name: 'Close application navigation' }).click();
-  await expect(quick).toBeVisible();
+  await expect(page).toHaveURL(/\/people\?view=classic$/);
   await page.getByRole('link', { name: 'Add person', exact: true }).click();
-  await expect(quick).toBeVisible();
+  await expect(page).toHaveURL(/\/people\/add/);
 });
 
 test('returns to the current calendar period with a text action after Next', async ({ page }) => {
@@ -114,7 +107,7 @@ test('returns to the current calendar period with a text action after Next', asy
   await expect(currentYear).toBeHidden();
   await expect(next).toBeFocused();
 
-  await page.setViewportSize({ width: 320, height: 730 });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/reports?period=week&date=2026-11-24#report-events');
   await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
 
@@ -135,9 +128,8 @@ test('offers an in-app create event action when the open register is empty', asy
 
   await expect(openEvents.getByText(/No open events/)).toBeVisible();
   await expect(create).toHaveClass(/button/);
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await expect(create).toBeVisible();
-  expect((await create.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await create.click();
   await expect(page).toHaveURL(/\/attendance\/new/);
 });
@@ -197,52 +189,24 @@ test('paginates completed attendance events and keeps the table row a native eve
   await expect(page).toHaveURL(new RegExp(`${eventHref}$`));
 });
 
-test('keeps mobile navigation and the same document during workspace navigation', async ({
-  page
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/people');
+test('keeps the same document during workspace navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/people?view=classic');
   await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
-  let release: () => void = () => undefined;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
   let documentRequests = 0;
 
   page.on('request', (request) => {
     if (request.resourceType() === 'document') documentRequests += 1;
   });
+  const sidebar = page.locator('.sidebar');
 
-  await page.route('**/settings/__data.json*', async (route) => {
-    await gate;
-    await route.continue();
-  });
-  const quick = page.getByRole('navigation', { name: 'Mobile quick navigation' });
-  const navigation = quick.getByRole('link', { name: 'Settings' }).click();
-
-  try {
-    await expect(page.locator('.route-skeleton-navigation')).toBeInViewport();
-    await expect(page.getByRole('heading', { name: 'People directory' })).toBeHidden();
-    await expect(quick).toBeInViewport();
-  } finally {
-    release();
-  }
-  await navigation;
+  await sidebar.getByRole('link', { name: 'Church settings' }).click();
   await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.locator('.route-skeleton-navigation')).toHaveCount(0);
-  await expect(quick.getByRole('link', { name: 'Settings' })).toHaveCSS(
-    'text-decoration-line',
-    'none'
-  );
-  await quick.getByRole('link', { name: 'Home' }).click();
-  await expect(page).toHaveURL(/\/people$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/people\?view=classic$/);
   await page.getByRole('link', { name: 'Open Ama Owusu' }).click();
   await expect(page).toHaveURL(/\/people\/ama-owusu$/);
-  await quick.getByRole('button', { name: 'Menu' }).click();
-  await page
-    .getByRole('dialog', { name: 'Navigate' })
-    .getByRole('link', { name: 'Reports', exact: true })
-    .click();
+  await sidebar.getByRole('link', { name: 'Reports', exact: true }).click();
   await expect(page).toHaveURL(/\/reports$/);
   expect(documentRequests).toBe(0);
 });
@@ -267,7 +231,7 @@ test('animates committed route changes and respects reduced motion', async ({ pa
       return animate.call(this, keyframes, options);
     };
   });
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
   await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
 
   const html = page.locator('html');
@@ -362,17 +326,10 @@ test('paginates report events, preserves the report page, and keeps the PDF peri
     true
   );
 
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(attendeePagination).toBeVisible();
-  await expect(attendeeTable.locator('tbody tr')).toHaveCount(5);
-  const mobileRow = attendeeTable.locator('tbody tr').first();
-
-  expect((await mobileRow.locator('th').boundingBox())!.width).toBeCloseTo(
-    (await mobileRow.boundingBox())!.width,
-    0
-  );
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 960, height: 844 });
+  await expect(page.getByRole('dialog', { name: 'Desktop required' })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(attendeePagination.locator('[aria-current="page"]')).toHaveText(/2 \/ /);
 
   await page
     .getByRole('navigation', { name: 'Breadcrumb' })
@@ -407,21 +364,9 @@ test('paginates report events, preserves the report page, and keeps the PDF peri
   await page.goBack();
   await expect(page).toHaveURL(/\/reports\?period=year&date=2026-11-28&page=2/);
 
-  await page.setViewportSize({ width: 320, height: 568 });
-
   const previous = pagination.getByRole('button', { name: 'Previous' });
-  const next = pagination.getByRole('button', { name: 'Next' });
 
   await expect(pagination.getByText('9–16 of 19')).toBeVisible();
-  expect((await pagination.boundingBox())!.width).toBeCloseTo((await frame.boundingBox())!.width);
-
-  for (const button of [previous, next]) {
-    const bounds = (await button.boundingBox())!;
-
-    expect(bounds.width).toBeGreaterThanOrEqual(44);
-    expect(bounds.height).toBeGreaterThanOrEqual(44);
-  }
-
   await previous.click();
   await expect(pagination.getByText('1–8 of 19')).toBeVisible();
   await expect(previous).toBeDisabled();
@@ -498,28 +443,17 @@ test.describe('desktop with classic scrollbars', () => {
   });
 });
 
-test('keeps mobile check-in results within easy reach and available for immediate correction', async ({
-  page
-}) => {
-  await page.setViewportSize({ width: 320, height: 740 });
+test('keeps check-in results available for immediate correction', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/attendance/sample-sunday-service');
   await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
   const search = page.getByRole('searchbox', { name: 'Find a person' });
-  const filterToggle = page.getByRole('button', { name: 'Filter by first letter', exact: true });
   const initials = page.getByRole('group', { name: 'Filter people by first letter' });
 
-  await expect(initials).toBeHidden();
-  await filterToggle.click();
   await expect(initials).toBeVisible();
-  await filterToggle.click();
-  await expect(initials).toBeHidden();
 
   await search.fill('No matching person');
-  const clear = page.getByRole('button', { name: 'Clear search', exact: true });
-
-  expect((await clear.boundingBox())!.width).toBeGreaterThanOrEqual(44);
-  await clear.click();
-  await expect(search).toBeFocused();
+  await search.fill('');
   await expect(search).toHaveValue('');
 
   await search.fill('Owusu');
@@ -532,7 +466,6 @@ test('keeps mobile check-in results within easy reach and available for immediat
 
   const checkIn = result.getByRole('button', { name: 'Check in', exact: true });
 
-  expect((await checkIn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await checkIn.click();
   await expect(search).toHaveValue('Owusu');
   await result.getByRole('button', { name: 'Undo check-in', exact: true }).click();

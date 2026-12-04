@@ -12,7 +12,7 @@
   const description = $derived(
     isNotFound
       ? 'The address may be out of date, or the page may have moved.'
-      : 'Try returning to the People directory and continue from there.'
+      : 'Try returning to your workspace and continue from there.'
   );
 </script>
 
@@ -30,9 +30,9 @@
     <h1 id="not-found-title">{title}</h1>
     <p class="page-intro">{description}</p>
 
-    <a class="button primary not-found-action" href="/people">
+    <a class="button primary not-found-action" href="/">
       <IconArrowLeft aria-hidden="true" size={18} stroke={2} />
-      Return to People directory
+      Return to workspace
     </a>
   </section>
 </main>

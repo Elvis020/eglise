@@ -11,7 +11,7 @@ The public stakeholder site is editorial. The application shares its warmth and 
 ## Product constraints
 
 - **Editorial minimalism:** Use calm hierarchy, purposeful whitespace, restrained colour, and a small number of clearly grouped actions. Minimalism must make work easier to scan; it must never hide essential context, validation, or recovery actions.
-- **Inclusive device baseline:** Design for ordinary Android phones, older phones, tablets, and desktops—not only recent iPhones or high-end devices. Functional workflows must remain legible, touch-friendly, and efficient on small or lower-powered screens.
+- **Desktop workspace baseline:** At viewport widths of 960px and below, show the desktop-required notice instead of application workflows. At 961px and above, restore the existing workspace without clearing in-progress work. Keep the notice readable on ordinary phones and tablets.
 - **Unreliable-network baseline:** Assume some staff will work with slow, intermittent, or expensive connections. Keep pages and assets lightweight, avoid unnecessary remote dependencies and large media, make loading and retry states clear, and never make animation or a permanently available connection the only way to complete or understand a task.
 
 ## Foundations
@@ -49,7 +49,8 @@ Use the existing system-first type stack so the prototype does not depend on rem
 ```
 
 - **Target UI font:** Avenir Next. Use it for navigation, forms, tables, buttons, feedback, and all data-bearing surfaces. Avenir, Segoe UI, and the system sans-serif are intentional fallbacks.
-- **Target display font:** Iowan Old Style. Use it only for page titles and occasional section headings. Palatino, Book Antiqua, and Georgia are intentional fallbacks.
+- Monetary amounts use the Mid-Week service report’s display typeface at regular weight (400). Apply the shared `.money-value` style to totals, line items, and amount inputs across roles.
+- **Target display font:** Iowan Old Style. Use it for page titles, occasional section headings, KPI figures, and monetary amounts. Palatino, Book Antiqua, and Georgia are intentional fallbacks.
 - Do not use the display face for labels, controls, dense lists, or data tables.
 - Default body size is 16px (`--text-base`) with a comfortable line height.
 - Standardised type scale tokens in `app.css`:

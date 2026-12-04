@@ -71,24 +71,6 @@ test('creates a prototype administrator, preserves the workspace, and logs out',
   await expect(page.locator('#application-sidebar')).toContainText('Ama Owusu');
 });
 
-test('keeps the authentication flow usable on a narrow screen', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/login');
-
-  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
-  await expect(page.getByText('Administrator access', { exact: true })).toBeVisible();
-  await expect(page.getByText('Sign in to manage people and membership.')).toBeVisible();
-  await expect(page.getByText('Your password is not checked or stored.')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Create one' })).toHaveCSS('min-height', '44px');
-
-  const layout = await page.evaluate(() => ({
-    documentWidth: document.documentElement.scrollWidth,
-    viewportWidth: document.documentElement.clientWidth
-  }));
-
-  expect(layout.documentWidth).toBe(layout.viewportWidth);
-});
-
 test('keeps authentication validation beneath the affected field', async ({ page }) => {
   await page.goto('/login');
 

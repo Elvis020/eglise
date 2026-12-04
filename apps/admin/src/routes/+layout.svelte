@@ -41,7 +41,7 @@
     type FeedbackContext
   } from '$lib/feedback';
   import { showErrorToast } from '$lib/toast';
-  import { canUsePeopleCapability } from '$lib/access';
+  import { buildPeopleAccess, canUsePeopleCapability, isAssignedWorkspaceRole } from '$lib/access';
   import { createHostedDirectorySampleData, createLargeDemoData } from '$lib/demo-data';
   import {
     attendanceEvents,
@@ -68,11 +68,15 @@
   import {
     activeV2Role,
     allV2Roles,
+    canRecordV2Offerings,
+    canViewAllV2Feedback,
     getV2RoleMeta,
     initialiseActiveV2Role,
     setActiveV2Role,
     v2NavigationGroupsForRole,
-    type V2Role
+    v2LandingHref,
+    type V2Role,
+    type V2RoleScope
   } from '$lib/v2-roles';
   import V2SidebarFooter from '$lib/components/v2/V2SidebarFooter.svelte';
 
@@ -93,6 +97,7 @@
   let loadedStudyScope: string | undefined;
   let loadedPeopleScope: string | undefined;
   let seededPeopleActivityScope: string | undefined;
+  let loadedV2RoleScope = $state<string | undefined>();
 
   const isAuthenticationRoute = $derived(
     page.url.pathname === '/login' || page.url.pathname === '/signup'
@@ -107,11 +112,18 @@
   const skeletonDestination = $derived.by(() => {
     const target = navigating.to;
 
+    if (!routeProgressVisible || !target?.route.id) {
+      return null;
+    }
+
+    // Keep the current table in place while its filters or page number change.
+    const detailParameters = ['thread', 'compose', 'cohort', 'guide', 'notice'];
+
     if (
-      !routeProgressVisible ||
-      !requiresAuthentication ||
-      !target?.route.id ||
-      target.url.pathname === page.url.pathname
+      target.url.pathname === page.url.pathname &&
+      !detailParameters.some(
+        (key) => target.url.searchParams.get(key) !== page.url.searchParams.get(key)
+      )
     ) {
       return null;
     }
@@ -119,9 +131,6 @@
     if (
       target.route.id === '/' ||
       target.route.id === '/planned/[module]' ||
-      target.route.id === '/offline' ||
-      target.route.id === '/login' ||
-      target.route.id === '/signup' ||
       target.route.id === '/accept-invite' ||
       target.route.id === '/forgot-password' ||
       target.route.id.startsWith('/auth/')
@@ -129,26 +138,54 @@
       return null;
     }
 
-    return target.route.id;
+    return target.url;
   });
+  const destinationIsAuth = $derived(
+    skeletonDestination?.pathname === '/login' || skeletonDestination?.pathname === '/signup'
+  );
+  const standaloneSkeleton = $derived(
+    isAuthenticationRoute || isErrorRoute || destinationIsAuth ? skeletonDestination : null
+  );
   const usesSupabaseAuth = $derived(data.authMode === 'supabase');
   const signedIn = $derived(usesSupabaseAuth ? data.user !== null : $prototypeSession.signedIn);
-  const canAccessSettings = $derived(
-    !usesSupabaseAuth ||
-      data.workspace?.role === 'owner' ||
-      data.workspace?.role === 'people_administrator'
+  const v2RoleScope = $derived<V2RoleScope | null>(
+    usesSupabaseAuth
+      ? data.user && data.workspace
+        ? {
+            authMode: 'supabase',
+            userId: data.user.id,
+            workspaceId: data.workspace.id,
+            workspaceRole: data.workspace.role
+          }
+        : null
+      : { authMode: 'prototype' }
   );
+  const v2RoleScopeKey = $derived(
+    v2RoleScope
+      ? v2RoleScope.authMode === 'prototype'
+        ? 'prototype'
+        : `${v2RoleScope.userId}:${v2RoleScope.workspaceId}:${v2RoleScope.workspaceRole}`
+      : undefined
+  );
+  const roleReady = $derived(
+    sessionReady && v2RoleScopeKey !== undefined && loadedV2RoleScope === v2RoleScopeKey
+  );
+  const isHomeV2Route = $derived(isV2Path(page.url.pathname));
+  const waitingForWorkspace = $derived(
+    requiresAuthentication &&
+      ((!usesSupabaseAuth && (!sessionReady || !signedIn)) ||
+        (isHomeV2Route && (!roleReady || !signedIn)))
+  );
+  const canAccessSettings = $derived(!usesSupabaseAuth || data.workspace?.role === 'owner');
   const canManageStudy = $derived(
     signedIn &&
-      (!usesSupabaseAuth ||
-        data.workspace?.role === 'owner' ||
-        data.workspace?.role === 'people_administrator')
+      (!usesSupabaseAuth || data.workspace?.role === 'owner' || data.workspace?.role === 'admin')
   );
   const studyScopeKey = $derived(
     `${usesSupabaseAuth ? 'signed-in' : 'prototype'}:${signedIn}:${data.user?.id ?? $prototypeSession.administrator?.email ?? ''}:${data.workspace?.id ?? ''}:${canManageStudy}`
   );
   const peopleScopeKey = $derived(
-    `${usesSupabaseAuth ? 'signed-in' : 'prototype'}:${signedIn}:${data.user?.id ?? $prototypeSession.administrator?.email ?? ''}:${data.workspace?.id ?? ''}`
+    `${usesSupabaseAuth ? 'signed-in' : 'prototype'}:${signedIn}:${data.user?.id ?? $prototypeSession.administrator?.email ?? ''}:${data.workspace?.id ?? ''}:${data.workspace?.role ?? ''}`
   );
   const churchName = $derived(
     usesSupabaseAuth ? (data.workspace?.name ?? 'Eglise') : $prototypeSession.churchName
@@ -169,13 +206,23 @@
       ? data.user?.name || 'Church administrator'
       : ($prototypeSession.administrator?.name ?? 'Church administrator'),
     canResolve:
-      !usesSupabaseAuth ||
-      data.workspace?.role === 'owner' ||
-      data.workspace?.role === 'people_administrator'
+      !usesSupabaseAuth || data.workspace?.role === 'owner' || data.workspace?.role === 'admin'
   });
   const feedbackSource = $derived(feedbackSourceForPath(page.url.pathname));
+  const isOwnerWorkspace = $derived(isHomeV2Route && $activeV2Role === 'owner');
+  const ownerHome = getV2RoleMeta('owner').defaultHref;
+  const mobileHomeHref = $derived(
+    isHomeV2Route && v2RoleScope
+      ? isOwnerWorkspace
+        ? ownerHome
+        : v2LandingHref(v2RoleScope, $activeV2Role)
+      : '/people'
+  );
   const isMobileDrawerRouteActive = $derived(
-    page.url.pathname.startsWith('/attendance') ||
+    (isOwnerWorkspace &&
+      page.url.pathname !== ownerHome &&
+      !['/home-v2/settings', '/home-v2/feedback'].includes(page.url.pathname)) ||
+      page.url.pathname.startsWith('/attendance') ||
       page.url.pathname.startsWith('/reports') ||
       page.url.pathname.startsWith('/welfare') ||
       page.url.pathname.startsWith('/bible-study') ||
@@ -184,9 +231,14 @@
       page.url.pathname.startsWith('/announcements') ||
       page.url.pathname.startsWith('/workspace')
   );
-  const isHomeV2Route = $derived(isV2Path(page.url.pathname));
   const feedbackUnreadOptions = $derived(isHomeV2Route ? { viewerRole: $activeV2Role } : undefined);
-  const availableV2Roles = $derived<V2Role[]>(canAccessSettings ? allV2Roles : ['facilitator']);
+  const availableV2Roles = $derived<V2Role[]>(
+    v2RoleScope?.authMode === 'supabase' && isAssignedWorkspaceRole(v2RoleScope.workspaceRole)
+      ? [$activeV2Role]
+      : canAccessSettings
+        ? allV2Roles
+        : ['facilitator']
+  );
   const activeV2RoleMeta = $derived(getV2RoleMeta($activeV2Role));
   const roleV2NavigationGroups = $derived(v2NavigationGroupsForRole($activeV2Role));
   const effectiveCanAccessSettings = $derived(
@@ -239,7 +291,9 @@
   function handleV2RoleChange(nextRole: V2Role): void {
     const meta = getV2RoleMeta(nextRole);
 
-    setActiveV2Role(nextRole);
+    if (!v2RoleScope) return;
+
+    setActiveV2Role(nextRole, v2RoleScope);
     void goto(meta.defaultHref);
   }
 
@@ -307,7 +361,7 @@
             items: [
               {
                 active: page.url.pathname.startsWith('/people'),
-                href: '/people',
+                href: '/people?view=classic',
                 icon: IconUsersGroup,
                 label: 'People & Membership'
               },
@@ -365,6 +419,7 @@
   async function refreshFeedbackPresence(): Promise<void> {
     if (
       !sessionReady ||
+      (isHomeV2Route && !roleReady) ||
       !signedIn ||
       isAuthenticationRoute ||
       isErrorRoute ||
@@ -533,7 +588,9 @@
       !usesSupabaseAuth ||
       (data.workspace !== null &&
         data.workspace !== undefined &&
-        canUsePeopleCapability(data.workspace.role, 'edit')),
+        (canUsePeopleCapability(data.workspace.role, 'edit') ||
+          data.workspace.role === 'facilitator' ||
+          data.workspace.role === 'school_facilitator')),
     onLoaded: (directory) => {
       const scope = peopleScopeKey;
 
@@ -565,7 +622,6 @@
   });
 
   onMount(() => {
-    initialiseActiveV2Role();
     if (!usesSupabaseAuth) {
       initialisePrototypeSession();
     }
@@ -609,6 +665,19 @@
   $effect(() => {
     if (!sessionReady) return;
 
+    let restoredRole = $activeV2Role;
+
+    if (v2RoleScope) {
+      const scope = v2RoleScopeKey;
+
+      if (loadedV2RoleScope !== scope) {
+        restoredRole = initialiseActiveV2Role(v2RoleScope);
+        loadedV2RoleScope = scope;
+      }
+    } else {
+      loadedV2RoleScope = undefined;
+    }
+
     if (!usesSupabaseAuth && isAuthenticationRoute && page.url.searchParams.get('logout') === '1') {
       signOutPrototypeAdministrator();
       void goto('/login', { replaceState: true });
@@ -622,8 +691,21 @@
       return;
     }
 
+    if (signedIn && !v2RoleScope) return;
+
     if (isAuthenticationRoute && signedIn && !allowsSignedInAccess) {
-      void goto('/home-v2', { replaceState: true });
+      const next =
+        usesSupabaseAuth && typeof page.data.next === 'string' ? page.data.next : '/home-v2';
+
+      void goto(next, { replaceState: true });
+
+      return;
+    }
+
+    if (page.url.pathname === '/' && signedIn) {
+      const destination = v2RoleScope ? v2LandingHref(v2RoleScope, restoredRole) : '/home-v2';
+
+      void goto(destination, { replaceState: true });
     }
   });
 
@@ -677,7 +759,12 @@
     const workspaceId = feedbackContext.workspaceId;
     const userId = feedbackContext.userId;
     const roleScope = feedbackUnreadOptions?.viewerRole ?? 'v1';
-    const canRefresh = sessionReady && signedIn && !isAuthenticationRoute && !isErrorRoute;
+    const canRefresh =
+      sessionReady &&
+      signedIn &&
+      (!isHomeV2Route || roleReady) &&
+      !isAuthenticationRoute &&
+      !isErrorRoute;
     const scope = `${workspaceId}:${userId}:${roleScope}`;
     const seedMatches =
       usesSupabaseAuth &&
@@ -723,7 +810,25 @@
   <title>{churchName} | People &amp; Membership</title>
 </svelte:head>
 
-<a class="skip-link" href="#main-content">Skip to main content</a>
+{#snippet navigationLoader(destination: URL)}
+  <PageSkeleton
+    routeId={destination.pathname}
+    routePattern={navigating.to?.route.id ?? undefined}
+    search={destination.search}
+    role={$activeV2Role}
+    canEditPeople={Boolean(buildPeopleAccess(data.authMode, data.workspace?.role)?.canEdit)}
+    canRecordOfferings={canRecordV2Offerings($activeV2Role, data.authMode, data.workspace?.role)}
+    showRoleColumn={destination.pathname === '/home-v2/feedback' &&
+      canViewAllV2Feedback($activeV2Role)}
+    navigation
+  />
+{/snippet}
+
+<a
+  class="skip-link"
+  href={standaloneSkeleton || waitingForWorkspace ? '#loading-content' : '#main-content'}
+  >Skip to main content</a
+>
 
 {#if routeProgressVisible}
   {#if !skeletonDestination}
@@ -733,16 +838,33 @@
 {/if}
 
 {#if isAuthenticationRoute || isErrorRoute}
-  {@render children()}
-{:else}
-  <div class:sidebar-collapsed={sidebarCollapsed} class="app-shell">
+  <div hidden={Boolean(skeletonDestination)}>{@render children()}</div>
+{:else if waitingForWorkspace && !standaloneSkeleton}
+  <div class="app-shell" class:sidebar-collapsed={sidebarCollapsed}>
+    <aside class="sidebar" class:sidebar-compact={isHomeV2Route} aria-hidden="true">
+      <div class="sidebar-header"><span class="brand"><EgliseChurchMark /></span></div>
+      <div class="loading-nav">
+        {#each [1, 2, 3, 4] as row (row)}<span></span>{/each}
+      </div>
+    </aside>
+    <main id="loading-content" class="content" tabindex="-1">
+      <PageSkeleton
+        routeId={page.url.pathname}
+        routePattern={page.route.id ?? undefined}
+        search={page.url.search}
+        role={isAssignedWorkspaceRole(data.workspace?.role) ? data.workspace.role : undefined}
+      />
+    </main>
+  </div>
+{:else if !waitingForWorkspace}
+  <div
+    class:sidebar-collapsed={sidebarCollapsed}
+    class="app-shell"
+    style:display={destinationIsAuth ? 'none' : undefined}
+  >
     <header class="mobile-topbar">
       <div class="mobile-context">
-        <a
-          class="mobile-brand"
-          href={isHomeV2Route ? '/home-v2' : '/people'}
-          aria-label={`${churchName} home`}
-        >
+        <a class="mobile-brand" href={mobileHomeHref} aria-label={`${churchName} home`}>
           <EgliseChurchMark />
           <span class="mobile-church-name" title={churchName}>{churchName}</span>
         </a>
@@ -758,11 +880,7 @@
       aria-label="Application navigation"
     >
       <div class="sidebar-header">
-        <a
-          class="brand"
-          href={isHomeV2Route ? '/home-v2' : '/people'}
-          aria-label={`${churchName} People and Membership`}
-        >
+        <a class="brand" href={mobileHomeHref} aria-label={`${churchName} People and Membership`}>
           <EgliseChurchMark />
           <span class="brand-label" title={churchName}>{churchName}</span>
         </a>
@@ -838,7 +956,7 @@
                       aria-label="People and Membership"
                       class="nav-link"
                       class:active={page.url.pathname.startsWith('/people')}
-                      href="/people"
+                      href="/people?view=classic"
                     >
                       <IconUsersGroup aria-hidden="true" size={21} stroke={1.8} />
                       <span class="nav-copy">People &amp; Membership</span>
@@ -945,10 +1063,10 @@
     >
       <a
         class="mobile-quick-home"
-        href={isHomeV2Route ? '/home-v2' : '/people'}
+        href={mobileHomeHref}
         aria-current={page.url.pathname === '/people' ||
         page.url.pathname.startsWith('/people/') ||
-        isHomeV2Route
+        (isHomeV2Route && page.url.pathname === mobileHomeHref)
           ? 'page'
           : undefined}
       >
@@ -985,8 +1103,8 @@
       <div class="content-motif" aria-hidden="true"></div>
 
       {@render children()}
-      {#if skeletonDestination}
-        <PageSkeleton routeId={skeletonDestination} navigation />
+      {#if skeletonDestination && !destinationIsAuth}
+        {@render navigationLoader(skeletonDestination)}
       {/if}
     </main>
 
@@ -1004,6 +1122,30 @@
   </div>
 {/if}
 
+{#if standaloneSkeleton}
+  <main id="loading-content" tabindex="-1" class:standalone-workspace={!destinationIsAuth}>
+    {@render navigationLoader(standaloneSkeleton)}
+  </main>
+{/if}
+
 {#if !isErrorRoute}
   <AppToaster />
 {/if}
+
+<style>
+  .loading-nav {
+    display: grid;
+    gap: 20px;
+    padding: 0 12px;
+  }
+  .loading-nav span {
+    background: currentColor;
+    opacity: 0.15;
+    border-radius: 6px;
+    height: 12px;
+    width: 65%;
+  }
+  .standalone-workspace {
+    padding: 24px clamp(16px, 4vw, 56px);
+  }
+</style>

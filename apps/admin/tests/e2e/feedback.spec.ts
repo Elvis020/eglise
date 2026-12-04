@@ -87,13 +87,12 @@ async function seedFeedbackInbox(page: Page, count = 11): Promise<void> {
 test('opens a dedicated Feedback page and restores an inbox draft across navigation and reload', async ({
   page
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/welfare');
-  const header = page.locator('.mobile-topbar');
+  const header = page.locator('.sidebar');
   const launcher = header.getByRole('link', { name: 'Feedback', exact: true });
 
   await expect(launcher).toHaveAttribute('href', '/feedback?source=welfare');
-  expect((await launcher.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await launcher.click();
   await expect(page.getByRole('heading', { name: 'Feedback', level: 1 })).toBeVisible();
   await expect(page.getByTestId('feedback-workspace')).toBeVisible();
@@ -109,10 +108,6 @@ test('opens a dedicated Feedback page and restores an inbox draft across navigat
   const subject = page.getByLabel('Subject');
   const message = page.getByLabel('Message');
 
-  const compose = page.locator('.feedback-form');
-
-  await expect(compose).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await expect(compose).toHaveCSS('padding-inline-start', '0px');
   await expect(message).toHaveCSS('resize', 'none');
   await subject.fill('Suggestions for the welfare form');
   await message.fill('The amount list could be easier to scan.');
@@ -122,16 +117,12 @@ test('opens a dedicated Feedback page and restores an inbox draft across navigat
   await expect(page.getByRole('button', { name: 'New feedback' })).toBeVisible();
   await page.goForward();
   await expect(subject).toHaveValue('Suggestions for the welfare form');
-  await page.screenshot({ path: 'test-results/feedback-compose-390.png' });
+  await page.screenshot({ path: 'test-results/feedback-compose-desktop.png' });
   await page.getByRole('button', { name: 'Send feedback', exact: true }).click();
   await expect(page.getByRole('link', { name: /Suggestions for the welfare form/ })).toBeVisible();
 });
 
-for (const viewport of [
-  { width: 320, height: 568 },
-  { width: 390, height: 844 },
-  { width: 1280, height: 720 }
-]) {
+for (const viewport of [{ width: 1280, height: 720 }]) {
   test(`centres the first-use feedback empty state at ${viewport.width}x${viewport.height}`, async ({
     page
   }) => {
@@ -171,43 +162,29 @@ for (const viewport of [
   });
 }
 
-for (const width of [320, 960]) {
-  test(`respects unsaved changes when following Feedback from the drawer at ${width}px`, async ({
-    page
-  }) => {
-    await page.setViewportSize({ width, height: 844 });
-    await page.goto('/welfare/new?from=pilot#entry');
-    await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
-    const name = page.getByLabel('Support name');
-    const menu = page.getByRole('button', { name: 'Menu', exact: true });
-    const feedback = page
-      .getByRole('dialog', { name: 'Navigate' })
-      .getByRole('link', { name: 'Feedback', exact: true });
-    const confirmation = page.getByRole('dialog', { name: 'Leave without saving?' });
+test('respects unsaved changes when following Feedback from the sidebar', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/welfare/new?from=pilot#entry');
+  const name = page.getByLabel('Support name');
+  const feedback = page.locator('.sidebar').getByRole('link', { name: 'Feedback', exact: true });
+  const confirmation = page.getByRole('dialog', { name: 'Leave without saving?' });
 
-    await name.fill('Immediate food support');
-    await menu.click();
-    await feedback.click();
-    await confirmation.getByRole('button', { name: 'Keep editing' }).click();
-    await expect(page).toHaveURL(/\/welfare\/new\?from=pilot#entry$/);
-    await expect(name).toHaveValue('Immediate food support');
-    await expect(menu).toBeFocused();
-    await menu.click();
-    await feedback.click();
-    await confirmation.getByRole('button', { name: 'Discard changes' }).click();
-    await expect(page).toHaveURL(/\/feedback\?source=welfare$/);
-    await expect(page.getByRole('heading', { name: 'Feedback', level: 1 })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-      width
-    );
-  });
-}
+  await name.fill('Immediate food support');
+  await feedback.click();
+  await confirmation.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(page).toHaveURL(/\/welfare\/new\?from=pilot#entry$/);
+  await expect(name).toHaveValue('Immediate food support');
+  await feedback.click();
+  await confirmation.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(page).toHaveURL(/\/feedback\?source=welfare$/);
+  await expect(page.getByRole('heading', { name: 'Feedback', level: 1 })).toBeVisible();
+});
 
-test('counts unseen cases per reader and preserves the conversation across desktop and mobile', async ({
+test('counts unseen cases per reader and preserves the conversation across administrators', async ({
   page
 }) => {
   await page.setViewportSize({ width: 1440, height: 960 });
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
   const sidebar = page.locator('.sidebar');
   const feedback = sidebar.getByRole('link', { name: 'Feedback', exact: true });
   const inbox = page.getByRole('main');
@@ -215,7 +192,7 @@ test('counts unseen cases per reader and preserves the conversation across deskt
   await feedback.click();
   await createCase(inbox, 'Directory feedback', 'Please clarify the membership filter.');
   await createCase(inbox, 'Mobile attendance', 'Please keep the check-in list on one screen.');
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
   await expect(feedback).not.toContainText(/[1-9]/);
 
   await changeAdministrator(page, 'reader@eglise.test', 'Kojo Boateng');
@@ -243,24 +220,17 @@ test('counts unseen cases per reader and preserves the conversation across deskt
     inbox.getByText('The same happens on the People summary.', { exact: true })
   ).toBeVisible();
   await page.screenshot({ path: 'test-results/feedback-thread-1440.png' });
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
   await expect(feedback).toContainText('1');
 
   await changeAdministrator(page, 'admin@eglise.test', 'Ama Owusu');
   await expect(feedback).toContainText('1');
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  const drawerEntry = page
-    .getByRole('dialog', { name: 'Navigate' })
-    .getByRole('link', { name: 'Feedback', exact: true });
-
-  await expect(drawerEntry).toContainText('1');
-  await drawerEntry.click();
+  await expect(feedback).toContainText('1');
+  await feedback.click();
   await inbox.getByRole('link', { name: /Directory feedback/i }).click();
   await expect(
     inbox.getByText('I agree. The filter is hard to find.', { exact: true })
   ).toBeVisible();
-  await page.screenshot({ path: 'test-results/feedback-thread-390.png' });
   const markResolved = inbox.getByRole('button', { name: 'Mark resolved' });
   const keepOpen = inbox.getByRole('button', { name: 'Keep open' });
 
@@ -272,9 +242,8 @@ test('counts unseen cases per reader and preserves the conversation across deskt
   await markResolved.click();
   await inbox.getByRole('button', { name: 'Resolve feedback' }).click();
   await expect(page.getByRole('dialog').getByText('Resolved', { exact: true })).toBeVisible();
-  await page.goto('/people');
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await expect(drawerEntry).not.toContainText(/[1-9]/);
+  await page.goto('/people?view=classic');
+  await expect(feedback).not.toContainText(/[1-9]/);
 
   await page.setViewportSize({ width: 1440, height: 960 });
   await changeAdministrator(page, 'reader@eglise.test', 'Kojo Boateng');
@@ -284,7 +253,7 @@ test('counts unseen cases per reader and preserves the conversation across deskt
   await inbox.getByRole('button', { name: 'Send reply', exact: true }).click();
   await expect(inbox.getByText('Confirmed after the update.', { exact: true })).toBeVisible();
 
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
   await changeAdministrator(page, 'admin@eglise.test', 'Ama Owusu');
   await page.getByRole('button', { name: 'Collapse application navigation' }).click();
   await expect(feedback).toContainText('1');
@@ -298,7 +267,7 @@ test('keeps the unread count and hover background within the desktop sidebar', a
   await seedFeedbackInbox(page, 4);
   await page.setViewportSize({ width: 1280, height: 960 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
 
   const sidebar = page.locator('#application-sidebar');
   const feedback = sidebar.getByRole('link', { name: 'Feedback', exact: true });
@@ -422,29 +391,13 @@ test('paginates desktop feedback into a drawer and preserves the inbox context a
   await expect(drawer).toBeVisible();
   await expect(drawer.getByRole('heading', { name: 'Feedback conversation' })).toBeVisible();
 
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(drawer).toBeVisible();
-  await expect.poll(() => drawer.evaluate((element) => element.matches(':modal'))).toBe(false);
-  await expect(drawer.getByRole('button', { name: 'All feedback' })).toBeVisible();
-  await expect(inbox).toBeHidden();
-  await expect(drawer).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  await expect(drawer.locator('.feedback-thread')).toHaveCSS('padding-inline-start', '0px');
-
-  const mobileDrawerBox = await drawer.boundingBox();
-  const workspaceBox = await page.locator('.feedback-workspace').boundingBox();
-
-  if (!mobileDrawerBox || !workspaceBox)
-    throw new Error('The mobile conversation must be visible.');
-  expect(mobileDrawerBox.x).toBeCloseTo(workspaceBox.x, 0);
-  expect(mobileDrawerBox.width).toBeCloseTo(workspaceBox.width, 0);
-
   const reply = drawer.getByLabel('Reply', { exact: true });
 
-  await reply.fill('A mobile reply draft survives a reload.');
+  await reply.fill('A reply draft survives a reload.');
   await expect(reply).toHaveCSS('outline-color', 'rgb(184, 99, 69)');
   await page.reload();
   await expect(page.getByLabel('Reply', { exact: true })).toHaveValue(
-    'A mobile reply draft survives a reload.'
+    'A reply draft survives a reload.'
   );
 });
 

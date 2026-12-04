@@ -46,15 +46,70 @@
         outline: 3px solid #3f6275;
         outline-offset: 3px;
       }
+
+      .desktop-required {
+        display: none;
+      }
+      @media (max-width: 960px) {
+        #application-content,
+        .fallback-content {
+          display: none !important;
+        }
+        .desktop-required,
+        .desktop-required[open] {
+          box-sizing: border-box;
+          display: grid;
+          position: fixed;
+          inset: 0;
+          width: 100%;
+          max-width: none;
+          height: 100%;
+          max-height: none;
+          margin: 0;
+          padding: 32px 24px;
+          place-content: center;
+          border: 0;
+          background: #f7f3ea;
+          color: #24271f;
+          text-align: center;
+          font-family: 'Avenir Next', Avenir, 'Segoe UI', sans-serif;
+        }
+        .desktop-required::backdrop {
+          background: #f7f3ea;
+        }
+        .desktop-required h1 {
+          margin: 0 0 12px;
+          font:
+            400 2rem/1.15 'Iowan Old Style',
+            'Palatino Linotype',
+            Georgia,
+            serif;
+        }
+        .desktop-required p {
+          max-width: 30rem;
+          margin: 0;
+          color: #62695a;
+          font-size: 1rem;
+          line-height: 1.5;
+        }
+      }
     </style>
   </head>
   <body>
-    <p>Fictional-data pilot</p>
-    <h1>This pilot needs a connection</h1>
-    <p>
-      People records, imports, and entered information are never cached or stored offline.
-      Reconnect, then return to the People directory.
-    </p>
-    <a href="/people">Try People directory again</a>
+    <main class="desktop-required">
+      <h1 id="desktop-required-title">Desktop required</h1>
+      <p id="desktop-required-description">
+        Open Eglise on a computer, or widen your browser window to continue.
+      </p>
+    </main>
+    <main class="fallback-content">
+      <p>Fictional-data pilot</p>
+      <h1>This pilot needs a connection</h1>
+      <p>
+        People records, imports, and entered information are never cached or stored offline.
+        Reconnect, then return to your workspace.
+      </p>
+      <a href="/">Try workspace again</a>
+    </main>
   </body>
 </html>

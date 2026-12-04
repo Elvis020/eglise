@@ -1,5 +1,33 @@
 import { expect, test } from '@playwright/test';
 
+test('opens the role workspace from an installed launch and a saved People URL', async ({
+  page,
+  request
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'eglise-prototype-session-v1',
+      JSON.stringify({
+        administrator: { email: 'admin@example.test', name: 'Admin' },
+        churchName: 'Eglise',
+        signedIn: true,
+        version: 1
+      })
+    );
+  });
+  const manifest = await (await request.get('/manifest.webmanifest')).json();
+
+  expect(manifest.id).toBe('/people');
+  expect(manifest.start_url).toBe('/');
+  await page.goto(manifest.start_url);
+  await expect(page).toHaveURL(/\/home-v2$/);
+  await page.goto('/people?source=bookmark#main-content');
+  await expect(page).toHaveURL(/\/home-v2\?source=bookmark#main-content$/);
+  await expect(page.getByRole('button', { name: 'Switch role, currently Admin' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Switch role, currently Admin' })).toBeVisible();
+});
+
 test('supports role switching, footer controls, role-scoped feedback, and tucked-away v1 on /home-v2', async ({
   page
 }) => {
@@ -69,26 +97,28 @@ test('supports role switching, footer controls, role-scoped feedback, and tucked
   await expect(page).toHaveURL(/\/home-v2\/finance\/offering$/);
   await expect(page.getByText('650.00').first()).toBeVisible();
 
-  // Unbuilt v2 routes stay inside /home-v2, never surface v1 data, and fit on one screen without scrollbar
+  // Admin can review welfare collections.
   await sidebar.getByRole('link', { name: 'Welfare', exact: true }).click();
   await expect(page).toHaveURL(/\/home-v2\/finance\/welfare$/);
   await expect(page.getByRole('heading', { name: 'Welfare', exact: true })).toBeVisible();
-  await expect(page.getByText('Coming soon', { exact: true })).toBeVisible();
-  expect(
-    await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)
-  ).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Service collections' })).toBeVisible();
 
   // Switch to Owner via footer switcher: Reports at top, Settings + Feedback under Workspace
   await footer.getByRole('button', { name: /Switch role, currently Admin/ }).click();
   await footer.getByRole('option', { name: /Owner/ }).click();
   await expect(page).toHaveURL(/\/home-v2\/reports\/sunday$/);
   await expect(footer.locator('.v2-footer-role')).toHaveText('Owner');
-  await expect(page.getByRole('heading', { name: 'Sunday service reports' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sunday service', exact: true })).toBeVisible();
+  await expect(sidebar.getByRole('link', { name: 'Tithe', exact: true })).toHaveCount(0);
+  await expect(sidebar.locator('.nav-future', { hasText: 'Tithe' })).toHaveAttribute(
+    'aria-disabled',
+    'true'
+  );
   await expect(sidebar.locator('.navigation-group-label', { hasText: 'Reports' })).toBeVisible();
   await expect(sidebar.getByRole('link', { name: 'Church settings' })).toBeVisible();
   await expect(sidebar.getByRole('link', { name: 'Feedback' })).toBeVisible();
 
-  // Owner Feedback compose form lists exact Owner sidebar links and excludes Feedback + disabled Tithe
+  // The owner dashboard rollout preserves the existing feedback areas.
   await sidebar.getByRole('link', { name: 'Feedback' }).click();
   await expect(page).toHaveURL(/\/home-v2\/feedback/);
   await page.getByRole('button', { name: 'New feedback' }).click();
@@ -101,7 +131,7 @@ test('supports role switching, footer controls, role-scoped feedback, and tucked
   await expect(page.getByRole('option', { name: 'Tithe' })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
-  // Switch to Facilitator: only People (Attendance) + Workspace (Feedback)
+  // Switch to Facilitator and check the attendance workflow.
   await footer.getByRole('button', { name: /Switch role, currently Owner/ }).click();
   await footer.getByRole('option', { name: /^Facilitator\b/ }).click();
   await expect(page).toHaveURL(/\/home-v2\/attendance$/);
@@ -127,7 +157,7 @@ test('supports role switching, footer controls, role-scoped feedback, and tucked
   await expect(page).toHaveURL(/\/home-v2\/attendance$/);
   await expect(page.getByText('Tema Branch').first()).toBeVisible();
 
-  // Facilitator Feedback compose form limits Area strictly to Attendance (excluding Feedback) and submits
+  // Facilitators can send feedback for their attendance and resource workflows.
   await sidebar.getByRole('link', { name: 'Feedback' }).click();
   await page.getByRole('button', { name: 'New feedback' }).click();
   await expect(page).toHaveURL(/\/home-v2\/feedback\?.*compose=1/);
@@ -174,13 +204,13 @@ test('supports role switching, footer controls, role-scoped feedback, and tucked
   await expect(page.getByRole('option', { name: 'Feedback' })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
-  // Switch back to Admin: Admin sees protected privacy notice on Healing & Deliverance and sees feedback across all roles
+  // Switch back to Admin: review school cohorts and feedback across all roles
   await footer.getByRole('button', { name: /Switch role, currently School facilitator/ }).click();
   await footer.getByRole('option', { name: /^Admin$/ }).click();
   await expect(page).toHaveURL(/\/home-v2$/);
   await sidebar.getByRole('link', { name: 'Healing & Deliverance' }).click();
   await expect(page).toHaveURL(/\/home-v2\/schools\/healing$/);
-  await expect(page.getByRole('heading', { name: 'Protected school records' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Cohorts' })).toBeVisible();
   await expect(page.getByText('Kwesi Boateng')).toHaveCount(0);
   await sidebar.getByRole('link', { name: 'Feedback' }).click();
   await expect(page.getByRole('link', { name: /Facilitator roster note/ })).toBeVisible();

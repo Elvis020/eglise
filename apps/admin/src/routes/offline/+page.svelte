@@ -5,7 +5,7 @@
   <h1 tabindex="-1">This pilot needs a connection</h1>
   <p class="page-intro">
     People records, imports, and entered information are never cached or stored offline. Reconnect,
-    then return to the People directory.
+    then return to your workspace.
   </p>
-  <a class="button primary" href="/people">Try People directory again</a>
+  <a class="button primary" href="/">Try workspace again</a>
 </section>

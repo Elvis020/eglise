@@ -53,7 +53,7 @@ async function createClass(page: Page, name: string, level: number, start: strin
 test('selects multiple people without shifting the form and reuses the directory for new people', async ({
   page
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 1024, height: 800 });
   await page.goto('/bible-study');
   await createClass(page, 'Foundations', 1, '01/03/2025');
   await page.getByRole('link', { name: 'Foundations', exact: true }).click();
@@ -126,22 +126,27 @@ test('selects multiple people without shifting the form and reuses the directory
   await page.getByRole('button', { name: 'Save class details' }).click();
   await expect(page.getByText('The class meets on Tuesdays.', { exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Menu', exact: true }).click();
-  await page.getByRole('dialog').getByRole('link', { name: 'People & Membership' }).click();
+  await page
+    .locator('#application-sidebar')
+    .getByRole('link', { name: 'People and Membership', exact: true })
+    .click();
   await page.getByLabel('Search people').fill('Nora Pilot');
   await expect(page.getByRole('link', { name: 'Open Nora Pilot' })).toBeVisible();
 });
 
-test('keeps the Bible Study register within a narrow viewport', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+test('keeps the Bible Study register within a narrow desktop viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 });
   await page.goto('/bible-study');
 
+  await expect(
+    page.getByRole('heading', { name: 'Bible Study classes and materials' })
+  ).toBeVisible();
   const layout = await page.evaluate(() => ({
     documentWidth: document.documentElement.scrollWidth,
     viewportWidth: document.documentElement.clientWidth
   }));
 
-  expect(layout.documentWidth).toBe(layout.viewportWidth);
+  expect(layout.documentWidth).toBeLessThanOrEqual(layout.viewportWidth);
 });
 
 test('aligns the class duration controls with the other inputs', async ({ page }) => {
@@ -169,7 +174,7 @@ test('aligns the class duration controls with the other inputs', async ({ page }
   await unit.click();
   await page.getByRole('option', { name: 'Calendar months' }).click();
 
-  for (const width of [1280, 320]) {
+  for (const width of [1280, 1024]) {
     await page.setViewportSize({ width, height: 900 });
     const startBounds = (await start.boundingBox())!;
     const durationBounds = (await stepper.boundingBox())!;

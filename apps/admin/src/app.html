@@ -10,9 +10,139 @@
     />
     <link rel="icon" href="/icons/eglise-mark.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <style>
+      .desktop-required {
+        display: none;
+      }
+      @media (max-width: 960px) {
+        #application-content,
+        .fallback-content {
+          display: none !important;
+        }
+        dialog:not(.desktop-required),
+        :popover-open {
+          visibility: hidden !important;
+        }
+
+        #desktop-required {
+          box-sizing: border-box;
+          display: grid;
+          position: fixed;
+          inset: 0;
+          width: 100%;
+          max-width: none;
+          height: 100%;
+          max-height: none;
+          margin: 0;
+          padding: 32px 24px;
+          place-content: center;
+          border: 0;
+          border-radius: 0;
+          outline: 0;
+          box-shadow: none;
+          animation: none;
+          background: #f7f3ea;
+          color: #24271f;
+          text-align: center;
+          font-family: 'Avenir Next', Avenir, 'Segoe UI', sans-serif;
+        }
+        #desktop-required::backdrop {
+          background: #f7f3ea;
+          animation: none;
+        }
+        .desktop-required h1 {
+          margin: 0 0 12px;
+          font:
+            400 2rem/1.15 'Iowan Old Style',
+            'Palatino Linotype',
+            Georgia,
+            serif;
+        }
+        .desktop-required p {
+          max-width: 30rem;
+          margin: 0;
+          color: #62695a;
+          font-size: 1rem;
+          line-height: 1.5;
+        }
+      }
+    </style>
     %sveltekit.head%
   </head>
   <body data-sveltekit-preload-data="hover">
-    <div style="display: contents">%sveltekit.body%</div>
+    <dialog
+      id="desktop-required"
+      class="desktop-required"
+      aria-labelledby="desktop-required-title"
+      aria-describedby="desktop-required-description"
+    >
+      <h1 id="desktop-required-title">Desktop required</h1>
+      <p id="desktop-required-description">
+        Open Eglise on a computer, or widen your browser window to continue.
+      </p>
+    </dialog>
+    <script>
+      const desktopRequired = document.getElementById('desktop-required');
+      const narrowViewport = window.matchMedia('(max-width: 960px)');
+      let lastApplicationFocus;
+
+      document.addEventListener('focusin', (event) => {
+        const element = event.target;
+
+        if (
+          !narrowViewport.matches &&
+          element instanceof HTMLElement &&
+          element.closest('#application-content')
+        ) {
+          lastApplicationFocus = element;
+        }
+      });
+
+      function updateDesktopRequirement() {
+        if (narrowViewport.matches && !desktopRequired.open) {
+          desktopRequired.showModal();
+        } else if (!narrowViewport.matches && desktopRequired.open) {
+          desktopRequired.close();
+
+          if (lastApplicationFocus?.isConnected) {
+            lastApplicationFocus.focus({ preventScroll: true });
+          }
+
+          if (document.activeElement === document.body) {
+            document
+              .querySelector('#application-content dialog:modal')
+              ?.focus({ preventScroll: true });
+          }
+        }
+      }
+
+      // A route may open a modal while the notice is visible. Keep the notice
+      // above it without closing the route's dialog or discarding its state.
+      const dialogObserver = new MutationObserver((mutations) => {
+        if (
+          narrowViewport.matches &&
+          desktopRequired.open &&
+          mutations.some(
+            (mutation) =>
+              mutation.target !== desktopRequired &&
+              mutation.target instanceof HTMLDialogElement &&
+              mutation.target.open
+          )
+        ) {
+          desktopRequired.close();
+          desktopRequired.showModal();
+        }
+      });
+
+      dialogObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['open'],
+        subtree: true
+      });
+      desktopRequired.addEventListener('cancel', (event) => event.preventDefault());
+      narrowViewport.addEventListener('change', updateDesktopRequirement);
+      updateDesktopRequirement();
+    </script>
+    <div id="application-content" style="display: contents">%sveltekit.body%</div>
   </body>
 </html>

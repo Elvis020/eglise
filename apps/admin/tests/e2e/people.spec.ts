@@ -73,7 +73,7 @@ test('lets a possible duplicate be deferred without creating or merging it', asy
 });
 
 test('shows the people directory without the removed shared-prototype banner', async ({ page }) => {
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
 
   await expect(page.getByRole('heading', { name: 'People directory' })).toBeVisible();
   const pilotContext = page.getByLabel('Shared prototype limitations');
@@ -86,7 +86,7 @@ test('shows the people directory without the removed shared-prototype banner', a
 
 test('uses directory totals as working type filters', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
 
   const summary = page.getByRole('region', { name: 'Directory filters' });
   const next = page.getByRole('button', { name: 'Next' });
@@ -142,8 +142,8 @@ test('uses directory totals as working type filters', async ({ page }) => {
 });
 
 test('uses a decorative profile placeholder beside each visible person name', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/people');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/people?view=classic');
 
   const avatars = page.locator('.people-directory .person-avatar');
 
@@ -154,7 +154,7 @@ test('uses a decorative profile placeholder beside each visible person name', as
 });
 
 test('opens a person record from the whole directory row', async ({ page }) => {
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
 
   const amaRow = page.getByRole('link', { name: 'Open Ama Owusu' });
 
@@ -195,7 +195,7 @@ test('uses a profile placeholder and a quiet bottom membership note on person re
 
 test('collapses desktop navigation while preserving active module semantics', async ({ page }) => {
   await page.setViewportSize({ width: 961, height: 800 });
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
 
   const toggle = page.getByRole('button', { name: 'Collapse application navigation' });
 
@@ -280,31 +280,19 @@ test('collapses desktop navigation while preserving active module semantics', as
 
   await expect(sidebar.getByText('Refresh resets every sample record.')).toHaveCount(0);
   await expect(page.locator('.pilot-context')).toHaveCount(0);
-
-  await page.setViewportSize({ width: 960, height: 844 });
-  await expect(sidebar).toBeHidden();
-  await page
-    .getByRole('navigation', { name: 'Mobile quick navigation' })
-    .getByRole('button', { name: 'Menu', exact: true })
-    .click();
-  await expect(page.getByRole('navigation', { name: 'Primary mobile navigation' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'People & Membership' })).toHaveAttribute(
-    'aria-current',
-    'page'
-  );
 });
 
 test('keeps sidebar groups compact and reserves its footer for the administrator', async ({
   page
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
 
   const sidebar = page.locator('#application-sidebar');
   const groups = sidebar.locator('.navigation-group');
   const account = sidebar.locator('.administrator-account');
 
-  expect(await groups.count()).toBe(4);
+  await expect(groups).toHaveCount(4);
   await expect(account.locator('.administrator-avatar')).toHaveCSS('width', '40px');
   await expect(account.getByRole('button', { name: 'Open administrator menu' })).toHaveCSS(
     'min-height',
@@ -333,11 +321,11 @@ test('keeps sidebar groups compact and reserves its footer for the administrator
 test('redirects a direct unavailable module URL to the active workspace', async ({ page }) => {
   await page.goto('/planned/attendance');
 
-  await expect(page).toHaveURL(/\/people$/);
+  await expect(page).toHaveURL(/\/home-v2$/);
 });
 
 test('animates active sidebar navigation while respecting reduced motion', async ({ page }) => {
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
 
   const activeLink = page.locator('#application-sidebar .nav-link.active');
   const activeCopy = activeLink.locator('.nav-copy');
@@ -358,7 +346,7 @@ test('animates active sidebar navigation while respecting reduced motion', async
   );
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
 
   await expect(page.locator('#application-sidebar .nav-link.active .nav-copy')).toHaveCSS(
     'animation-name',
@@ -371,174 +359,11 @@ test('settles desktop navigation immediately when reduced motion is requested', 
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
 
   await expect(page.locator('#main-content')).toHaveCSS('transition-duration', '1e-05s');
   await page.getByRole('button', { name: 'Collapse application navigation' }).click();
   await expect(page.locator('.app-shell')).toHaveClass(/sidebar-collapsed/);
-});
-
-test('uses mobile quick navigation except while the full-screen menu is open', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 844 });
-  await page.goto('/people');
-
-  await expect(page.locator('.mobile-topbar .mobile-workspace-name')).toHaveText(
-    'People & Membership'
-  );
-
-  const sidebar = page.locator('#application-sidebar');
-  const navigation = page.getByRole('navigation', { name: 'Primary mobile navigation' });
-  const menu = page.getByRole('dialog', { name: 'Navigate' });
-
-  await expect(sidebar).toBeHidden();
-  await expect(navigation).not.toBeVisible();
-  await expect(page.locator('.mobile-bottom-navigation')).toBeVisible();
-  await page
-    .getByRole('navigation', { name: 'Mobile quick navigation' })
-    .getByRole('button', { name: 'Menu', exact: true })
-    .click();
-  await expect(menu).toBeVisible();
-
-  const peopleLink = navigation.getByRole('link', { name: 'People & Membership' });
-
-  await expect(peopleLink).toHaveAttribute('aria-current', 'page');
-  await expect(peopleLink).toHaveCSS('background-color', 'rgb(238, 232, 218)');
-  await expect(menu.getByRole('button', { name: 'Log out' })).toBeVisible();
-
-  const mobileLayout = await page.evaluate(() => {
-    const viewportWidth = document.documentElement.clientWidth;
-    const interactiveItems = Array.from(
-      document.querySelectorAll<HTMLElement>('.mobile-navigation-list a')
-    );
-
-    return {
-      documentWidth: document.documentElement.scrollWidth,
-      itemBounds: interactiveItems.map((element) => {
-        const bounds = element.getBoundingClientRect();
-
-        return { left: bounds.left, right: bounds.right };
-      }),
-      viewportWidth
-    };
-  });
-
-  expect(mobileLayout.documentWidth).toBe(mobileLayout.viewportWidth);
-  expect(mobileLayout.itemBounds).not.toHaveLength(0);
-
-  for (const item of mobileLayout.itemBounds) {
-    expect(item.left).toBeGreaterThanOrEqual(0);
-    expect(item.right).toBeLessThanOrEqual(mobileLayout.viewportWidth);
-  }
-
-  await navigation.getByRole('link', { name: 'Reports', exact: true }).click();
-  await expect(page).toHaveURL(/\/reports$/);
-  await expect(menu).not.toBeVisible();
-});
-
-test('identifies the active workspace in the mobile top bar', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/reports');
-
-  const workspaceName = page.locator('.mobile-topbar .mobile-workspace-name');
-
-  await expect(workspaceName).toHaveText('Reports');
-
-  const alignment = await page.evaluate(() => {
-    const brand = document.querySelector<HTMLElement>('.mobile-topbar .mobile-brand');
-    const workspace = document.querySelector<HTMLElement>('.mobile-topbar .mobile-workspace-name');
-    const brandBounds = brand?.getBoundingClientRect();
-    const workspaceBounds = workspace?.getBoundingClientRect();
-
-    return {
-      workspaceCenter: workspaceBounds ? workspaceBounds.top + workspaceBounds.height / 2 : 0,
-      brandCenter: brandBounds ? brandBounds.top + brandBounds.height / 2 : 0
-    };
-  });
-
-  expect(alignment.workspaceCenter).toBeCloseTo(alignment.brandCenter, 0);
-});
-
-test('logs out from the mobile navigation menu on the first tap', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/people');
-
-  await page
-    .getByRole('navigation', { name: 'Mobile quick navigation' })
-    .getByRole('button', { name: 'Menu', exact: true })
-    .click();
-  await page.getByRole('button', { name: 'Log out' }).click();
-
-  await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
-});
-
-test('offers the mobile install action only when the browser provides an install prompt', async ({
-  page
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/workspace');
-
-  await expect(page.getByRole('button', { name: 'Install Eglise' })).toHaveCount(0);
-
-  await page.evaluate(() => {
-    const installPrompt = new Event('beforeinstallprompt');
-
-    Object.defineProperties(installPrompt, {
-      prompt: {
-        value: () => Promise.resolve()
-      },
-      userChoice: {
-        value: Promise.resolve({ outcome: 'accepted' })
-      }
-    });
-    window.dispatchEvent(installPrompt);
-  });
-
-  const installButton = page.getByRole('button', { name: 'Install Eglise' });
-
-  await expect(installButton).toBeVisible();
-  await installButton.click();
-  await expect(installButton).toHaveCount(0);
-});
-
-test('centres the mobile attendance actions within the page', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/attendance');
-
-  const layout = await page.evaluate(() => {
-    const content = document.querySelector<HTMLElement>('#main-content');
-    const actions = document.querySelector<HTMLElement>('.attendance-page-actions');
-    const contentBounds = content?.getBoundingClientRect();
-    const actionBounds = actions?.getBoundingClientRect();
-
-    return {
-      actionCenter: actionBounds ? actionBounds.left + actionBounds.width / 2 : 0,
-      actionWidth: actionBounds?.width ?? 0,
-      contentCenter: contentBounds ? contentBounds.left + contentBounds.width / 2 : 0
-    };
-  });
-
-  expect(layout.actionWidth).toBeLessThanOrEqual(320);
-  expect(layout.actionCenter).toBeCloseTo(layout.contentCenter, 0);
-  await expect(page.getByRole('link', { name: 'Create event' })).toBeVisible();
-});
-
-test('keeps the people directory within the mobile viewport without the removed prototype banner', async ({
-  page
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/people');
-
-  await expect(page.getByLabel('Shared prototype limitations')).toHaveCount(0);
-
-  const mobileLayout = await page.evaluate(() => {
-    return {
-      documentWidth: document.documentElement.scrollWidth,
-      viewportWidth: document.documentElement.clientWidth
-    };
-  });
-
-  expect(mobileLayout.documentWidth).toBe(mobileLayout.viewportWidth);
 });
 
 test('ships a standalone offline document without app bundles', async ({ request }) => {
@@ -604,7 +429,7 @@ test('adds a visitor without inferring their neighbourhood or membership', async
   await page.getByLabel('Phone number').fill('024 555 0198');
   await page.getByRole('button', { name: 'Save person' }).click();
 
-  await expect(page).toHaveURL(/\/people$/);
+  await expect(page).toHaveURL(/\/home-v2$/);
   await page.getByLabel('Search people').fill('Mira Daniels');
   await expect(page.getByText('Visitor', { exact: true })).toBeVisible();
   await expect(page.getByText('Not provided', { exact: true })).toHaveCount(1);
@@ -631,7 +456,7 @@ test('automatically dismisses shared success notifications after a short delay',
 });
 
 test('uses ancestor-only breadcrumbs and preserves the unsaved-entry guard', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/people/add');
   await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
 
@@ -640,8 +465,6 @@ test('uses ancestor-only breadcrumbs and preserves the unsaved-entry guard', asy
 
   await expect(parent).toHaveAttribute('href', '/people');
   await expect(parent).toHaveCSS('text-decoration-line', 'none');
-  await expect(parent.locator('svg')).toBeVisible();
-  expect((await parent.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await expect(breadcrumb.getByText('Add a person', { exact: true })).toHaveCount(0);
 
   await page.getByLabel('Full name').fill('Unsaved Person');
@@ -656,31 +479,14 @@ test('uses ancestor-only breadcrumbs and preserves the unsaved-entry guard', asy
   await expect(parent).toHaveCSS('text-decoration-line', 'none');
   await parent.hover();
   await expect(parent).toHaveCSS('text-decoration-line', 'underline');
-});
-
-test('anchors the unsaved-entry confirmation as a mobile bottom sheet', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/people/add');
-  await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
-  await page.getByLabel('Full name').fill('Unsaved Person');
-  await page.getByRole('link', { name: 'Cancel' }).click();
-
-  const position = await page.getByRole('dialog').evaluate((sheet) => {
-    const bounds = sheet.getBoundingClientRect();
-
-    return {
-      bottomOffset: window.innerHeight - bounds.bottom
-    };
-  });
-
-  expect(position.bottomOffset).toBeLessThanOrEqual(1);
+  await expect(parent).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 });
 
 test('uses the app-native membership combobox and truthful first-page directory controls', async ({
   page
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/people');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/people?view=classic');
   await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
 
   const membership = page.getByRole('combobox', { name: 'Membership' });
@@ -704,8 +510,8 @@ test('uses the app-native membership combobox and truthful first-page directory 
 test('pages through the complete 25-person directory with truthful ranges and bounds', async ({
   page
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/people');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/people?view=classic');
 
   const previous = page.getByRole('button', { name: 'Previous' });
   const next = page.getByRole('button', { name: 'Next' });
@@ -734,7 +540,7 @@ test('anchors the sample import prompt to the bottom of the directory workspace'
   page
 }) => {
   await page.setViewportSize({ width: 1280, height: 1400 });
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
 
   const summary = page.getByRole('region', { name: 'Directory filters' });
   const importPrompt = page.locator('.directory-page .import-prompt');
@@ -768,7 +574,7 @@ test('keeps fixed ten-row pagination on a tall desktop while keeping the directo
   page
 }) => {
   await page.setViewportSize({ width: 1280, height: 1400 });
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
 
   const importPrompt = page.locator('.directory-page .import-prompt');
   const importAction = importPrompt.getByRole('link', { name: 'Import people' });
@@ -804,7 +610,7 @@ test('keeps fixed desktop pagination through resizing and falls back to document
   page
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
 
   const tableRows = page.locator('.people-directory tbody tr');
 
@@ -835,7 +641,7 @@ test('keeps fixed desktop pagination through resizing and falls back to document
 test('uses a single thin forest focus cue for directory inputs and comboboxes', async ({
   page
 }) => {
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
 
   const search = page.getByLabel('Search people');
   const membership = page.getByRole('combobox', { name: 'Membership' });
@@ -869,7 +675,7 @@ test('keeps the desktop rail sized to the viewport while the directory manages i
   page
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
 
   const appShell = page.locator('.app-shell');
   const sidebar = page.locator('#application-sidebar');
@@ -891,7 +697,7 @@ test('keeps the desktop rail sized to the viewport while the directory manages i
 
 test('scrolls a constrained desktop sidebar to its lower communication areas', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 360 });
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
 
   const sidebar = page.locator('#application-sidebar');
   const announcements = sidebar.getByRole('link', { name: 'Announcements' });
@@ -925,11 +731,9 @@ test('scrolls a constrained desktop sidebar to its lower communication areas', a
   await expect(announcements).toHaveAttribute('href', '/announcements');
 });
 
-test('uses dense directory controls on desktop and keeps mobile control sizing unchanged', async ({
-  page
-}) => {
+test('uses dense directory controls on desktop', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  await page.goto('/people');
+  await page.goto('/people?view=classic');
 
   await expect(page.getByLabel('Search people')).toHaveCSS('font-size', '14px');
   await expect(page.getByLabel('Search people')).toHaveCSS('min-height', '40px');
@@ -947,23 +751,6 @@ test('uses dense directory controls on desktop and keeps mobile control sizing u
 
   expect(desktopControlWidths.membershipWidth).toBeGreaterThanOrEqual(160);
   expect(desktopControlWidths.membershipWidth).toBeLessThan(desktopControlWidths.searchWidth);
-
-  await page.setViewportSize({ width: 960, height: 844 });
-
-  await expect(page.getByLabel('Search people')).toHaveCSS('font-size', '16px');
-  await expect(page.getByLabel('Search people')).toHaveCSS('min-height', '44px');
-  const mobileControlWidths = await page.evaluate(() => {
-    const search = document.querySelector<HTMLElement>('#directory-search');
-    const membership = document.querySelector<HTMLElement>('#membership-filter');
-
-    return {
-      membershipWidth: membership?.getBoundingClientRect().width ?? 0,
-      searchWidth: search?.getBoundingClientRect().width ?? 0
-    };
-  });
-
-  expect(mobileControlWidths.membershipWidth).toBeCloseTo(mobileControlWidths.searchWidth, 0);
-  await expect(page.locator('.people-directory thead')).toBeHidden();
 });
 
 test('does not repeat the People and Membership context after child-page breadcrumbs', async ({
@@ -979,8 +766,8 @@ test('does not repeat the People and Membership context after child-page breadcr
 test('cancels an active membership option with Escape without changing the directory', async ({
   page
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/people');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/people?view=classic');
   await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
 
   const membership = page.getByRole('combobox', { name: 'Membership' });
@@ -999,8 +786,8 @@ test('cancels an active membership option with Escape without changing the direc
 test('commits a membership option with Tab and moves to the next natural focus target', async ({
   page
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/people');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/people?view=classic');
   await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
 
   const membership = page.getByRole('combobox', { name: 'Membership' });
@@ -1019,8 +806,8 @@ test('commits a membership option with Tab and moves to the next natural focus t
 test('closes the membership listbox when a pointer lands outside it without committing', async ({
   page
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/people');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/people?view=classic');
   await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
 
   const membership = page.getByRole('combobox', { name: 'Membership' });
@@ -1033,21 +820,6 @@ test('closes the membership listbox when a pointer lands outside it without comm
   await expect(membership).toHaveText('All people');
   await expect(membership).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByText('1–10 of 25')).toBeVisible();
-});
-
-test('keeps the people directory readable without mobile horizontal overflow', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/people');
-
-  await expect(page.locator('.people-directory thead')).toBeHidden();
-  await expect(page.getByRole('link', { name: 'Add person' }).locator('svg')).toBeVisible();
-
-  const layout = await page.evaluate(() => ({
-    documentWidth: document.documentElement.scrollWidth,
-    viewportWidth: document.documentElement.clientWidth
-  }));
-
-  expect(layout.documentWidth).toBe(layout.viewportWidth);
 });
 
 test('does not render stray delimiters after People action groups', async ({ page }) => {
@@ -1173,7 +945,7 @@ test('keeps invalid person edits available for correction', async ({ page }) => 
   await expect(page.getByLabel('Phone number')).toBeFocused();
 });
 
-test('keeps profile actions inline on desktop and stacked on narrow screens', async ({ page }) => {
+test('keeps profile actions inline on desktop', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/people/kojo-boateng');
 
@@ -1186,18 +958,6 @@ test('keeps profile actions inline on desktop and stacked on narrow screens', as
   });
 
   expect(desktopActions.editTop).toBeCloseTo(desktopActions.recordTop, 0);
-
-  await page.setViewportSize({ width: 390, height: 844 });
-
-  const mobileActions = await page.locator('.person-actions').evaluate((element) => {
-    const [edit, record] = Array.from(element.children).map((child) =>
-      child.getBoundingClientRect()
-    );
-
-    return { editBottom: edit.bottom, recordTop: record.top };
-  });
-
-  expect(mobileActions.recordTop).toBeGreaterThan(mobileActions.editBottom);
 });
 
 test('floats the membership calendar without changing the form layout', async ({ page }) => {
@@ -1371,10 +1131,15 @@ test('registers a PWA worker and redirects an offline navigation to the standalo
   await page.reload();
   await expect(page).toHaveURL(/offline\.html$/);
   await expect(page.getByRole('heading', { name: 'This pilot needs a connection' })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(page.getByRole('heading')).toHaveText(['Desktop required']);
+  await page.setViewportSize({ width: 961, height: 844 });
+  await expect(page.getByRole('heading', { name: 'This pilot needs a connection' })).toBeVisible();
   await context.setOffline(false);
 });
 
-test('keeps uploaded-record review and duplicate controls within mobile and tablet widths', async ({
+test('keeps uploaded-record review and duplicate controls within desktop widths', async ({
   page
 }) => {
   const workbook = writeXlsxFile([
@@ -1389,11 +1154,11 @@ test('keeps uploaded-record review and duplicate controls within mobile and tabl
   ]);
   const buffer = await workbook.toBuffer();
 
-  await page.setViewportSize({ width: 320, height: 844 });
+  await page.setViewportSize({ width: 1280, height: 844 });
   await page.goto('/people/import');
   await expect(page.locator('.sidebar').getByText('Ama Owusu', { exact: true })).toHaveCount(1);
   await page.getByLabel('2. Upload completed workbook').setInputFiles({
-    name: 'mobile-review.xlsx',
+    name: 'review.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer
   });
@@ -1407,7 +1172,7 @@ test('keeps uploaded-record review and duplicate controls within mobile and tabl
   await confirm.scrollIntoViewIfNeeded();
   await expect(help).toBeInViewport();
   await page.getByLabel('Create separately').check();
-  for (const width of [320, 390, 960]) {
+  for (const width of [961, 1280, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
@@ -1420,7 +1185,6 @@ test('keeps uploaded-record review and duplicate controls within mobile and tabl
 
     expect(lastStep!.x + lastStep!.width).toBeLessThanOrEqual(width);
   }
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: 'test-results/import-mobile.png', fullPage: true });
 });
