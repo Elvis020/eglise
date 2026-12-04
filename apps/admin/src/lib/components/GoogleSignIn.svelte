@@ -165,8 +165,6 @@
         </PendingButton>
       </form>
     </section>
-
-    <p class="sign-in-footer">People &amp; Membership</p>
   </div>
 </main>
 
@@ -398,13 +396,6 @@
     place-items: center;
     border-radius: 6px;
     background: white;
-  }
-
-  .sign-in-footer {
-    margin: 0;
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
-    text-align: center;
   }
 
   @keyframes sign-in-status-enter {

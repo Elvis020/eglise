@@ -357,8 +357,6 @@
 
     <p class="auth-alternate">{alternatePrompt} <a href={alternateHref}>{alternateLabel}</a></p>
   </section>
-
-  <p class="auth-return">People &amp; Membership</p>
 </main>
 
 <style>
@@ -443,8 +441,7 @@
   .auth-prototype-note p,
   .auth-help,
   .auth-form-error,
-  .auth-alternate,
-  .auth-return {
+  .auth-alternate {
     margin: 0;
   }
   .auth-form {
@@ -629,12 +626,6 @@
     color: var(--primary);
     font-weight: 600;
     text-underline-offset: 3px;
-  }
-  .auth-return {
-    margin-top: 14px;
-    color: var(--text-secondary);
-    font-size: 14px;
-    text-align: center;
   }
   @keyframes auth-step-enter {
     from {
