@@ -6,12 +6,22 @@
     routeId,
     section,
     navigation = false,
-    showRoleColumn = false
+    showRoleColumn = false,
+    role,
+    canEditPeople = false,
+    canRecordOfferings = false,
+    routePattern,
+    search = ''
   }: {
     routeId: string;
     section?: SkeletonSection;
     navigation?: boolean;
     showRoleColumn?: boolean;
+    role?: string;
+    canEditPeople?: boolean;
+    canRecordOfferings?: boolean;
+    routePattern?: string;
+    search?: string;
   } = $props();
 
   function slots(count: number): number[] {
@@ -19,56 +29,94 @@
   }
 
   const route = $derived(routeId.toLowerCase());
-  const isFeedback = $derived(section?.startsWith('feedback') || route.includes('feedback'));
-  const isFeedbackThread = $derived(section === 'feedback-thread');
-  const isWelfare = $derived(section === 'welfare-form' || route.includes('welfare'));
-  const isAttendance = $derived(route.includes('attendance'));
-  const isStudyDetail = $derived(route.includes('bible-study/classes/'));
-  const isStudy = $derived(
-    (section === 'study-list' || route.includes('bible-study')) && !isStudyDetail
+  const params = $derived(new URLSearchParams(search));
+  const isAuth = $derived(route === '/login' || route === '/signup');
+  const isOffline = $derived(route === '/offline');
+  const isV2Membership = $derived(route === '/home-v2' || route === '/home-v2/');
+  const isV2Offering = $derived(route === '/home-v2/finance/offering');
+  const isV2Attendance = $derived(route === '/home-v2/attendance');
+  const isV2School = $derived(/^\/home-v2\/schools\/[^/]+\/?$/.test(route));
+  const isV2Report = $derived(route.startsWith('/home-v2/reports/'));
+  const isV2Resources = $derived(route === '/home-v2/resources');
+  const isV2Announcements = $derived(route === '/home-v2/announcements');
+  const isV2Welfare = $derived(route === '/home-v2/finance/welfare');
+  const isV2Tithe = $derived(route === '/home-v2/finance/tithe');
+  const isComingSoon = $derived(
+    routePattern === '/home-v2/[...slug]' ||
+      (role !== undefined &&
+        role !== 'owner' &&
+        (isV2Report || isV2Resources || isV2Announcements || isV2Welfare || isV2Tithe))
   );
-  const isWorkspace = $derived(route.includes('workspace'));
-  const isSettings = $derived(route.includes('settings'));
-  const isResources = $derived(route.includes('resources') || route.includes('announcements'));
-  const isPersonDetail = $derived(route.includes('/people/') && !route.includes('/people/add'));
+  const isFeedbackCompose = $derived(params.get('compose') === '1');
+  const isFeedback = $derived(
+    section?.startsWith('feedback') || route === '/feedback' || route === '/home-v2/feedback'
+  );
+  const isFeedbackThread = $derived(section === 'feedback-thread' || Boolean(params.get('thread')));
+  const isWelfare = $derived(section === 'welfare-form' || route === '/welfare');
+  const isAttendance = $derived(route === '/attendance');
+  const isStudyDetail = $derived(route.startsWith('/bible-study/classes/'));
+  const isStudy = $derived(
+    section === 'study-list' || (route.startsWith('/bible-study') && !isStudyDetail)
+  );
+  const isWorkspace = $derived(route === '/workspace');
+  const isSettings = $derived(
+    route === '/settings' || route === '/home-v2/settings' || route === '/attendance/settings'
+  );
+  const isResources = $derived(
+    route === '/resources' || route === '/announcements' || isV2Resources || isV2Announcements
+  );
+  const isPersonDetail = $derived(route.includes('/people/') && route !== '/people/add');
+  const isSchoolParticipant = $derived(
+    /^\/home-v2\/schools\/[^/]+\/participants\/[^/]+$/.test(route)
+  );
   const isReportDetail = $derived(route.includes('/reports/'));
   const isReportsRegister = $derived(route === '/reports');
   const isAttendanceDetail = $derived(route.includes('/attendance/'));
-  const isPeopleRegister = $derived(route === '/people');
+  const isPeopleRegister = $derived(route === '/people' || isV2Membership);
   const isForm = $derived(
     section === 'welfare-form' ||
-      route.includes('add') ||
-      route.includes('edit') ||
-      route.includes('new') ||
-      route.includes('membership')
+      /^\/(?:people\/add|welfare\/new|attendance\/new|bible-study\/new|bible-study\/classes\/new|care-school\/new|resources\/new)$/.test(
+        route
+      ) ||
+      /^\/people\/[^/]+\/(?:edit|membership)$/.test(route) ||
+      /^\/home-v2\/(?:attendance\/new|finance\/offering\/new|finance\/offering\/[^/]+\/edit|schools\/(?:healing|marriage-counseling)\/new)$/.test(
+        route
+      )
   );
-  const loadingLabel = $derived(
-    section === 'attendance-picker'
-      ? 'Loading people'
-      : isFeedbackThread
-        ? 'Loading feedback conversation'
-        : isFeedback
-          ? 'Loading feedback inbox'
-          : isForm
-            ? 'Loading form'
-            : isStudy
-              ? 'Loading Bible Study'
-              : isWorkspace
-                ? 'Loading workspace'
-                : isSettings
-                  ? 'Loading settings'
-                  : isResources
-                    ? 'Loading content'
-                    : isPersonDetail || isReportDetail || isAttendanceDetail || isStudyDetail
-                      ? 'Loading record'
-                      : 'Loading page'
-  );
+  const loadingLabel = $derived.by(() => {
+    if (section === 'attendance-picker') return 'Loading people';
+    if (isFeedback) {
+      if (isFeedbackThread) return 'Loading feedback conversation';
+      if (isFeedbackCompose) return 'Loading feedback form';
+
+      return 'Loading feedback inbox';
+    }
+
+    if (isAuth) return route === '/login' ? 'Loading sign-in' : 'Loading account setup';
+    if (isForm || route === '/people/import') return 'Loading form';
+    if (isStudy) return 'Loading Bible Study';
+    if (isWorkspace) return 'Loading workspace';
+    if (isSettings) return 'Loading settings';
+    if (isResources) return 'Loading content';
+    if (
+      isPersonDetail ||
+      isSchoolParticipant ||
+      isReportDetail ||
+      isAttendanceDetail ||
+      isStudyDetail
+    ) {
+      return 'Loading record';
+    }
+
+    return 'Loading page';
+  });
 </script>
 
 {#snippet pageHead(actions = true)}
   <div class="page-head-skeleton">
     <div class="heading-bones">
-      <span class="bone eyebrow"></span><span class="bone title"></span><span class="bone intro"
+      <span class="bone skeleton-eyebrow"></span><span class="bone title"></span><span
+        class="bone intro"
       ></span>
     </div>
     {#if actions}<span class="bone button"></span>{/if}
@@ -139,13 +187,27 @@
   </div>
 {/snippet}
 
-{#snippet stats(compact = false)}
-  <div class:compact-stats={compact} class="stats-skeleton">
-    {#each slots(3) as index (index)}
+{#snippet stats(compact = false, count = 3)}
+  <div class:compact-stats={compact} class="stats-skeleton" style={`--stat-count: ${count}`}>
+    {#each slots(count) as index (index)}
       <div class="stat-bone">
         <span class="bone short"></span><span class="bone stat-value"></span>
       </div>
     {/each}
+  </div>
+{/snippet}
+
+{#snippet formFields()}
+  <div class="form-skeleton">
+    {#each slots(5) as index (index)}
+      <div class:full-width={index > 2} class="field-bones">
+        <span class="bone label"></span><span class:textarea={index === 4} class="bone control"
+        ></span>
+      </div>
+    {/each}
+    <div class="form-actions">
+      <span class="bone button secondary"></span><span class="bone button"></span>
+    </div>
   </div>
 {/snippet}
 
@@ -161,7 +223,8 @@
 <svelte:element
   this={section ? 'section' : 'div'}
   aria-busy="true"
-  class:page={!section}
+  class:page={!section && !isAuth}
+  class:auth-skeleton={isAuth}
   class:route-skeleton={!section}
   class:route-skeleton-navigation={!section && navigation}
   class:section-skeleton={Boolean(section)}
@@ -170,7 +233,28 @@
 >
   <span class="sr-only">{loadingLabel}</span>
 
-  {#if section === 'attendance-picker'}
+  {#if isAuth}
+    <div class="auth-skeleton-content">
+      <div class="auth-brand-bones">
+        <span class="bone auth-mark"></span><span class="bone row-title"></span>
+      </div>
+      <div class="auth-panel-bones">
+        <span class="bone skeleton-eyebrow"></span><span class="bone title"></span><span
+          class="bone intro"
+        ></span>
+        <div class="auth-fields">
+          <span class="bone label"></span><span class="bone control"></span><span class="bone label"
+          ></span><span class="bone control"></span><span class="bone button"></span>
+        </div>
+      </div>
+    </div>
+  {:else if isOffline}
+    <div class="offline-bones">
+      <span class="bone skeleton-eyebrow"></span><span class="bone title"></span><span
+        class="bone intro"
+      ></span><span class="bone medium"></span><span class="bone button"></span>
+    </div>
+  {:else if section === 'attendance-picker'}
     <div class="attendance-picker-skeleton">
       <span class="bone control search"></span>
       <div class="alphabet-bones">
@@ -184,6 +268,7 @@
     </div>
   {:else if isFeedback}
     {#if isFeedbackThread}
+      {#if !section}{@render pageHead(false)}{/if}
       <div class="thread-skeleton">
         {#each slots(3) as index (index)}<div class:outgoing={index === 1} class="message">
             <span class="bone short"></span><span class="bone"></span><span class="bone medium"
@@ -193,6 +278,9 @@
           <span class="bone textarea"></span><span class="bone button"></span>
         </div>
       </div>
+    {:else if isFeedbackCompose && !section}
+      {@render pageHead(false)}
+      {@render formFields()}
     {:else if !section}
       {@render pageHead()}
       <div class="toolbar-bones">
@@ -209,34 +297,128 @@
       <span class="bone label"></span><span class="bone control"></span><span class="bone row-copy"
       ></span>
     </div>
-  {:else if isForm}
-    <div class="form-head">
-      <span class="bone breadcrumb"></span><span class="bone title"></span><span class="bone intro"
+  {:else if isSchoolParticipant && role !== undefined && role !== 'school_facilitator'}
+    <span class="bone skeleton-breadcrumb"></span>
+    <div class="detail-panel large-panel">
+      <span class="bone section-title"></span><span class="bone medium"></span><span
+        class="bone button secondary"
       ></span>
     </div>
-    <div class="form-skeleton">
-      {#each slots(5) as index (index)}<div class:full-width={index > 2} class="field-bones">
-          <span class="bone label"></span><span class:textarea={index === 4} class="bone control"
-          ></span>
-        </div>{/each}
-      <div class="form-actions">
-        <span class="bone button secondary"></span><span class="bone button"></span>
+  {:else if route === '/people/import'}
+    {@render pageHead(false)}
+    <div class="detail-panel large-panel">
+      <span class="bone section-title"></span><span class="bone medium"></span><span
+        class="bone control"
+      ></span>
+    </div>
+  {:else if isComingSoon}
+    <div class="coming-soon-bones">
+      <span class="bone coming-soon-icon"></span>
+      <span class="bone label"></span><span class="bone title"></span>
+      <span class="bone intro"></span><span class="bone medium"></span>
+      <div class="coming-soon-actions">
+        <span class="bone button"></span><span class="bone button secondary"></span>
       </div>
     </div>
+  {:else if isV2Resources || isV2Announcements}
+    {#if (isV2Resources && params.has('guide')) || (isV2Announcements && params.has('notice'))}
+      <span class="bone skeleton-breadcrumb"></span>
+      {@render pageHead(false)}
+      <div class="detail-panel large-panel">
+        <span class="bone"></span><span class="bone"></span><span class="bone medium"></span>
+      </div>
+    {:else}
+      {@render pageHead(false)}
+      {#if isV2Announcements}{@render calendar()}{/if}
+      {#each slots(2) as index (index)}
+        <div class="content-group">
+          <span class="bone section-title"></span>{@render registerRows(3, false)}
+        </div>
+      {/each}
+    {/if}
+  {:else if isV2Welfare}
+    {@render pageHead(false)}
+    <div class="detail-panel large-panel">
+      <span class="bone label"></span><span class="bone stat-value"></span><span class="bone medium"
+      ></span>
+    </div>
+    <div class="content-group">
+      <span class="bone section-title"></span>{@render calendar()}{@render registerRows(4, false)}
+    </div>
+    <div class="content-group">
+      <span class="bone section-title"></span><span class="bone intro"></span>{@render registerRows(
+        2,
+        false
+      )}
+    </div>
+  {:else if isV2Tithe}
+    {@render pageHead(false)}
+    <div class="detail-panel large-panel">
+      <span class="bone section-title"></span><span class="bone"></span><span class="bone medium"
+      ></span><span class="bone control"></span>
+    </div>
+    <div class="content-group settings-group">
+      <span class="bone section-title"></span><span class="bone medium"></span>
+    </div>
+  {:else if isV2Offering || isV2Attendance || isV2School || isV2Report}
+    {@render pageHead(
+      isV2Attendance
+        ? role !== undefined && role !== 'owner'
+        : isV2Offering
+          ? canRecordOfferings
+          : isV2School && role === 'school_facilitator'
+    )}
+    {#if isV2School && (role === 'owner' || role === undefined) && params.has('cohort')}
+      {@render calendar()}
+      <div class="detail-panel large-panel">
+        <span class="bone section-title"></span><span class="bone medium"></span>
+        {@render stats(false, 3)}
+      </div>
+    {:else}
+      {#if isV2Report || (isV2School && role === 'owner')}{@render calendar()}{/if}
+      {@render stats(false, isV2Report && !route.endsWith('/sunday') ? 2 : 4)}
+      {#if isV2Attendance}
+        <div class="digest-bones">
+          <span class="bone section-title"></span>{@render stats(false, 6)}
+        </div>
+      {/if}
+      {#if isV2School && role !== undefined && role !== 'owner' && role !== 'school_facilitator'}
+        <div class="detail-panel large-panel">
+          <span class="bone section-title"></span><span class="bone medium"></span>
+        </div>
+      {:else}
+        {#if isV2Report && !route.endsWith('/sunday')}
+          <span class="bone section-title register-heading"></span>{@render registerRows(3, false)}
+        {/if}
+        <div class="toolbar-bones">
+          <span class="bone control search"></span><span class="bone control"></span><span
+            class="bone control compact"
+          ></span>
+        </div>
+        {@render registerRows(5, false)}
+      {/if}
+    {/if}
+  {:else if isForm}
+    <div class="form-head">
+      <span class="bone skeleton-breadcrumb"></span><span class="bone title"></span><span
+        class="bone intro"
+      ></span>
+    </div>
+    {@render formFields()}
   {:else if isStudy}
     {#if section === 'study-list'}
       {@render registerRows(3, false)}
     {:else}
       {@render pageHead()}
       {#each slots(2) as index (index)}<div class="content-group">
-          <span class="bone eyebrow"></span><span class="bone section-title"
+          <span class="bone skeleton-eyebrow"></span><span class="bone section-title"
           ></span>{@render registerRows(3, false)}
         </div>{/each}
     {/if}
   {:else if isWorkspace}
     {@render pageHead(false)}
     {#each slots(3) as index (index)}<div class="workspace-group">
-        <span class="bone eyebrow"></span>{#each slots(3) as index (index)}<div
+        <span class="bone skeleton-eyebrow"></span>{#each slots(3) as index (index)}<div
             class="workspace-item"
           >
             <span class="bone icon"></span><span class="bone row-title"></span><span
@@ -247,18 +429,19 @@
   {:else if isSettings || isResources}
     {@render pageHead(isResources)}
     {#each slots(3) as index (index)}<div class="content-group settings-group">
-        <span class="bone eyebrow"></span><span class="bone section-title"></span><span
+        <span class="bone skeleton-eyebrow"></span><span class="bone section-title"></span><span
           class="bone intro"
         ></span><span class="bone"></span><span class="bone medium"></span>
       </div>{/each}
   {:else if isReportDetail}
-    <span class="bone breadcrumb"></span>
+    <span class="bone skeleton-breadcrumb"></span>
     {@render pageHead()}
     {@render stats()}
     {@render registerRows(4, false)}
-  {:else if isPersonDetail || isAttendanceDetail || isStudyDetail}
+  {:else if isPersonDetail || isSchoolParticipant || isAttendanceDetail || isStudyDetail}
     <div class="form-head">
-      <span class="bone breadcrumb"></span><span class="bone title"></span><span class="bone intro"
+      <span class="bone skeleton-breadcrumb"></span><span class="bone title"></span><span
+        class="bone intro"
       ></span>
     </div>
     <div class="detail-summary">
@@ -276,8 +459,8 @@
       </div>
     </div>
   {:else}
-    {@render pageHead()}
-    {#if isPeopleRegister}{@render stats()}{/if}
+    {@render pageHead(!isPeopleRegister || canEditPeople)}
+    {#if isPeopleRegister}{@render stats(false, isV2Membership ? 4 : 3)}{/if}
     {#if isReportsRegister || isAttendance}
       {@render calendar()}
       {@render stats(isReportsRegister)}
@@ -325,7 +508,7 @@
     height: 14px;
     width: 100%;
   }
-  .eyebrow {
+  .skeleton-eyebrow {
     height: 10px;
     width: 92px;
   }
@@ -351,7 +534,7 @@
   .medium {
     width: 64%;
   }
-  .breadcrumb {
+  .skeleton-breadcrumb {
     width: 160px;
   }
   .button {
@@ -376,14 +559,23 @@
   .search {
     width: min(100%, 360px);
   }
-  .page-head-skeleton,
-  .form-head {
+  .page-head-skeleton {
     display: flex;
     flex-wrap: wrap;
     gap: 20px;
     justify-content: space-between;
   }
+  .form-head {
+    display: grid;
+    gap: 12px;
+    justify-items: start;
+  }
+  .form-head .title,
+  .form-head .intro {
+    margin-top: 0;
+  }
   .heading-bones {
+    flex: 1;
     min-width: min(100%, 340px);
   }
   .page-head-skeleton > .button {
@@ -422,9 +614,8 @@
   .stats-skeleton {
     display: grid;
     gap: 12px;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--stat-count, 3), minmax(0, 1fr));
     margin-top: 24px;
-    max-width: 760px;
   }
   .stat-bone {
     background: var(--surface-raised, #fbf9f2);
@@ -711,6 +902,10 @@
     gap: 10px;
     max-width: 84%;
     padding: 20px;
+    width: min(84%, 560px);
+  }
+  .outgoing .bone {
+    background-color: var(--border, #d7d0bf);
   }
   .outgoing {
     background: var(--surface, #eee8da);
@@ -721,6 +916,82 @@
     display: flex;
     gap: 12px;
     padding-top: 20px;
+  }
+  .auth-skeleton {
+    background: var(--canvas);
+    display: grid;
+    mask-image: none;
+    max-width: none;
+    min-height: 100svh;
+    padding: 32px 20px;
+    place-content: center;
+    width: 100%;
+  }
+  .auth-skeleton-content {
+    width: min(440px, calc(100vw - 40px));
+  }
+  .auth-brand-bones {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    margin-bottom: 28px;
+  }
+  .auth-mark {
+    height: 40px;
+    width: 40px;
+  }
+  .auth-panel-bones {
+    background: var(--surface-raised, #fbf9f2);
+    border: 1px solid var(--border, #d7d0bf);
+    border-radius: 12px;
+    padding: 36px 32px 32px;
+  }
+  .auth-fields {
+    display: grid;
+    gap: 12px;
+    margin-top: 24px;
+  }
+  .auth-fields .control,
+  .auth-fields .button {
+    width: 100%;
+  }
+  .offline-bones {
+    display: grid;
+    gap: 16px;
+    justify-items: start;
+  }
+  .offline-bones .title,
+  .offline-bones .intro {
+    margin: 0;
+  }
+  .coming-soon-bones {
+    align-content: center;
+    display: grid;
+    gap: 16px;
+    justify-items: center;
+    min-height: 440px;
+    text-align: center;
+  }
+  .coming-soon-bones .title,
+  .coming-soon-bones .intro {
+    margin: 0;
+  }
+  .coming-soon-icon {
+    border-radius: 50%;
+    height: 72px;
+    width: 72px;
+  }
+  .coming-soon-actions {
+    display: flex;
+    gap: 12px;
+  }
+  .welfare-picker-bones {
+    display: grid;
+    gap: 12px;
+  }
+  .large-panel,
+  .digest-bones {
+    margin-top: 24px;
   }
   .attendance-picker-skeleton {
     display: grid;
@@ -758,11 +1029,20 @@
       background: linear-gradient(
         90deg,
         var(--surface, #eee8da),
-        var(--surface-raised, #fbf9f2),
+        color-mix(in srgb, var(--surface, #eee8da) 55%, var(--border, #d7d0bf)),
         var(--surface, #eee8da)
       );
       background-size: 200% 100%;
       animation: skeleton-shimmer 1.8s ease-in-out infinite;
+    }
+    .outgoing .bone {
+      background: linear-gradient(
+        90deg,
+        var(--border, #d7d0bf),
+        color-mix(in srgb, var(--border, #d7d0bf) 65%, var(--surface, #eee8da)),
+        var(--border, #d7d0bf)
+      );
+      background-size: 200% 100%;
     }
     .button {
       background: linear-gradient(

@@ -74,7 +74,7 @@
 <svelte:head><title>Membership | Eglise</title></svelte:head>
 
 {#if !$ready && !$error}
-  <PageSkeleton routeId="/people" />
+  <PageSkeleton routeId="/home-v2" canEditPeople={Boolean(peopleAccess?.canEdit)} />
 {:else}
   <section class="page directory-page">
     <header class="page-head">
@@ -84,7 +84,7 @@
         <p class="page-intro">Manage people and membership records.</p>
       </div>
       {#if peopleAccess?.canEdit}
-        <a class="button primary" href="/home-v2/people/add">
+        <a class="button primary" href="/people/add">
           <IconUserPlus aria-hidden="true" size={18} stroke={1.8} />
           Add person
         </a>
@@ -96,7 +96,7 @@
         <p>{$error}</p>
         <button
           class="button secondary"
-          onclick={() => void peopleWorkspace.reload()}
+          onclick={() => void peopleWorkspace.reload().catch(() => {})}
           type="button"
         >
           Retry
@@ -110,108 +110,108 @@
       </p>
     {/if}
 
-    <PeopleAtGlance
-      records={activePeople}
-      activeFilter={kindFilter}
-      onfilterchange={setKindFilter}
-      totalLabel="Total Members"
-      includeMembersTab={true}
-    />
+    {#if $ready}
+      <PeopleAtGlance
+        records={activePeople}
+        activeFilter={kindFilter}
+        onfilterchange={setKindFilter}
+        totalLabel="Total Members"
+        includeMembersTab={true}
+      />
 
-    <div class="panel">
-      {#if filtersApplied}
-        <div class="directory-filter-state">
-          <p>Filters are applied to this directory.</p>
-          <button class="button secondary compact-button" onclick={clearFilters} type="button">
-            Clear filters
-          </button>
+      <div class="panel">
+        {#if filtersApplied}
+          <div class="directory-filter-state">
+            <p>Filters are applied to this directory.</p>
+            <button class="button secondary compact-button" onclick={clearFilters} type="button">
+              Clear filters
+            </button>
+          </div>
+        {/if}
+        <div class="controls">
+          <div class="field">
+            <label for="directory-search">Search people</label>
+            <input
+              id="directory-search"
+              type="search"
+              bind:value={query}
+              oninput={resetPage}
+              placeholder="Name, phone, or neighbourhood"
+            />
+          </div>
+          <div class="field membership-field">
+            <label for="membership-filter">Membership</label>
+            <EgliseSelect
+              id="membership-filter"
+              bind:value={directoryFilter}
+              onchange={resetPage}
+              options={membershipOptions}
+            />
+          </div>
         </div>
-      {/if}
-      <div class="controls">
-        <div class="field">
-          <label for="directory-search">Search people</label>
-          <input
-            id="directory-search"
-            type="search"
-            bind:value={query}
-            oninput={resetPage}
-            placeholder="Name, phone, or neighbourhood"
-          />
-        </div>
-        <div class="field membership-field">
-          <label for="membership-filter">Membership</label>
-          <EgliseSelect
-            id="membership-filter"
-            bind:value={directoryFilter}
-            onchange={resetPage}
-            options={membershipOptions}
-          />
-        </div>
-      </div>
 
-      {#if filteredPeople.length}
-        <div class="table-wrap">
-          <table class="directory people-directory">
-            <colgroup>
-              <col class="person-column" />
-              <col class="phone-column" />
-              <col class="neighbourhood-column" />
-              <col class="membership-column" />
-            </colgroup>
-            <thead
-              ><tr
-                ><th scope="col">Person</th><th scope="col">Phone</th><th scope="col"
-                  >Neighbourhood</th
-                ><th scope="col">Membership</th></tr
-              ></thead
-            >
-            <tbody>
-              {#each pagedPeople as person}
-                <tr class="person-row">
-                  <td data-label="Person">
-                    <a
-                      class="person-identity"
-                      aria-label={`Open ${person.name}`}
-                      href={`/home-v2/people/${encodeURIComponent(person.id)}`}
+        {#if filteredPeople.length}
+          <div class="table-wrap">
+            <table class="directory people-directory">
+              <colgroup>
+                <col class="person-column" />
+                <col class="phone-column" />
+                <col class="neighbourhood-column" />
+                <col class="membership-column" />
+              </colgroup>
+              <thead
+                ><tr
+                  ><th scope="col">Person</th><th scope="col">Phone</th><th scope="col"
+                    >Neighbourhood</th
+                  ><th scope="col">Membership</th></tr
+                ></thead
+              >
+              <tbody>
+                {#each pagedPeople as person}
+                  <tr class="person-row">
+                    <td data-label="Person">
+                      <a
+                        class="person-identity"
+                        aria-label={`Open ${person.name}`}
+                        href={`/home-v2/people/${encodeURIComponent(person.id)}`}
+                      >
+                        <PersonAvatar />
+                        <span class="person-copy">
+                          <span class="person-name">{person.name}</span>
+                          {#if person.kind !== 'person'}
+                            <span class="person-kind">{personKindLabels[person.kind]}</span>
+                          {/if}
+                        </span>
+                      </a>
+                    </td>
+                    <td class="directory-metadata" data-label="Phone"
+                      >{person.phone || 'Not provided'}</td
                     >
-                      <PersonAvatar />
-                      <span class="person-copy">
-                        <span class="person-name">{person.name}</span>
-                        {#if person.kind !== 'person'}
-                          <span class="person-kind">{personKindLabels[person.kind]}</span>
-                        {/if}
+                    <td class="directory-metadata" data-label="Neighbourhood"
+                      >{person.neighbourhood || 'Not provided'}</td
+                    >
+                    <td data-label="Membership">
+                      <span class="membership-label">
+                        {person.membership.recognised ? 'Member' : 'Not a member'}
                       </span>
-                    </a>
-                  </td>
-                  <td class="directory-metadata" data-label="Phone"
-                    >{person.phone || 'Not provided'}</td
-                  >
-                  <td class="directory-metadata" data-label="Neighbourhood"
-                    >{person.neighbourhood || 'Not provided'}</td
-                  >
-                  <td data-label="Membership">
-                    <span class="membership-label">
-                      {person.membership.recognised ? 'Member' : 'Not a member'}
-                    </span>
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-        <DirectoryPagination
-          bind:page={currentPage}
-          pageSize={DIRECTORY_PAGE_SIZE}
-          total={filteredPeople.length}
-        />
-      {:else}
-        <p class="empty">
-          No people match this search. Try another term or <a href="/home-v2/people/add"
-            >add a person</a
-          >.
-        </p>
-      {/if}
-    </div>
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+          <DirectoryPagination
+            bind:page={currentPage}
+            pageSize={DIRECTORY_PAGE_SIZE}
+            total={filteredPeople.length}
+          />
+        {:else}
+          <p class="empty">
+            No people match this search. Try another term or <a href="/people/add">add a person</a>.
+          </p>
+        {/if}
+      </div>
+    {/if}
 
     {#if peopleAccess?.canImport}
       <div class="panel import-prompt">
@@ -221,7 +221,7 @@
             Upload a workbook, review possible duplicates, then create the people you approve.
           </p>
         </div>
-        <a class="button secondary" href="/home-v2/people/import">
+        <a class="button secondary" href="/people/import">
           <IconFileImport aria-hidden="true" size={18} stroke={1.8} />
           Import people
         </a>
