@@ -1,5 +1,6 @@
 <script lang="ts">
   import { browser } from '$app/environment';
+  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { tick } from 'svelte';
   import IconCalendarCheck from '@tabler/icons-svelte-runes/icons/calendar-check';
@@ -8,6 +9,7 @@
 
   import { calendarSelection } from '$lib/calendar-period';
   import CalendarPeriodFilter from '$lib/components/CalendarPeriodFilter.svelte';
+  import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
   import DirectoryPagination from '$lib/components/DirectoryPagination.svelte';
   import EgliseSelect, { type EgliseSelectOption } from '$lib/components/EgliseSelect.svelte';
   import RecordsTableFrame from '$lib/components/RecordsTableFrame.svelte';
@@ -38,7 +40,8 @@
 
   ensureCurrentV2Attendance();
 
-  const { people } = usePeopleWorkspace();
+  const peopleWorkspace = usePeopleWorkspace();
+  const { people, ready, error } = peopleWorkspace;
 
   const PAGE_SIZE = 200;
 
@@ -52,7 +55,49 @@
     ...v2AttendanceGroups
   ];
 
-  const isFacilitatorView = $derived($activeV2Role === 'facilitator' || $activeV2Role === 'admin');
+  const isOwner = $derived($activeV2Role === 'owner');
+  const isFacilitatorView = $derived(
+    isOwner || $activeV2Role === 'facilitator' || $activeV2Role === 'admin'
+  );
+  const returnHref = $derived.by(() => {
+    const raw = page.url.searchParams.get('back');
+
+    if (!raw || (!isOwner && $activeV2Role !== 'admin')) return null;
+
+    try {
+      const url = new URL(raw, page.url.origin);
+
+      if (
+        url.origin !== page.url.origin ||
+        !/^\/home-v2\/(reports\/(sunday|mid-week|friday)|resources|announcements)$/.test(
+          url.pathname
+        ) ||
+        (url.pathname.startsWith('/home-v2/reports/') && !isOwner)
+      )
+        return null;
+
+      return `${url.pathname}${url.search}${url.hash}`;
+    } catch {
+      return null;
+    }
+  });
+  let locationScope = $state(page.url.searchParams.get('location') ?? '');
+  let serviceNameScope = $state(page.url.searchParams.get('serviceName') ?? '');
+  const attendanceBackHref = $derived.by(() => {
+    const params = new URLSearchParams(page.url.searchParams);
+
+    if (serviceDayFilter !== 'all') params.set('serviceDay', serviceDayFilter);
+    else params.delete('serviceDay');
+    if (groupFilter !== 'all') params.set('group', groupFilter);
+    else params.delete('group');
+    if (locationScope) params.set('location', locationScope);
+    else params.delete('location');
+    if (selectedEntry) params.set('entry', selectedEntry.id);
+    if (serviceNameScope) params.set('serviceName', serviceNameScope);
+    else params.delete('serviceName');
+
+    return `/home-v2/attendance?${params}${page.url.hash}`;
+  });
 
   let query = $state('');
   let serviceDayFilter = $state<'all' | V2ServiceDay>(
@@ -71,10 +116,36 @@
         : 'all';
     })()
   );
+  let previousUrlScope = '';
+  $effect(() => {
+    const params = page.url.searchParams;
+    const scope = JSON.stringify([
+      params.get('serviceDay'),
+      params.get('group'),
+      params.get('location'),
+      params.get('serviceName')
+    ]);
+
+    if (scope === previousUrlScope) return;
+    previousUrlScope = scope;
+    const service = params.get('serviceDay');
+    const group = params.get('group');
+
+    serviceDayFilter = v2ServiceDays.some((item) => item.value === service)
+      ? (service as V2ServiceDay)
+      : 'all';
+    groupFilter = v2AttendanceGroups.some((item) => item.value === group)
+      ? (group as V2AttendanceGroup)
+      : 'all';
+    locationScope = params.get('location') ?? '';
+    serviceNameScope = params.get('serviceName') ?? '';
+  });
+
   let currentPage = $state(1);
   let selectedEntry = $state<V2AttendanceEntry | null>(null);
   let detailDialog = $state<HTMLDialogElement>();
   let detailBackdropPointerDown = false;
+  let dismissedEntry = $state<string | null>(null);
   let lastTriggerButton: HTMLButtonElement | null = null;
   let desktop = $state(browser && window.matchMedia('(min-width: 961px)').matches);
 
@@ -102,7 +173,11 @@
       period: selection.period,
       query,
       serviceDay: serviceDayFilter
-    })
+    }).filter(
+      (entry) =>
+        (!locationScope || entry.location === locationScope) &&
+        (!serviceNameScope || entry.serviceName === serviceNameScope)
+    )
   );
 
   const summary = $derived(summarizeV2Attendance(filteredEntries));
@@ -131,7 +206,11 @@
   const safePage = $derived(clampPage(currentPage, filteredEntries.length, PAGE_SIZE));
   const pagedEntries = $derived(pageItems(filteredEntries, safePage, PAGE_SIZE));
   const hasActiveFilters = $derived(
-    Boolean(query.trim()) || serviceDayFilter !== 'all' || groupFilter !== 'all'
+    Boolean(query.trim()) ||
+      serviceDayFilter !== 'all' ||
+      groupFilter !== 'all' ||
+      Boolean(locationScope) ||
+      Boolean(serviceNameScope)
   );
 
   function resolveAttendees(ids: string[]): Person[] {
@@ -152,6 +231,8 @@
     query = '';
     serviceDayFilter = 'all';
     groupFilter = 'all';
+    locationScope = '';
+    serviceNameScope = '';
   }
 
   function openDetail(entry: V2AttendanceEntry, trigger: HTMLButtonElement): void {
@@ -161,8 +242,21 @@
 
   function closeDetail(): void {
     selectedEntry = null;
+    if (page.url.searchParams.has('entry')) {
+      dismissedEntry = page.url.searchParams.get('entry');
+      const url = new URL(page.url);
+
+      url.searchParams.delete('entry');
+      void goto(`${url.pathname}${url.search}${url.hash}`, {
+        replaceState: true,
+        noScroll: true,
+        keepFocus: true
+      });
+    }
     void tick().then(() => {
-      lastTriggerButton?.focus();
+      (
+        lastTriggerButton ?? document.querySelector<HTMLElement>('#v2-attendance-register-heading')
+      )?.focus();
     });
   }
 
@@ -177,6 +271,16 @@
     event.preventDefault();
     closeDetail();
   }
+
+  $effect(() => {
+    const id = page.url.searchParams.get('entry');
+
+    if (!id || selectedEntry || id === dismissedEntry) return;
+
+    const entry = filteredEntries.find((item) => item.id === id);
+
+    if (entry) selectedEntry = entry;
+  });
 
   $effect(() => {
     if (!browser) return;
@@ -194,12 +298,6 @@
     const dialog = detailDialog;
 
     if (!dialog || !selectedEntry) return;
-
-    if (!desktop) {
-      dialog.show();
-
-      return () => dialog.close();
-    }
 
     const releaseScroll = lockPageScroll();
 
@@ -225,76 +323,120 @@
   <section class="page workflow-page v2-attendance-page records-viewport-page">
     <header class="page-head">
       <div>
+        {#if returnHref}
+          <Breadcrumbs
+            items={[
+              {
+                label: returnHref.startsWith('/home-v2/resources')
+                  ? 'Resources'
+                  : returnHref.startsWith('/home-v2/announcements')
+                    ? 'Announcements'
+                    : 'Back to report',
+                href: returnHref
+              }
+            ]}
+          />
+        {/if}
         <p class="eyebrow">People</p>
         <h1 tabindex="-1">Attendance</h1>
         <p class="page-intro">
-          Record attendance by location, group, attendee names, and Word Digest classes.
+          {isOwner
+            ? 'Review attendance by service, location, group, and Word Digest class.'
+            : 'Record attendance by location, group, attendee names, and Word Digest classes.'}
         </p>
       </div>
-      <a class="button primary" href={newAttendanceHref}>
-        <IconPlus aria-hidden="true" size={18} stroke={1.8} />
-        Record attendance
-      </a>
+      {#if !isOwner}
+        <a class="button primary" href={newAttendanceHref}>
+          <IconPlus aria-hidden="true" size={18} stroke={1.8} />
+          Record attendance
+        </a>
+      {/if}
     </header>
 
-    <dl class="att-kpi-grid" aria-label="Attendance totals for period">
-      <div class="att-kpi-card att-kpi-total">
-        <div class="att-kpi-head">
+    {#if isOwner}
+      <dl class="att-kpi-grid" aria-label="Attendance totals for selected records">
+        <div class="att-kpi-card">
           <dt>Sunday services</dt>
-          <span class="att-kpi-share"
-            >{sharePercent(summary.sundayServicesTotal, totalAttendance)}%</span
-          >
+          <dd>{summary.sundayServicesTotal}</dd>
         </div>
-        <dd>{summary.sundayServicesTotal}</dd>
-        <div class="att-share-track" aria-hidden="true">
-          <span
-            class="att-share-fill sunday"
-            style:width={`${sharePercent(summary.sundayServicesTotal, totalAttendance)}%`}
-          ></span>
+        <div class="att-kpi-card">
+          <dt>Mid-Week service</dt>
+          <dd>{summary.midweekTotal}</dd>
         </div>
-      </div>
-      <div class="att-kpi-card">
-        <div class="att-kpi-head">
-          <dt>Word Digest</dt>
-          <span class="att-kpi-share"
-            >{sharePercent(summary.wordDigestTotal, totalAttendance)}%</span
-          >
+        <div class="att-kpi-card">
+          <dt>Friday service</dt>
+          <dd>{summary.fridayTotal}</dd>
         </div>
-        <dd>{summary.wordDigestTotal}</dd>
-        <div class="att-share-track" aria-hidden="true">
-          <span
-            class="att-share-fill digest"
-            style:width={`${sharePercent(summary.wordDigestTotal, totalAttendance)}%`}
-          ></span>
+        <div class="att-kpi-card">
+          <dt>Word Digest class attendance</dt>
+          <dd>{summary.wordDigestTotal}</dd>
         </div>
-      </div>
-      <div class="att-kpi-card">
-        <div class="att-kpi-head">
-          <dt>Mid-Week study</dt>
-          <span class="att-kpi-share">{sharePercent(summary.midweekTotal, totalAttendance)}%</span>
+      </dl>
+      <p>
+        Attendance counts are recorded attendances, not unique people. Word Digest is reported
+        separately.
+      </p>
+    {:else}
+      <dl class="att-kpi-grid" aria-label="Attendance totals for period">
+        <div class="att-kpi-card att-kpi-total">
+          <div class="att-kpi-head">
+            <dt>Sunday services</dt>
+            <span class="att-kpi-share"
+              >{sharePercent(summary.sundayServicesTotal, totalAttendance)}%</span
+            >
+          </div>
+          <dd>{summary.sundayServicesTotal}</dd>
+          <div class="att-share-track" aria-hidden="true">
+            <span
+              class="att-share-fill sunday"
+              style:width={`${sharePercent(summary.sundayServicesTotal, totalAttendance)}%`}
+            ></span>
+          </div>
         </div>
-        <dd>{summary.midweekTotal}</dd>
-        <div class="att-share-track" aria-hidden="true">
-          <span
-            class="att-share-fill midweek"
-            style:width={`${sharePercent(summary.midweekTotal, totalAttendance)}%`}
-          ></span>
+        <div class="att-kpi-card">
+          <div class="att-kpi-head">
+            <dt>Word Digest</dt>
+            <span class="att-kpi-share"
+              >{sharePercent(summary.wordDigestTotal, totalAttendance)}%</span
+            >
+          </div>
+          <dd>{summary.wordDigestTotal}</dd>
+          <div class="att-share-track" aria-hidden="true">
+            <span
+              class="att-share-fill digest"
+              style:width={`${sharePercent(summary.wordDigestTotal, totalAttendance)}%`}
+            ></span>
+          </div>
         </div>
-      </div>
-      <div class="att-kpi-card">
-        <div class="att-kpi-head">
-          <dt>Friday services</dt>
-          <span class="att-kpi-share">{sharePercent(summary.fridayTotal, totalAttendance)}%</span>
+        <div class="att-kpi-card">
+          <div class="att-kpi-head">
+            <dt>Mid-Week study</dt>
+            <span class="att-kpi-share">{sharePercent(summary.midweekTotal, totalAttendance)}%</span
+            >
+          </div>
+          <dd>{summary.midweekTotal}</dd>
+          <div class="att-share-track" aria-hidden="true">
+            <span
+              class="att-share-fill midweek"
+              style:width={`${sharePercent(summary.midweekTotal, totalAttendance)}%`}
+            ></span>
+          </div>
         </div>
-        <dd>{summary.fridayTotal}</dd>
-        <div class="att-share-track" aria-hidden="true">
-          <span
-            class="att-share-fill friday"
-            style:width={`${sharePercent(summary.fridayTotal, totalAttendance)}%`}
-          ></span>
+        <div class="att-kpi-card">
+          <div class="att-kpi-head">
+            <dt>Friday services</dt>
+            <span class="att-kpi-share">{sharePercent(summary.fridayTotal, totalAttendance)}%</span>
+          </div>
+          <dd>{summary.fridayTotal}</dd>
+          <div class="att-share-track" aria-hidden="true">
+            <span
+              class="att-share-fill friday"
+              style:width={`${sharePercent(summary.fridayTotal, totalAttendance)}%`}
+            ></span>
+          </div>
         </div>
-      </div>
-    </dl>
+      </dl>
+    {/if}
 
     <section class="word-digest-strip" aria-labelledby="word-digest-classes-heading">
       <h2 id="word-digest-classes-heading">Word Digest by class</h2>
@@ -308,11 +450,24 @@
       </div>
     </section>
 
+    {#if locationScope || serviceNameScope}
+      <p>
+        Showing {locationScope || serviceNameScope} records.
+        <button
+          class="button secondary"
+          type="button"
+          onclick={() => {
+            locationScope = '';
+            serviceNameScope = '';
+          }}>Clear scope</button
+        >
+      </p>
+    {/if}
     <section
       class="workflow-section v2-attendance-register"
       aria-labelledby="v2-attendance-register-heading"
     >
-      <h2 id="v2-attendance-register-heading" class="sr-only">Attendance register</h2>
+      <h2 id="v2-attendance-register-heading" class="sr-only" tabindex="-1">Attendance register</h2>
 
       <RecordsTableFrame
         compact
@@ -414,7 +569,9 @@
               <p>
                 {hasActiveFilters
                   ? 'Try clearing your filters to see all entries in this period.'
-                  : 'Switch to another reporting period or record a new attendance entry.'}
+                  : isOwner
+                    ? 'Switch to another reporting period.'
+                    : 'Switch to another reporting period or record a new attendance entry.'}
               </p>
             </div>
             {#if hasActiveFilters}
@@ -488,14 +645,46 @@
               <dt>Group</dt>
               <dd>{v2AttendanceGroupLabel(selectedEntry.group)}</dd>
             </div>
-            {#if resolveAttendees(selectedEntry.attendeeIds).length}
+            {#if !selectedEntry.attendeeIds.length}
               <div>
                 <dt>Attendees</dt>
+                <dd>No attendee names recorded.</dd>
+              </div>
+            {:else if !$ready && $error}
+              <div>
+                <dt>Attendees</dt>
+                <dd role="alert">
+                  {$error}
+                  <button
+                    class="button secondary"
+                    type="button"
+                    onclick={() => void peopleWorkspace.reload().catch(() => {})}>Retry</button
+                  >
+                </dd>
+              </div>
+            {:else if !$ready}
+              <div>
+                <dt>Attendees</dt>
+                <dd>Loading attendee names…</dd>
+              </div>
+            {:else if resolveAttendees(selectedEntry.attendeeIds).length < selectedEntry.attendeeIds.length}
+              <div>
+                <dt>Attendees</dt>
+                <dd>Some recorded attendees could not be found.</dd>
+              </div>
+            {/if}
+            {#if resolveAttendees(selectedEntry.attendeeIds).length}
+              <div>
+                <dt>
+                  Named attendees ({selectedEntry.attendeeIds.length} recorded of {effectiveAttendanceCount(
+                    selectedEntry
+                  )} attendance)
+                </dt>
                 <dd class="att-detail-people-list">
                   {#each resolveAttendees(selectedEntry.attendeeIds) as attendee (attendee.id)}
                     <a
                       class="att-person-link"
-                      href={`/home-v2/people/${attendee.id}?back=${encodeURIComponent('/home-v2/attendance')}`}
+                      href={`/home-v2/people/${attendee.id}?back=${encodeURIComponent(attendanceBackHref)}`}
                     >
                       {attendee.name}
                     </a>
@@ -521,12 +710,31 @@
                       <span>{session.facilitator}</span>
                       <strong>{wordDigestSessionCount(session)}</strong>
                     </div>
+                    <p>
+                      {session.attendeeIds.length} named of {wordDigestSessionCount(session)} recorded{$ready &&
+                      sessionPeople.length < session.attendeeIds.length
+                        ? '; some names unavailable'
+                        : ''}.
+                    </p>
+                    {#if session.attendeeIds.length && !$ready}
+                      <p>
+                        {$error ? 'Attendee names could not be loaded.' : 'Loading attendee names…'}
+                        {#if $error}
+                          <button
+                            class="button secondary"
+                            type="button"
+                            onclick={() => void peopleWorkspace.reload().catch(() => {})}
+                            >Retry</button
+                          >
+                        {/if}
+                      </p>
+                    {/if}
                     {#if sessionPeople.length}
                       <div class="att-detail-digest-names">
                         {#each sessionPeople as attendee (attendee.id)}
                           <a
                             class="att-person-link"
-                            href={`/home-v2/people/${attendee.id}?back=${encodeURIComponent('/home-v2/attendance')}`}
+                            href={`/home-v2/people/${attendee.id}?back=${encodeURIComponent(attendanceBackHref)}`}
                           >
                             {attendee.name}
                           </a>

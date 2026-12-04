@@ -1,5 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
+  import { activeV2Role } from '$lib/v2-roles';
+  import V2ComingSoonPage from '$lib/components/v2/V2ComingSoonPage.svelte';
   import { page } from '$app/state';
   import IconArrowLeft from '@tabler/icons-svelte-runes/icons/arrow-left';
   import IconArrowRight from '@tabler/icons-svelte-runes/icons/arrow-right';
@@ -253,6 +255,8 @@
     }
 
     try {
+      if ($activeV2Role === 'owner') return;
+
       addV2AttendanceEntry({
         attendeeIds,
         date,
@@ -277,351 +281,364 @@
 
 <svelte:head><title>Record attendance | Eglise</title></svelte:head>
 
-<section class="page v2-attendance-form-page">
-  <Breadcrumbs items={[{ href: backHref, label: 'Attendance' }]} />
+{#if $activeV2Role === 'owner'}
+  <V2ComingSoonPage
+    eyebrow="People"
+    title="Attendance"
+    description="Attendance is read-only for this role."
+    icon="calendar-check"
+  />
+{:else}
+  <section class="page v2-attendance-form-page">
+    <Breadcrumbs items={[{ href: backHref, label: 'Attendance' }]} />
 
-  <header class="page-head">
-    <div>
-      <p class="eyebrow">People</p>
-      <h1 tabindex="-1">Record attendance</h1>
-      <p class="page-intro">
-        Step {currentStep} of {steps.length}: {steps[currentStep - 1].label}.
-      </p>
-    </div>
-  </header>
-
-  <nav
-    class:two-steps={steps.length === 2}
-    class="att-stepper"
-    aria-label="Record attendance steps"
-  >
-    {#each steps as step (step.id)}
-      {@const isDone = currentStep > step.id}
-      {@const isActive = currentStep === step.id}
-      <button
-        aria-current={isActive ? 'step' : undefined}
-        class:active={isActive}
-        class:done={isDone}
-        class="att-step-button"
-        onclick={() => goToStep(step.id)}
-        type="button"
-      >
-        <span class="att-step-num" aria-hidden="true">
-          {#if isDone}
-            <IconCheck size={14} stroke={2.4} />
-          {:else}
-            {step.id}
-          {/if}
-        </span>
-        <span class="att-step-label">{step.label}</span>
-      </button>
-    {/each}
-  </nav>
-
-  <form class="panel v2-attendance-form" novalidate onsubmit={handleSubmit}>
-    {#if currentStep === 1}
-      <div class="v2-attendance-form-grid">
-        <div class="field">
-          <label for="att-date">Service date</label>
-          <EgliseDatePicker id="att-date" bind:value={date} autocomplete="off" />
-        </div>
-
-        <div class="field">
-          <label for="att-service-day">Service schedule</label>
-          <EgliseSelect
-            id="att-service-day"
-            menuMode="floating"
-            value={serviceDay}
-            onchange={handleServiceDayChange}
-            options={v2ServiceDays}
-          />
-        </div>
-
-        <div class="field">
-          <label for="att-group">Group</label>
-          <EgliseSelect
-            id="att-group"
-            menuMode="floating"
-            bind:value={group}
-            options={v2AttendanceGroups}
-          />
-        </div>
-
-        <div class="field">
-          <label for="att-count">Attendance count</label>
-          <input
-            id="att-count"
-            inputmode="numeric"
-            type="text"
-            bind:value={countInput}
-            placeholder="0"
-          />
-        </div>
+    <header class="page-head">
+      <div>
+        <p class="eyebrow">People</p>
+        <h1 tabindex="-1">Record attendance</h1>
+        <p class="page-intro">
+          Step {currentStep} of {steps.length}: {steps[currentStep - 1].label}.
+        </p>
       </div>
+    </header>
 
-      <div class="field">
-        <label for="att-service-name">Service or event name</label>
-        <input
-          id="att-service-name"
-          type="text"
-          bind:value={serviceName}
-          maxlength={80}
-          placeholder="e.g. First service English"
-        />
-        {#if suggestions.length}
-          <div class="service-suggestions" aria-label="Common event names">
-            {#each suggestions as suggestion}
-              <button
-                class="suggestion-chip"
-                class:selected={serviceName.trim().toLocaleLowerCase() ===
-                  suggestion.toLocaleLowerCase()}
-                onclick={() => (serviceName = suggestion)}
-                type="button"
-              >
-                {suggestion}
-              </button>
-            {/each}
-          </div>
-        {/if}
-      </div>
+    <nav
+      class:two-steps={steps.length === 2}
+      class="att-stepper"
+      aria-label="Record attendance steps"
+    >
+      {#each steps as step (step.id)}
+        {@const isDone = currentStep > step.id}
+        {@const isActive = currentStep === step.id}
+        <button
+          aria-current={isActive ? 'step' : undefined}
+          class:active={isActive}
+          class:done={isDone}
+          class="att-step-button"
+          onclick={() => goToStep(step.id)}
+          type="button"
+        >
+          <span class="att-step-num" aria-hidden="true">
+            {#if isDone}
+              <IconCheck size={14} stroke={2.4} />
+            {:else}
+              {step.id}
+            {/if}
+          </span>
+          <span class="att-step-label">{step.label}</span>
+        </button>
+      {/each}
+    </nav>
 
-      <section class="att-section-box" aria-labelledby="att-location-heading">
-        <div class="att-section-head">
-          <h2 id="att-location-heading">Service location</h2>
-          <p>Select where the service took place or add a new location.</p>
-        </div>
-        <div class="att-location-grid">
+    <form class="panel v2-attendance-form" novalidate onsubmit={handleSubmit}>
+      {#if currentStep === 1}
+        <div class="v2-attendance-form-grid">
           <div class="field">
-            <label for="att-location">Location</label>
+            <label for="att-date">Service date</label>
+            <EgliseDatePicker id="att-date" bind:value={date} autocomplete="off" />
+          </div>
+
+          <div class="field">
+            <label for="att-service-day">Service schedule</label>
             <EgliseSelect
-              id="att-location"
+              id="att-service-day"
               menuMode="floating"
-              bind:value={location}
-              options={locationOptions}
+              value={serviceDay}
+              onchange={handleServiceDayChange}
+              options={v2ServiceDays}
             />
           </div>
+
           <div class="field">
-            <label for="att-new-location">Add new location</label>
-            <div class="att-inline-add">
-              <input
-                id="att-new-location"
-                type="text"
-                bind:value={newLocationName}
-                maxlength={80}
-                placeholder="e.g. Tema Branch"
-              />
-              <button
-                class="button secondary add-location-btn"
-                onclick={handleAddLocation}
-                type="button"
-              >
-                <IconPlus aria-hidden="true" size={16} stroke={1.8} />
-                Add location
-              </button>
-            </div>
-            {#if locationError}
-              <p class="field-error" role="alert">{locationError}</p>
-            {/if}
+            <label for="att-group">Group</label>
+            <EgliseSelect
+              id="att-group"
+              menuMode="floating"
+              bind:value={group}
+              options={v2AttendanceGroups}
+            />
+          </div>
+
+          <div class="field">
+            <label for="att-count">Attendance count</label>
+            <input
+              id="att-count"
+              inputmode="numeric"
+              type="text"
+              bind:value={countInput}
+              placeholder="0"
+            />
           </div>
         </div>
-      </section>
-    {:else if currentStep === 2}
-      <section class="att-section-box" aria-labelledby="att-attendees-heading">
-        <div class="att-section-head">
-          <h2 id="att-attendees-heading">Attendee names</h2>
-          <p>
-            Search recorded members or add someone who attended {serviceName || 'this service'}.
-          </p>
-        </div>
-        <V2AttendeePicker
-          bind:selectedIds={attendeeIds}
-          directory={people}
-          idPrefix="service-attendees"
-          mode="members"
-          oncreate={createMemberRecord}
-        />
-      </section>
 
-      {#if !hasWordDigestStep}
+        <div class="field">
+          <label for="att-service-name">Service or event name</label>
+          <input
+            id="att-service-name"
+            type="text"
+            bind:value={serviceName}
+            maxlength={80}
+            placeholder="e.g. First service English"
+          />
+          {#if suggestions.length}
+            <div class="service-suggestions" aria-label="Common event names">
+              {#each suggestions as suggestion}
+                <button
+                  class="suggestion-chip"
+                  class:selected={serviceName.trim().toLocaleLowerCase() ===
+                    suggestion.toLocaleLowerCase()}
+                  onclick={() => (serviceName = suggestion)}
+                  type="button"
+                >
+                  {suggestion}
+                </button>
+              {/each}
+            </div>
+          {/if}
+        </div>
+
+        <section class="att-section-box" aria-labelledby="att-location-heading">
+          <div class="att-section-head">
+            <h2 id="att-location-heading">Service location</h2>
+            <p>Select where the service took place or add a new location.</p>
+          </div>
+          <div class="att-location-grid">
+            <div class="field">
+              <label for="att-location">Location</label>
+              <EgliseSelect
+                id="att-location"
+                menuMode="floating"
+                bind:value={location}
+                options={locationOptions}
+              />
+            </div>
+            <div class="field">
+              <label for="att-new-location">Add new location</label>
+              <div class="att-inline-add">
+                <input
+                  id="att-new-location"
+                  type="text"
+                  bind:value={newLocationName}
+                  maxlength={80}
+                  placeholder="e.g. Tema Branch"
+                />
+                <button
+                  class="button secondary add-location-btn"
+                  onclick={handleAddLocation}
+                  type="button"
+                >
+                  <IconPlus aria-hidden="true" size={16} stroke={1.8} />
+                  Add location
+                </button>
+              </div>
+              {#if locationError}
+                <p class="field-error" role="alert">{locationError}</p>
+              {/if}
+            </div>
+          </div>
+        </section>
+      {:else if currentStep === 2}
+        <section class="att-section-box" aria-labelledby="att-attendees-heading">
+          <div class="att-section-head">
+            <h2 id="att-attendees-heading">Attendee names</h2>
+            <p>
+              Search recorded members or add someone who attended {serviceName || 'this service'}.
+            </p>
+          </div>
+          <V2AttendeePicker
+            bind:selectedIds={attendeeIds}
+            directory={people}
+            idPrefix="service-attendees"
+            mode="members"
+            oncreate={createMemberRecord}
+          />
+        </section>
+
+        {#if !hasWordDigestStep}
+          <div class="field">
+            <label for="att-note">Note (optional)</label>
+            <textarea
+              id="att-note"
+              rows={3}
+              bind:value={note}
+              placeholder="Additional service notes"
+            ></textarea>
+          </div>
+        {/if}
+      {:else}
+        <section class="att-section-box" aria-labelledby="att-word-digest-heading">
+          <div class="att-section-head">
+            <h2 id="att-word-digest-heading">Word Digest classes for this service</h2>
+            <p>
+              Enter the facilitator and count for each class, then click Add names to record
+              attendees.
+            </p>
+          </div>
+
+          <div class="digest-table-wrap">
+            <table class="directory digest-table">
+              <colgroup>
+                <col class="digest-col-class" />
+                <col class="digest-col-facilitator" />
+                <col class="digest-col-number" />
+                <col class="digest-col-action" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">Class</th>
+                  <th scope="col">Facilitator name</th>
+                  <th scope="col">Number</th>
+                  <th scope="col">Attendees</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each digestRows as row, index (row.wordDigestClass)}
+                  {@const meta = wordDigestClasses[index]}
+                  <tr>
+                    <th data-label="Class" scope="row">
+                      <span class="digest-class-label">{meta.label}</span>
+                    </th>
+                    <td data-label="Facilitator name">
+                      <input
+                        aria-label={`${meta.label} facilitator name`}
+                        class="digest-inline-input"
+                        id={`wd-fac-${row.wordDigestClass}`}
+                        type="text"
+                        bind:value={row.facilitator}
+                        maxlength={80}
+                        placeholder="e.g. Ama"
+                      />
+                    </td>
+                    <td data-label="Number">
+                      <input
+                        aria-label={`${meta.label} number`}
+                        class="digest-inline-input digest-num-input"
+                        id={`wd-num-${row.wordDigestClass}`}
+                        inputmode="numeric"
+                        type="text"
+                        bind:value={row.countInput}
+                        placeholder="0"
+                      />
+                    </td>
+                    <td data-label="Attendees">
+                      <button
+                        class="button secondary compact-button digest-manage-btn"
+                        onclick={() => openDigestAttendees(row.wordDigestClass)}
+                        type="button"
+                      >
+                        <IconUsers aria-hidden="true" size={15} stroke={1.8} />
+                        {row.attendeeIds.length
+                          ? `Attendees (${row.attendeeIds.length})`
+                          : 'Add names'}
+                      </button>
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
         <div class="field">
           <label for="att-note">Note (optional)</label>
-          <textarea id="att-note" rows={3} bind:value={note} placeholder="Additional service notes"
+          <textarea
+            id="att-note"
+            rows={3}
+            bind:value={note}
+            placeholder="Additional service or class notes"
           ></textarea>
         </div>
       {/if}
-    {:else}
-      <section class="att-section-box" aria-labelledby="att-word-digest-heading">
-        <div class="att-section-head">
-          <h2 id="att-word-digest-heading">Word Digest classes for this service</h2>
-          <p>
-            Enter the facilitator and count for each class, then click Add names to record
-            attendees.
-          </p>
+
+      {#if error}
+        <p class="form-error" role="alert">{error}</p>
+      {/if}
+
+      <div class="v2-attendance-form-actions">
+        <a class="button secondary" href={backHref}>
+          <IconX aria-hidden="true" size={16} stroke={1.8} />
+          Cancel
+        </a>
+        <div class="step-nav-actions">
+          {#if currentStep > 1}
+            <button class="button secondary" onclick={handleBack} type="button">
+              <IconArrowLeft aria-hidden="true" size={16} stroke={1.8} />
+              Back
+            </button>
+          {/if}
+          {#if currentStep < steps.length}
+            <button class="button primary" onclick={handleNext} type="button">
+              Next
+              <IconArrowRight aria-hidden="true" size={16} stroke={1.8} />
+            </button>
+          {:else}
+            <button class="button primary" type="submit">
+              <IconCheck aria-hidden="true" size={16} stroke={1.8} />
+              Save attendance
+            </button>
+          {/if}
         </div>
-
-        <div class="digest-table-wrap">
-          <table class="directory digest-table">
-            <colgroup>
-              <col class="digest-col-class" />
-              <col class="digest-col-facilitator" />
-              <col class="digest-col-number" />
-              <col class="digest-col-action" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">Class</th>
-                <th scope="col">Facilitator name</th>
-                <th scope="col">Number</th>
-                <th scope="col">Attendees</th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each digestRows as row, index (row.wordDigestClass)}
-                {@const meta = wordDigestClasses[index]}
-                <tr>
-                  <th data-label="Class" scope="row">
-                    <span class="digest-class-label">{meta.label}</span>
-                  </th>
-                  <td data-label="Facilitator name">
-                    <input
-                      aria-label={`${meta.label} facilitator name`}
-                      class="digest-inline-input"
-                      id={`wd-fac-${row.wordDigestClass}`}
-                      type="text"
-                      bind:value={row.facilitator}
-                      maxlength={80}
-                      placeholder="e.g. Ama"
-                    />
-                  </td>
-                  <td data-label="Number">
-                    <input
-                      aria-label={`${meta.label} number`}
-                      class="digest-inline-input digest-num-input"
-                      id={`wd-num-${row.wordDigestClass}`}
-                      inputmode="numeric"
-                      type="text"
-                      bind:value={row.countInput}
-                      placeholder="0"
-                    />
-                  </td>
-                  <td data-label="Attendees">
-                    <button
-                      class="button secondary compact-button digest-manage-btn"
-                      onclick={() => openDigestAttendees(row.wordDigestClass)}
-                      type="button"
-                    >
-                      <IconUsers aria-hidden="true" size={15} stroke={1.8} />
-                      {row.attendeeIds.length
-                        ? `Attendees (${row.attendeeIds.length})`
-                        : 'Add names'}
-                    </button>
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <div class="field">
-        <label for="att-note">Note (optional)</label>
-        <textarea
-          id="att-note"
-          rows={3}
-          bind:value={note}
-          placeholder="Additional service or class notes"
-        ></textarea>
       </div>
-    {/if}
+    </form>
 
-    {#if error}
-      <p class="form-error" role="alert">{error}</p>
-    {/if}
+    {#if activeDigestRow && activeDigestMeta}
+      <dialog
+        bind:this={digestDialog}
+        aria-labelledby="digest-modal-heading"
+        class="digest-modal-dialog"
+        oncancel={(event) => {
+          event.preventDefault();
+          closeDigestAttendees();
+        }}
+        onclick={(event) => {
+          if (event.target === event.currentTarget) closeDigestAttendees();
+        }}
+      >
+        <div class="digest-modal-panel">
+          <header class="digest-modal-head">
+            <div>
+              <p class="eyebrow">Word Digest attendees</p>
+              <h2 id="digest-modal-heading">{activeDigestMeta.label}</h2>
+              <p class="digest-modal-sub">
+                {activeDigestRow.wordDigestClass === 'first-timers'
+                  ? 'Add first-timers directly as new members.'
+                  : 'Search recorded members or add a new person.'}
+              </p>
+            </div>
+            <button
+              aria-label="Close attendees dialog"
+              class="digest-modal-close"
+              onclick={closeDigestAttendees}
+              type="button"
+            >
+              <IconX aria-hidden="true" size={18} stroke={1.8} />
+            </button>
+          </header>
 
-    <div class="v2-attendance-form-actions">
-      <a class="button secondary" href={backHref}>
-        <IconX aria-hidden="true" size={16} stroke={1.8} />
-        Cancel
-      </a>
-      <div class="step-nav-actions">
-        {#if currentStep > 1}
-          <button class="button secondary" onclick={handleBack} type="button">
-            <IconArrowLeft aria-hidden="true" size={16} stroke={1.8} />
-            Back
-          </button>
-        {/if}
-        {#if currentStep < steps.length}
-          <button class="button primary" onclick={handleNext} type="button">
-            Next
-            <IconArrowRight aria-hidden="true" size={16} stroke={1.8} />
-          </button>
-        {:else}
-          <button class="button primary" type="submit">
-            <IconCheck aria-hidden="true" size={16} stroke={1.8} />
-            Save attendance
-          </button>
-        {/if}
-      </div>
-    </div>
-  </form>
-
-  {#if activeDigestRow && activeDigestMeta}
-    <dialog
-      bind:this={digestDialog}
-      aria-labelledby="digest-modal-heading"
-      class="digest-modal-dialog"
-      oncancel={(event) => {
-        event.preventDefault();
-        closeDigestAttendees();
-      }}
-      onclick={(event) => {
-        if (event.target === event.currentTarget) closeDigestAttendees();
-      }}
-    >
-      <div class="digest-modal-panel">
-        <header class="digest-modal-head">
-          <div>
-            <p class="eyebrow">Word Digest attendees</p>
-            <h2 id="digest-modal-heading">{activeDigestMeta.label}</h2>
-            <p class="digest-modal-sub">
-              {activeDigestRow.wordDigestClass === 'first-timers'
-                ? 'Add first-timers directly as new members.'
-                : 'Search recorded members or add a new person.'}
-            </p>
+          <div class="digest-modal-body">
+            <V2AttendeePicker
+              bind:selectedIds={activeDigestRow.attendeeIds}
+              directory={people}
+              emptyLabel={activeDigestRow.wordDigestClass === 'first-timers'
+                ? 'No first-timers added yet.'
+                : 'No class attendees selected yet.'}
+              idPrefix={`wd-modal-${activeDigestRow.wordDigestClass}`}
+              mode={activeDigestRow.wordDigestClass === 'first-timers' ? 'first-timers' : 'members'}
+              oncreate={createMemberRecord}
+            />
           </div>
-          <button
-            aria-label="Close attendees dialog"
-            class="digest-modal-close"
-            onclick={closeDigestAttendees}
-            type="button"
-          >
-            <IconX aria-hidden="true" size={18} stroke={1.8} />
-          </button>
-        </header>
 
-        <div class="digest-modal-body">
-          <V2AttendeePicker
-            bind:selectedIds={activeDigestRow.attendeeIds}
-            directory={people}
-            emptyLabel={activeDigestRow.wordDigestClass === 'first-timers'
-              ? 'No first-timers added yet.'
-              : 'No class attendees selected yet.'}
-            idPrefix={`wd-modal-${activeDigestRow.wordDigestClass}`}
-            mode={activeDigestRow.wordDigestClass === 'first-timers' ? 'first-timers' : 'members'}
-            oncreate={createMemberRecord}
-          />
+          <footer class="digest-modal-foot">
+            <button class="button primary" onclick={closeDigestAttendees} type="button">
+              <IconCheck aria-hidden="true" size={16} stroke={1.8} />
+              Done
+            </button>
+          </footer>
         </div>
-
-        <footer class="digest-modal-foot">
-          <button class="button primary" onclick={closeDigestAttendees} type="button">
-            <IconCheck aria-hidden="true" size={16} stroke={1.8} />
-            Done
-          </button>
-        </footer>
-      </div>
-    </dialog>
-  {/if}
-</section>
+      </dialog>
+    {/if}
+  </section>
+{/if}
 
 <style>
   .v2-attendance-form-page {
