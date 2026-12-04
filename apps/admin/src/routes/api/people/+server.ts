@@ -73,8 +73,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   )
     return reply({ error: 'Send a valid people command and version.' }, 400);
   const command = body.command;
+  const isFacilitator = current.role === 'facilitator' || current.role === 'school_facilitator';
 
   if (
+    (isFacilitator && command.type !== 'create') ||
     current.role === 'people_viewer' ||
     (current.role === 'people_editor' &&
       ['set-membership', 'archive', 'restore', 'transfer', 'merge', 'import'].includes(
@@ -108,13 +110,18 @@ export const POST: RequestHandler = async ({ locals, request }) => {
     );
   }
   const admin = createSupabaseAdminClient();
-  const saved = await admin.rpc('save_workspace_people', {
+  const writeContext = {
     candidate_workspace_id: current.workspaceId,
     actor_user_id: current.userId,
-    expected_people_version: body.version,
-    changed_people: result.changed,
-    requested_capability: result.capability
-  });
+    expected_people_version: body.version
+  };
+  const saved = isFacilitator
+    ? await admin.rpc('create_workspace_person', { ...writeContext, new_person: result.changed[0] })
+    : await admin.rpc('save_workspace_people', {
+        ...writeContext,
+        changed_people: result.changed,
+        requested_capability: result.capability
+      });
 
   if (saved.error)
     return reply(

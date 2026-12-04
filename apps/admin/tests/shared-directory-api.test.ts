@@ -79,6 +79,37 @@ beforeEach(() => {
 });
 
 describe('shared People and Bible Study register', () => {
+  it.each(['facilitator', 'school_facilitator'] as const)(
+    'uses create-only intake for an assigned %s',
+    async (role) => {
+      save.mockResolvedValueOnce({ data: { people: [], version: 1 }, error: null });
+
+      const response = await changePeople(event(role, { type: 'create', person: details }));
+
+      expect(response.status).toBe(200);
+      expect(save).toHaveBeenCalledWith('create_workspace_person', {
+        candidate_workspace_id: churchId,
+        actor_user_id: adminId,
+        expected_people_version: 0,
+        new_person: expect.objectContaining({ ...details, recordState: 'active' })
+      });
+
+      const edit = await changePeople(
+        event(role, { type: 'update-details', id: memberId, details })
+      );
+      const bulk = await changePeople(event(role, { type: 'import', people: [details] }));
+
+      expect(edit.status).toBe(403);
+      expect(bulk.status).toBe(403);
+      expect(save).toHaveBeenCalledTimes(1);
+      expect((await readStudy(event(role))).status).toBe(403);
+    }
+  );
+
+  it('lets an assigned admin use the shared study register', async () => {
+    expect((await readStudy(event('admin'))).status).toBe(200);
+  });
+
   it('accepts the membership recognition payload sent by the UI', async () => {
     const created = await changePeople(event('people_editor', { type: 'create', person: details }));
     const { createdIds } = await created.json();

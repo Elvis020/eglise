@@ -9,7 +9,14 @@
   import IconClockHour4 from '@tabler/icons-svelte-runes/icons/clock-hour-4';
   import IconDeviceFloppy from '@tabler/icons-svelte-runes/icons/device-floppy';
   import IconTrash from '@tabler/icons-svelte-runes/icons/trash';
+  import IconLock from '@tabler/icons-svelte-runes/icons/lock';
 
+  import {
+    assignedWorkspaceRoles,
+    isAssignedWorkspaceRole,
+    workspaceRoleMetadata,
+    workspaceRoles
+  } from '$lib/access';
   import EgliseSelect, { type EgliseSelectOption } from '$lib/components/EgliseSelect.svelte';
   import PendingButton from '$lib/components/PendingButton.svelte';
   import { prototypeSession, updatePrototypeChurchName } from '$lib/prototype-session';
@@ -22,12 +29,11 @@
   let hasEditedChurchName = $state(false);
   let inviteEmail = $state('');
   let inviteEmailTouched = $state(false);
-  let inviteRole = $state('people_editor');
+  let inviteRole = $state('');
   let isCreatingInvitation = $state(false);
-  let accessActionPending = $state('');
+  let pendingAccessActions = $state<Record<string, boolean>>({});
   let revocationError = $state('');
-  let memberRoles = $state<Record<string, string>>({});
-  let pendingRoles = $state<Record<string, string>>({});
+  let roleDrafts = $state<Record<string, string>>({});
   let accessQuery = $state('');
   let accessStatus = $state('all');
   let accessRole = $state('all');
@@ -38,16 +44,11 @@
   >(undefined);
   let accessSearchTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const inviteRoleOptions: EgliseSelectOption[] = [
-    {
-      value: 'people_administrator',
-      label: 'Administrator'
-    },
-    { value: 'people_editor', label: 'Editor' },
-    { value: 'people_viewer', label: 'Viewer' }
-  ];
-
-  const ownerRoleOptions: EgliseSelectOption[] = [{ value: 'owner', label: 'Owner' }];
+  const inviteRoleOptions: EgliseSelectOption[] = assignedWorkspaceRoles.map((role) => ({
+    value: role,
+    label: workspaceRoleMetadata[role].label
+  }));
+  const newInviteRoleOptions = [{ value: '', label: 'Choose a role' }, ...inviteRoleOptions];
 
   const accessStatusOptions: EgliseSelectOption[] = [
     { value: 'all', label: 'All access' },
@@ -57,8 +58,9 @@
 
   const accessRoleOptions: EgliseSelectOption[] = [
     { value: 'all', label: 'All roles' },
-    { value: 'owner', label: 'Owner' },
-    ...inviteRoleOptions
+    ...workspaceRoles
+      .filter((role) => role !== 'people_administrator')
+      .map((role) => ({ value: role, label: workspaceRoleMetadata[role].label }))
   ];
 
   const inviteEmailError = $derived(
@@ -68,11 +70,9 @@
         ? ''
         : 'Enter a valid email address.'
   );
-  const canCreateInvitation = $derived(!inviteEmailError);
+  const canCreateInvitation = $derived(!inviteEmailError && isAssignedWorkspaceRole(inviteRole));
   const revocationActionId = $derived(revokeTarget ? `revoke-${revokeTarget.id}` : '');
-  const isRevoking = $derived(
-    Boolean(revocationActionId) && accessActionPending === revocationActionId
-  );
+  const isRevoking = $derived(Boolean(pendingAccessActions[revocationActionId]));
 
   type AccessRow =
     | {
@@ -115,16 +115,6 @@
   $effect(() => {
     if (!inviteEmailTouched && form?.email) {
       inviteEmail = form.email;
-    }
-  });
-
-  $effect(() => {
-    for (const row of accessRows) {
-      if (row.status === 'active') {
-        memberRoles[row.userId] = row.role;
-      } else {
-        pendingRoles[row.id] = row.role;
-      }
     }
   });
 
@@ -194,16 +184,46 @@
 
   const trackAccessAction =
     (getAction: () => string, closeDialog = false): SubmitFunction =>
-    () => {
+    ({ formElement, submitter, cancel }) => {
       const action = getAction();
+      const submittedFromFocus = document.activeElement === submitter;
 
-      accessActionPending = action;
+      if (pendingAccessActions[action]) {
+        cancel();
+
+        return;
+      }
+
+      pendingAccessActions[action] = true;
 
       return async ({ result, update }) => {
         try {
+          const restoreRoleFocus =
+            !closeDialog &&
+            (formElement.contains(document.activeElement) ||
+              (submittedFromFocus && document.activeElement === document.body));
+
           await update();
 
           if (result.type === 'success') {
+            if (!closeDialog) {
+              delete roleDrafts[action];
+              delete pendingAccessActions[action];
+            }
+
+            if (
+              restoreRoleFocus &&
+              (formElement.contains(document.activeElement) ||
+                document.activeElement === document.body)
+            ) {
+              await tick();
+              const target = formElement.isConnected
+                ? formElement.querySelector<HTMLElement>('[role="combobox"]')
+                : document.getElementById('access-search');
+
+              target?.focus({ preventScroll: true });
+            }
+
             if (typeof result.data?.accessMessage === 'string') {
               showToast(result.data.accessMessage);
             }
@@ -212,6 +232,7 @@
               revokeDialog?.close();
               revokeTarget = undefined;
               revocationError = '';
+              document.getElementById('access-search')?.focus({ preventScroll: true });
             }
           } else if (closeDialog && result.type === 'failure') {
             revocationError =
@@ -220,7 +241,7 @@
                 : 'We could not update workspace access. Please try again.';
           }
         } finally {
-          accessActionPending = '';
+          delete pendingAccessActions[action];
         }
       };
     };
@@ -357,12 +378,12 @@
               </div>
 
               <div class="field">
-                <label for="invite-role">People &amp; Membership access</label>
+                <label for="invite-role">Workspace role</label>
                 <input name="role" type="hidden" value={inviteRole} />
                 <EgliseSelect
                   id="invite-role"
                   bind:value={inviteRole}
-                  options={inviteRoleOptions}
+                  options={newInviteRoleOptions}
                 />
               </div>
 
@@ -385,18 +406,12 @@
             <section class="role-guide" aria-labelledby="role-guide-title">
               <h3 id="role-guide-title">Role guide</h3>
               <dl>
-                <div>
-                  <dt>Administrator</dt>
-                  <dd>Imports people and records membership recognition.</dd>
-                </div>
-                <div>
-                  <dt>Editor</dt>
-                  <dd>Makes ordinary changes to people records.</dd>
-                </div>
-                <div>
-                  <dt>Viewer</dt>
-                  <dd>Views People &amp; Membership records without making changes.</dd>
-                </div>
+                {#each assignedWorkspaceRoles as role}
+                  <div>
+                    <dt>{workspaceRoleMetadata[role].label}</dt>
+                    <dd>{workspaceRoleMetadata[role].description}</dd>
+                  </div>
+                {/each}
               </dl>
             </section>
           </section>
@@ -451,14 +466,12 @@
                   <col class="access-person-column" />
                   <col class="access-status-column" />
                   <col class="access-role-column" />
-                  <col class="access-actions-column" />
                 </colgroup>
                 <thead>
                   <tr>
                     <th scope="col">Person</th>
                     <th scope="col">Access</th>
                     <th scope="col">Role</th>
-                    <th class="access-actions-heading" scope="col">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -471,7 +484,7 @@
                         <span class="access-person-email">{row.email}</span>
                       </th>
                       <td class="access-status-cell" data-label="Access">
-                        <span class:pending={row.status === 'pending'} class="access-status">
+                        <span class="access-status">
                           {#if row.status === 'active'}
                             <IconCircleCheck aria-hidden="true" size={18} stroke={1.8} />
                           {:else}
@@ -481,121 +494,81 @@
                         </span>
                       </td>
                       <td class="access-role-cell" data-label="Role">
-                        {#if row.status === 'active' && row.role !== 'owner'}
-                          <form
-                            class="role-change-form"
-                            method="POST"
-                            action="?/changeRole"
-                            use:enhance={trackAccessAction(() => `role-${row.userId}`)}
-                          >
-                            <input name="userId" type="hidden" value={row.userId} />
-                            <input
-                              name="role"
-                              type="hidden"
-                              value={memberRoles[row.userId] ?? row.role}
-                            />
-                            <label class="sr-only" for={`member-role-${row.userId}`}>
-                              Access for {row.fullName}
-                            </label>
-                            <EgliseSelect
-                              id={`member-role-${row.userId}`}
-                              menuMode="floating"
-                              options={inviteRoleOptions}
-                              value={memberRoles[row.userId] ?? row.role}
-                              onchange={(value) => (memberRoles[row.userId] = value)}
-                            />
-                            <PendingButton
-                              class="compact-action"
-                              disabled={(memberRoles[row.userId] ?? row.role) === row.role}
-                              pending={accessActionPending === `role-${row.userId}`}
-                              pendingLabel="Saving…"
-                              type="submit"
-                              variant="secondary"
-                            >
-                              Save role
-                            </PendingButton>
-                          </form>
-                        {:else if row.status === 'active'}
-                          <label class="sr-only" for={`member-role-${row.userId}`}>
-                            Access for {row.fullName}
-                          </label>
-                          <EgliseSelect
-                            disabled
-                            id={`member-role-${row.userId}`}
-                            options={ownerRoleOptions}
-                            value="owner"
-                          />
-                        {:else}
-                          <form
-                            class="role-change-form"
-                            method="POST"
-                            action="?/changeInvitationRole"
-                            use:enhance={trackAccessAction(() => `invite-role-${row.id}`)}
-                          >
-                            <input name="invitationId" type="hidden" value={row.id} />
-                            <input
-                              name="role"
-                              type="hidden"
-                              value={pendingRoles[row.id] ?? row.role}
-                            />
-                            <label class="sr-only" for={`invite-role-${row.id}`}>
-                              Access for {row.email}
-                            </label>
-                            <EgliseSelect
-                              id={`invite-role-${row.id}`}
-                              menuMode="floating"
-                              options={inviteRoleOptions}
-                              value={pendingRoles[row.id] ?? row.role}
-                              onchange={(value) => (pendingRoles[row.id] = value)}
-                            />
-                            <PendingButton
-                              class="compact-action"
-                              disabled={(pendingRoles[row.id] ?? row.role) === row.role}
-                              pending={accessActionPending === `invite-role-${row.id}`}
-                              pendingLabel="Saving…"
-                              type="submit"
-                              variant="secondary"
-                            >
-                              Save role
-                            </PendingButton>
-                          </form>
-                        {/if}
-                      </td>
-                      <td
-                        class:owner-access={row.status === 'active' && row.role === 'owner'}
-                        class="access-actions"
-                        data-label="Actions"
-                      >
-                        <div class="access-action-controls">
+                        <span aria-hidden="true" class="access-role-label">Role</span>
+                        <div class="access-role-controls">
                           {#if row.status === 'active' && row.role === 'owner'}
-                            <span class="owner-protected">Protected</span>
-                          {:else if row.status === 'active'}
-                            <button
-                              class="button danger-outline compact-action"
-                              onclick={() =>
-                                openRevocationDialog({
-                                  id: row.userId,
-                                  kind: 'member',
-                                  name: row.fullName
-                                })}
-                              type="button"
-                            >
-                              <IconTrash aria-hidden="true" size={16} stroke={1.8} />
-                              Remove access
-                            </button>
+                            <span class="owner-role" title="Protected">
+                              <IconLock aria-hidden="true" size={16} stroke={1.8} />
+                              Owner<span class="sr-only"> — protected</span>
+                            </span>
                           {:else}
+                            {@const isMember = row.status === 'active'}
+                            {@const id = isMember ? row.userId : row.id}
+                            {@const person = isMember ? row.fullName || row.email : row.email}
+                            {@const roleId = `${isMember ? 'member' : 'invite'}-role-${id}`}
+                            {@const selectedRole = roleDrafts[roleId] ?? row.role}
+                            {@const saving = Boolean(pendingAccessActions[roleId])}
+                            {@const removeLabel = `${isMember ? 'Remove access' : 'Revoke invitation'} for ${person}`}
+                            <form
+                              class="role-change-form"
+                              method="POST"
+                              action={isMember ? '?/changeRole' : '?/changeInvitationRole'}
+                              use:enhance={trackAccessAction(() => roleId)}
+                            >
+                              <input
+                                name={isMember ? 'userId' : 'invitationId'}
+                                type="hidden"
+                                value={id}
+                              />
+                              <input name="role" type="hidden" value={selectedRole} />
+                              <label class="sr-only" for={roleId}>Access for {person}</label>
+                              <EgliseSelect
+                                id={roleId}
+                                menuMode="floating"
+                                disabled={saving}
+                                options={isAssignedWorkspaceRole(row.role)
+                                  ? inviteRoleOptions
+                                  : [
+                                      ...accessRoleOptions.filter(
+                                        (option) => option.value === row.role
+                                      ),
+                                      ...inviteRoleOptions
+                                    ]}
+                                value={selectedRole}
+                                onchange={(value) => {
+                                  if (value === row.role) {
+                                    delete roleDrafts[roleId];
+                                  } else {
+                                    roleDrafts[roleId] = value;
+                                  }
+                                }}
+                              />
+                              {#if selectedRole !== row.role || saving}
+                                <PendingButton
+                                  class="compact-action"
+                                  pending={saving}
+                                  pendingLabel="Saving…"
+                                  type="submit"
+                                  variant="secondary"
+                                >
+                                  Save
+                                </PendingButton>
+                              {/if}
+                            </form>
                             <button
-                              class="button danger-outline compact-action"
+                              aria-label={removeLabel}
+                              class="icon-button danger-icon-button access-remove"
+                              disabled={saving}
                               onclick={() =>
                                 openRevocationDialog({
-                                  id: row.id,
-                                  kind: 'invitation',
-                                  name: row.email
+                                  id,
+                                  kind: isMember ? 'member' : 'invitation',
+                                  name: person
                                 })}
+                              title={removeLabel}
                               type="button"
                             >
                               <IconTrash aria-hidden="true" size={16} stroke={1.8} />
-                              Revoke invitation
                             </button>
                           {/if}
                         </div>
@@ -603,7 +576,7 @@
                     </tr>
                   {:else}
                     <tr>
-                      <td class="access-empty" colspan="4"
+                      <td class="access-empty" colspan="3"
                         >No people or invitations match these filters.</td
                       >
                     </tr>
@@ -812,9 +785,6 @@
   }
   .access-table-wrap {
     overflow-x: auto;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    background: var(--surface-raised);
   }
   .access-table {
     width: 100%;
@@ -822,35 +792,22 @@
     table-layout: fixed;
     text-align: left;
   }
-  .access-person-column {
-    width: 34%;
-  }
   .access-status-column {
-    width: 16%;
+    width: 120px;
   }
   .access-role-column {
-    width: 28%;
-  }
-  .access-actions-column {
-    width: 22%;
+    width: max(300px, 35%);
   }
   .access-table th,
   .access-table td {
-    padding: 12px 14px;
+    padding: 8px 12px;
     border-bottom: 1px solid var(--border);
     vertical-align: middle;
-  }
-  .access-table tbody tr:last-child th,
-  .access-table tbody tr:last-child td {
-    border-bottom: 0;
   }
   .access-table thead th {
     color: var(--text-secondary);
     font-size: 14px;
     font-weight: 600;
-  }
-  .access-actions-heading {
-    text-align: right;
   }
   .access-table tbody th {
     min-width: 0;
@@ -862,54 +819,57 @@
   .access-person-name {
     font-weight: 600;
   }
-  .access-person-email,
-  .owner-protected {
-    margin-top: 2px;
+  .access-person-email {
     color: var(--text-secondary);
     font-size: 14px;
     font-weight: 400;
-  }
-  .access-person-email {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   .access-status {
     display: inline-flex;
     gap: 6px;
     align-items: center;
-    color: var(--primary);
+    color: var(--text-secondary);
     font-size: 14px;
-    font-weight: 600;
     white-space: nowrap;
   }
-  .access-status.pending {
-    color: #70551d;
+  .access-role-label {
+    display: none;
+  }
+  .access-role-controls {
+    display: flex;
+    gap: 8px;
+    align-items: center;
   }
   .role-change-form {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
     gap: 8px;
-    justify-items: start;
+    align-items: center;
+    min-width: 0;
+    flex: 1;
   }
   .role-change-form :global(.eglise-select) {
-    width: 100%;
+    width: 150px;
+    max-width: 100%;
     min-width: 0;
   }
+  .access-remove {
+    margin-left: auto;
+    flex: none;
+  }
+  .owner-role {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    color: var(--text-secondary);
+    font-size: 14px;
+  }
+  .role-change-form :global(.compact-action),
   .compact-action {
     min-height: 40px;
     padding: 7px 10px;
     font-size: 14px;
     white-space: nowrap;
-  }
-  .access-actions {
-    text-align: right;
-  }
-  .access-action-controls {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    justify-content: flex-end;
   }
   .dialog-pending {
     margin: 16px 0 0;
@@ -919,15 +879,6 @@
     color: var(--primary);
     background: var(--surface);
     font-weight: 600;
-  }
-  .danger-outline {
-    border-color: var(--danger);
-    color: var(--danger);
-    background: transparent;
-  }
-  .danger-outline:hover,
-  .danger-outline:focus-visible {
-    background: #f8e9e5;
   }
   .access-empty {
     padding: 16px;
@@ -968,9 +919,6 @@
     }
     .access-table-wrap {
       overflow: visible;
-      border: 0;
-      border-radius: 0;
-      background: transparent;
     }
     .access-table,
     .access-table tbody,
@@ -979,82 +927,54 @@
       display: block;
       width: 100%;
     }
-    .access-table {
-      min-width: 0;
-    }
     .access-table thead {
       display: none;
-    }
-    .access-table tbody {
-      display: block;
     }
     .access-table tr {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
-      gap: 12px;
-      padding: 16px 0;
+      gap: 4px 12px;
+      padding: 12px 0;
       border-bottom: 1px solid var(--border);
-    }
-    .compact-action {
-      min-height: 44px;
     }
     .access-table th,
     .access-table td {
       padding: 0;
       border: 0;
     }
-    .access-role-cell,
-    .access-actions {
+    .access-table .access-role-cell {
+      display: flex;
       grid-column: 1 / -1;
-    }
-    .access-table td.access-empty {
-      grid-column: 1 / -1;
-      padding: 16px 0;
-      border: 1px dashed var(--border);
-      border-radius: 8px;
-      background: var(--surface);
+      flex-wrap: wrap;
+      gap: 4px 8px;
+      align-items: center;
     }
     .access-table td[data-label]::before {
       display: none;
     }
-    .access-role-cell::before {
-      display: block !important;
+    .access-role-label {
+      display: inline;
       color: var(--text-secondary);
-      content: attr(data-label);
-      font-size: 14px;
-      font-weight: 600;
+      font-size: var(--text-xs);
+    }
+    .access-role-controls {
+      flex: 1 0 auto;
+      max-width: 100%;
     }
     .access-status-cell {
-      display: flex !important;
-      min-height: 24px;
-      align-items: center;
-      justify-content: flex-end;
+      text-align: right;
     }
-    .role-change-form :global(.button) {
-      width: 100%;
-    }
-    .access-actions {
-      width: 100%;
-      text-align: left;
-    }
-    .access-action-controls {
-      display: grid;
-      grid-template-columns: 1fr;
-      width: 100%;
-      justify-content: start;
-    }
-    .access-action-controls .button {
-      justify-content: flex-start;
+    .compact-action,
+    .role-change-form :global(.compact-action),
+    .access-remove {
       min-height: 44px;
-      margin-top: 0;
-      padding: 8px 0;
-      border: 0;
     }
-    .access-action-controls .owner-protected {
-      display: none;
+    .access-remove {
+      min-width: 44px;
     }
-    .access-actions.owner-access {
-      display: none;
+    .access-table td.access-empty {
+      grid-column: 1 / -1;
+      padding: 16px 0;
     }
     .access-pagination {
       align-items: flex-start;

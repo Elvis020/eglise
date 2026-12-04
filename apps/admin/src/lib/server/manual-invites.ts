@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { assignedWorkspaceRoles, isAssignedWorkspaceRole } from '$lib/access';
 import {
   createInviteToken,
   hashInviteToken,
@@ -6,12 +7,12 @@ import {
   normaliseFullName
 } from '$lib/server/invite-crypto';
 
-export const inviteRoles = ['people_administrator', 'people_editor', 'people_viewer'] as const;
+export const inviteRoles = assignedWorkspaceRoles;
 
 export type InviteRole = (typeof inviteRoles)[number];
 
 export function isValidInviteRole(value: string): value is InviteRole {
-  return inviteRoles.includes(value as InviteRole);
+  return isAssignedWorkspaceRole(value);
 }
 
 export { createInviteToken, hashInviteToken, normaliseEmail, normaliseFullName };

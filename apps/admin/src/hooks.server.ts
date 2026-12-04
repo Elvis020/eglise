@@ -1,5 +1,6 @@
 import { error, redirect, type Handle } from '@sveltejs/kit';
-import { isWorkspaceRole } from '$lib/access';
+import { isAssignedWorkspaceRole, isWorkspaceRole, normaliseWorkspaceRole } from '$lib/access';
+import { assignedRoleRedirect } from '$lib/server/assigned-role-routes';
 import {
   buildLoginErrorRedirect,
   hasGoogleOAuthSessionClaims,
@@ -60,7 +61,10 @@ export const handle: Handle = async ({ event, resolve }) => {
                 ? (claims.user_metadata as Record<string, unknown>)
                 : {}
           };
-          event.locals.workspace = cachedAccess;
+          event.locals.workspace = {
+            ...cachedAccess,
+            role: normaliseWorkspaceRole(cachedAccess.role)
+          };
         } else {
           const {
             data: { user },
@@ -119,7 +123,7 @@ export const handle: Handle = async ({ event, resolve }) => {
                 event.locals.workspace = {
                   id: workspace.id as string,
                   name: workspace.name as string,
-                  role: membership.role
+                  role: normaliseWorkspaceRole(membership.role)
                 };
                 cacheWorkspaceAccess(sessionId, user.id, event.locals.workspace);
               }
@@ -134,6 +138,19 @@ export const handle: Handle = async ({ event, resolve }) => {
     const destination = `${event.url.pathname}${event.url.search}`;
 
     throw redirect(303, `/login?next=${encodeURIComponent(destination)}`);
+  }
+
+  const workspaceRole = event.locals.workspace?.role;
+
+  if (
+    !isPrototypeAuthMode() &&
+    isAssignedWorkspaceRole(workspaceRole) &&
+    !isPublicAuthRoute(event.url.pathname) &&
+    event.route.id !== null
+  ) {
+    const destination = assignedRoleRedirect(workspaceRole, event.url.pathname);
+
+    if (destination && destination !== event.url.pathname) throw redirect(303, destination);
   }
 
   const response = await resolve(event);

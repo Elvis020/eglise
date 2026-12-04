@@ -10,7 +10,7 @@ function response(body: unknown, status = 200) {
 
 function context(locals: App.Locals) {
   if (!locals.user || !locals.workspace || !locals.supabase) return null;
-  if (!['owner', 'people_administrator'].includes(locals.workspace.role)) return null;
+  if (!['owner', 'admin', 'people_administrator'].includes(locals.workspace.role)) return null;
 
   return { workspaceId: locals.workspace.id, userId: locals.user.id, supabase: locals.supabase };
 }

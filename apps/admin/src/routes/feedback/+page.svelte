@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import FeedbackWorkspace from '$lib/components/FeedbackWorkspace.svelte';
   import PageSkeleton from '$lib/components/PageSkeleton.svelte';
   import { useFeedbackWorkspaceContext } from '$lib/feedback-context';
@@ -13,5 +14,5 @@
     <FeedbackWorkspace {context} onunreadchange={feedbackWorkspace.updateUnread} />
   {/key}
 {:else}
-  <PageSkeleton routeId="/feedback" />
+  <PageSkeleton routeId="/feedback" search={page.url.search} />
 {/if}

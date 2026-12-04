@@ -1,6 +1,12 @@
 import { writable } from 'svelte/store';
 import type { FeedbackSource } from '$lib/feedback';
-import type { V2NavGroup } from '$lib/v2-navigation';
+import {
+  isAssignedWorkspaceRole,
+  normaliseWorkspaceRole,
+  workspaceRoleMetadata,
+  type WorkspaceRole
+} from '$lib/access';
+import type { V2NavGroup, V2NavItem } from '$lib/v2-navigation';
 
 export type V2Role = 'owner' | 'admin' | 'facilitator' | 'school_facilitator';
 
@@ -17,8 +23,7 @@ export type V2RoleMeta = {
 export const v2RoleDefinitions: V2RoleMeta[] = [
   {
     value: 'owner',
-    label: 'Owner',
-    description: 'Reports and full workspace visibility',
+    ...workspaceRoleMetadata.owner,
     defaultHref: '/home-v2/reports/sunday',
     defaultSection: 'Reports',
     canAccessSettings: true,
@@ -26,8 +31,7 @@ export const v2RoleDefinitions: V2RoleMeta[] = [
   },
   {
     value: 'admin',
-    label: 'Admin',
-    description: 'Finance, schools, people, and resources',
+    ...workspaceRoleMetadata.admin,
     defaultHref: '/home-v2',
     defaultSection: 'People',
     canAccessSettings: false,
@@ -35,8 +39,7 @@ export const v2RoleDefinitions: V2RoleMeta[] = [
   },
   {
     value: 'facilitator',
-    label: 'Facilitator',
-    description: 'Attendance, Word Digest, Mid-Week, and Friday',
+    ...workspaceRoleMetadata.facilitator,
     defaultHref: '/home-v2/attendance',
     defaultSection: 'People',
     canAccessSettings: false,
@@ -44,8 +47,7 @@ export const v2RoleDefinitions: V2RoleMeta[] = [
   },
   {
     value: 'school_facilitator',
-    label: 'School facilitator',
-    description: 'Healing & Deliverance and Marriage Counseling',
+    ...workspaceRoleMetadata.school_facilitator,
     defaultHref: '/home-v2/schools/healing',
     defaultSection: 'Schools',
     canAccessSettings: false,
@@ -61,6 +63,20 @@ export function isV2Role(value: string | null | undefined): value is V2Role {
 
 export function getV2RoleMeta(role: V2Role): V2RoleMeta {
   return v2RoleDefinitions.find((item) => item.value === role) ?? v2RoleDefinitions[1];
+}
+
+export function canRecordV2Offerings(
+  role: V2Role,
+  authMode: 'prototype' | 'supabase',
+  workspaceRole?: WorkspaceRole
+): boolean {
+  return (
+    getV2RoleMeta(role).canRecordOfferings &&
+    (authMode === 'prototype' ||
+      workspaceRole === 'owner' ||
+      workspaceRole === 'admin' ||
+      workspaceRole === 'people_administrator')
+  );
 }
 
 const peopleFullGroup: V2NavGroup = {
@@ -102,10 +118,17 @@ const schoolsGroup: V2NavGroup = {
   ]
 };
 
+const resourcesItem: V2NavItem = { href: '/home-v2/resources', icon: 'folder', label: 'Resources' };
+
+const facilitatorResourcesGroup: V2NavGroup = {
+  label: 'Communication & resources',
+  items: [resourcesItem]
+};
+
 const communicationGroup: V2NavGroup = {
   label: 'Communication & resources',
   items: [
-    { href: '/home-v2/resources', icon: 'folder', label: 'Resources' },
+    resourcesItem,
     { href: '/home-v2/announcements', icon: 'speakerphone', label: 'Announcements' }
   ]
 };
@@ -117,9 +140,9 @@ export function v2NavigationGroupsForRole(role: V2Role): V2NavGroup[] {
     case 'admin':
       return [peopleFullGroup, financeGroup, schoolsGroup, communicationGroup];
     case 'facilitator':
-      return [peopleFacilitatorGroup];
+      return [peopleFacilitatorGroup, facilitatorResourcesGroup];
     case 'school_facilitator':
-      return [schoolsGroup];
+      return [schoolsGroup, facilitatorResourcesGroup];
   }
 }
 
@@ -197,29 +220,70 @@ export function v2FeedbackSourcesForRole(role: V2Role): { label: string; value: 
 
 const STORAGE_KEY = 'eglise-v2-active-role';
 
+export type V2RoleScope =
+  | { authMode: 'prototype' }
+  | { authMode: 'supabase'; userId: string; workspaceId: string; workspaceRole: WorkspaceRole };
+
+export function v2RoleStorageKey(scope: V2RoleScope): string {
+  return scope.authMode === 'prototype'
+    ? STORAGE_KEY
+    : `${STORAGE_KEY}:${encodeURIComponent(scope.userId)}:${encodeURIComponent(scope.workspaceId)}`;
+}
+
+export function resolveActiveV2Role(scope: V2RoleScope, saved: string | null): V2Role {
+  if (scope.authMode === 'supabase') {
+    const role = normaliseWorkspaceRole(scope.workspaceRole);
+
+    if (isAssignedWorkspaceRole(role)) return role;
+  }
+
+  const privileged = scope.authMode === 'prototype' || scope.workspaceRole === 'owner';
+  const defaultRole =
+    scope.authMode === 'prototype'
+      ? 'admin'
+      : scope.workspaceRole === 'owner'
+        ? 'owner'
+        : 'facilitator';
+
+  return isV2Role(saved) && (privileged || saved === 'facilitator') ? saved : defaultRole;
+}
+
+export function v2LandingHref(scope: V2RoleScope, role: V2Role): string {
+  return scope.authMode === 'supabase' &&
+    (scope.workspaceRole === 'owner' ||
+      isAssignedWorkspaceRole(normaliseWorkspaceRole(scope.workspaceRole)))
+    ? getV2RoleMeta(role).defaultHref
+    : '/home-v2';
+}
+
 export const activeV2Role = writable<V2Role>('admin');
 
-export function initialiseActiveV2Role(): void {
-  if (typeof window === 'undefined') return;
+export function initialiseActiveV2Role(scope: V2RoleScope): V2Role {
+  if (typeof window === 'undefined') return resolveActiveV2Role(scope, null);
+
+  let saved: string | null = null;
 
   try {
-    const saved = window.sessionStorage.getItem(STORAGE_KEY);
-
-    if (isV2Role(saved)) {
-      activeV2Role.set(saved);
-    }
+    saved = window.sessionStorage.getItem(v2RoleStorageKey(scope));
   } catch {
     // Ignore storage access errors in restricted browsers.
   }
+
+  const role = resolveActiveV2Role(scope, saved);
+
+  activeV2Role.set(role);
+
+  return role;
 }
 
-export function setActiveV2Role(role: V2Role): void {
+export function setActiveV2Role(role: V2Role, scope: V2RoleScope): void {
+  role = resolveActiveV2Role(scope, role);
   activeV2Role.set(role);
 
   if (typeof window === 'undefined') return;
 
   try {
-    window.sessionStorage.setItem(STORAGE_KEY, role);
+    window.sessionStorage.setItem(v2RoleStorageKey(scope), role);
   } catch {
     // Ignore storage access errors in restricted browsers.
   }

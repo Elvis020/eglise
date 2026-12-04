@@ -1,5 +1,11 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import {
+  isWorkspaceRole,
+  normaliseWorkspaceRole,
+  workspaceRoleMetadata,
+  type WorkspaceRole
+} from '$lib/access';
+import {
   createInviteToken,
   hashInviteToken,
   isValidInviteRole,
@@ -9,8 +15,6 @@ import {
 import { isSupabaseAuthConfigured } from '$lib/server/supabase';
 import { invalidateWorkspaceAccessForUser } from '$lib/server/workspace-access-cache';
 import type { Actions, PageServerLoad } from './$types';
-
-type WorkspaceRole = 'owner' | 'people_administrator' | 'people_editor' | 'people_viewer';
 
 type AccessStatus = 'active' | 'pending';
 
@@ -30,13 +34,6 @@ type WorkspaceAccessResult = {
 
 const accessPageSize = 10;
 
-const roleLabels = {
-  owner: 'Owner',
-  people_administrator: 'People administrator',
-  people_editor: 'People editor',
-  people_viewer: 'People viewer'
-} as const;
-
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
@@ -46,7 +43,7 @@ function normaliseAccessStatus(value: string | null): 'all' | AccessStatus {
 }
 
 function normaliseAccessRole(value: string | null): 'all' | WorkspaceRole {
-  return value === 'owner' || isValidInviteRole(value ?? '') ? (value as WorkspaceRole) : 'all';
+  return isWorkspaceRole(value) ? normaliseWorkspaceRole(value) : 'all';
 }
 
 function normaliseAccessPage(value: string | null): number {
@@ -95,12 +92,8 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 
   const workspaceRole = parentData.workspace.role as WorkspaceRole;
 
-  if (workspaceRole !== 'owner' && workspaceRole !== 'people_administrator') {
-    throw redirect(303, '/people');
-  }
-
   if (workspaceRole !== 'owner') {
-    return { accessManagement: 'administrator', ...emptyAccess };
+    throw redirect(303, '/people');
   }
 
   const { data, error: accessError } = await locals.supabase.rpc('get_workspace_access', {
@@ -133,14 +126,14 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
         ? {
             email: row.email,
             fullName: row.fullName ?? 'Workspace member',
-            role: row.role,
+            role: normaliseWorkspaceRole(row.role),
             status: 'active' as const,
             userId: row.id
           }
         : {
             email: row.email,
             id: row.id,
-            role: row.role,
+            role: normaliseWorkspaceRole(row.role),
             status: 'pending' as const
           }
     ),
@@ -195,10 +188,10 @@ export const actions: Actions = {
     }
 
     return {
-      accessMessage: `Invited ${email} as ${roleLabels[role]}.`,
+      accessMessage: `Invited ${email} as ${workspaceRoleMetadata[role].label}.`,
       invitationId,
       invitedEmail: email,
-      invitedRole: roleLabels[role]
+      invitedRole: workspaceRoleMetadata[role].label
     };
   },
 
@@ -232,7 +225,7 @@ export const actions: Actions = {
 
     invalidateWorkspaceAccessForUser(userId);
 
-    return { accessMessage: `Access changed to ${roleLabels[role]}.` };
+    return { accessMessage: `Access changed to ${workspaceRoleMetadata[role].label}.` };
   },
 
   changeInvitationRole: async ({ locals, request }) => {
@@ -265,7 +258,7 @@ export const actions: Actions = {
       });
     }
 
-    return { accessMessage: `Invitation role changed to ${roleLabels[role]}.` };
+    return { accessMessage: `Invitation role changed to ${workspaceRoleMetadata[role].label}.` };
   },
 
   revokeMembership: async ({ locals, request }) => {

@@ -16,9 +16,7 @@
 
   const appShell = useAppShellContext();
   const canAccessSettings = $derived(
-    page.data.authMode !== 'supabase' ||
-      page.data.workspace?.role === 'owner' ||
-      page.data.workspace?.role === 'people_administrator'
+    page.data.authMode !== 'supabase' || page.data.workspace?.role === 'owner'
   );
 
   const isLoggingOut = $derived(appShell.isLoggingOut());

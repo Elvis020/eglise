@@ -67,8 +67,10 @@
       </div>
       {#if $workspaceError}<div class="study-load-error" role="alert">
           <p>{$workspaceError}</p>
-          <button class="button secondary" type="button" onclick={() => workspace.reload()}
-            >Retry loading classes</button
+          <button
+            class="button secondary"
+            type="button"
+            onclick={() => void workspace.reload().catch(() => {})}>Retry loading classes</button
           >
         </div>{/if}
       {#if !$ready && !$workspaceError}
@@ -99,7 +101,7 @@
             </tbody>
           </table>
         </div>
-      {:else}
+      {:else if $ready}
         <div class="study-material-empty-state">
           <IconSchool aria-hidden="true" size={22} stroke={1.8} />
           <div>

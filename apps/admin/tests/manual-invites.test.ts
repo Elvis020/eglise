@@ -17,9 +17,12 @@ describe('workspace invitations', () => {
   });
 
   it('validates only assignable workspace invitation roles', () => {
-    expect(isValidInviteRole('people_administrator')).toBe(true);
-    expect(isValidInviteRole('people_editor')).toBe(true);
-    expect(isValidInviteRole('people_viewer')).toBe(true);
+    expect(isValidInviteRole('admin')).toBe(true);
+    expect(isValidInviteRole('facilitator')).toBe(true);
+    expect(isValidInviteRole('school_facilitator')).toBe(true);
+    expect(isValidInviteRole('people_administrator')).toBe(false);
+    expect(isValidInviteRole('people_editor')).toBe(false);
+    expect(isValidInviteRole('people_viewer')).toBe(false);
     expect(isValidInviteRole('owner')).toBe(false);
     expect(isValidInviteRole('')).toBe(false);
   });
