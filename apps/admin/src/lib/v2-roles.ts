@@ -34,7 +34,7 @@ export const v2RoleDefinitions: V2RoleMeta[] = [
     ...workspaceRoleMetadata.admin,
     defaultHref: '/home-v2',
     defaultSection: 'People',
-    canAccessSettings: false,
+    canAccessSettings: true,
     canRecordOfferings: true
   },
   {

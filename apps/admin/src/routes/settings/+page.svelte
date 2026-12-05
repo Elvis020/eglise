@@ -349,7 +349,7 @@
           </p>
         </div>
 
-        {#if data.accessManagement === 'owner'}
+        {#if data.accessManagement === 'owner' || data.accessManagement === 'admin'}
           <section class="settings-subsection" aria-label="Invite someone">
             <form
               class="access-form"
@@ -415,7 +415,9 @@
               </dl>
             </section>
           </section>
+        {/if}
 
+        {#if data.accessManagement === 'owner'}
           <section class="settings-subsection access-list" aria-labelledby="workspace-access-title">
             <div>
               <h3 id="workspace-access-title">People with access</h3>
@@ -613,9 +615,9 @@
               {/if}
             </div>
           </section>
-        {:else}
+        {:else if data.accessManagement === 'admin'}
           <p class="settings-section-message">
-            Only the workspace Owner can invite people or change their access.
+            Only the workspace Owner can view or change existing access.
           </p>
         {/if}
       </section>

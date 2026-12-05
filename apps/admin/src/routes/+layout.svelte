@@ -176,7 +176,9 @@
       ((!usesSupabaseAuth && (!sessionReady || !signedIn)) ||
         (isHomeV2Route && (!roleReady || !signedIn)))
   );
-  const canAccessSettings = $derived(!usesSupabaseAuth || data.workspace?.role === 'owner');
+  const canAccessSettings = $derived(
+    !usesSupabaseAuth || data.workspace?.role === 'owner' || data.workspace?.role === 'admin'
+  );
   const canManageStudy = $derived(
     signedIn &&
       (!usesSupabaseAuth || data.workspace?.role === 'owner' || data.workspace?.role === 'admin')
@@ -242,7 +244,9 @@
   const activeV2RoleMeta = $derived(getV2RoleMeta($activeV2Role));
   const roleV2NavigationGroups = $derived(v2NavigationGroupsForRole($activeV2Role));
   const effectiveCanAccessSettings = $derived(
-    isHomeV2Route ? activeV2RoleMeta.canAccessSettings : canAccessSettings
+    isHomeV2Route
+      ? activeV2RoleMeta.canAccessSettings && (usesSupabaseAuth || $activeV2Role === 'owner')
+      : canAccessSettings
   );
   const settingsRoutePath = $derived(isHomeV2Route ? '/home-v2/settings' : '/settings');
   const feedbackRoutePath = $derived(isHomeV2Route ? '/home-v2/feedback' : '/feedback');
@@ -918,7 +922,11 @@
                     {@const ItemIcon = v2IconMap[item.icon]}
                     {@const active = isV2ItemActive(page.url.pathname, item)}
                     {#if item.disabled}
-                      <span aria-disabled="true" class="nav-link nav-future">
+                      <span
+                        aria-disabled="true"
+                        class="nav-link nav-future"
+                        title={sidebarCollapsed ? item.label : undefined}
+                      >
                         <ItemIcon aria-hidden="true" size={21} stroke={1.8} />
                         <span class="nav-copy">{item.label}</span>
                         <span aria-hidden="true" class="nav-tooltip">{item.label}</span>
@@ -930,6 +938,7 @@
                         class="nav-link"
                         class:active
                         href={item.href}
+                        title={sidebarCollapsed ? item.label : undefined}
                       >
                         <ItemIcon aria-hidden="true" size={21} stroke={1.8} />
                         <span class="nav-copy">{item.label}</span>
@@ -957,6 +966,7 @@
                       class="nav-link"
                       class:active={page.url.pathname.startsWith('/people')}
                       href="/people?view=classic"
+                      title={sidebarCollapsed ? 'People & Membership' : undefined}
                     >
                       <IconUsersGroup aria-hidden="true" size={21} stroke={1.8} />
                       <span class="nav-copy">People &amp; Membership</span>
@@ -973,6 +983,7 @@
                       class="nav-link"
                       class:active={page.url.pathname.startsWith(href)}
                       {href}
+                      title={sidebarCollapsed ? module : undefined}
                     >
                       <ModuleIcon aria-hidden="true" size={21} stroke={1.8} />
                       <span class="nav-copy">{module}</span>
@@ -999,6 +1010,7 @@
                   class="nav-link"
                   class:active={page.url.pathname === settingsRoutePath}
                   href={settingsRoutePath}
+                  title={sidebarCollapsed ? 'Church settings' : undefined}
                 >
                   <IconSettings aria-hidden="true" size={21} stroke={1.8} />
                   <span class="nav-copy">Settings</span>
@@ -1013,6 +1025,7 @@
                 class="feedback-nav-link nav-link"
                 class:active={page.url.pathname === feedbackRoutePath}
                 href={feedbackNavHref}
+                title={sidebarCollapsed ? 'Feedback' : undefined}
               >
                 <IconMessageCircle aria-hidden="true" size={21} stroke={1.8} />
                 <span class="nav-copy">Feedback</span>

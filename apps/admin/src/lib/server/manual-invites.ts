@@ -22,23 +22,9 @@ export async function requireOwnerWorkspace(locals: App.Locals) {
     throw error(401, 'Sign in to manage workspace access.');
   }
 
-  const { data: membership, error: membershipError } = await locals.supabase
-    .from('workspace_memberships')
-    .select('workspace:workspaces(id)')
-    .eq('user_id', locals.user.id)
-    .eq('role', 'owner')
-    .is('revoked_at', null)
-    .order('created_at', { ascending: true })
-    .limit(1)
-    .maybeSingle();
-
-  const workspace = Array.isArray(membership?.workspace)
-    ? membership.workspace[0]
-    : membership?.workspace;
-
-  if (membershipError || !workspace || typeof workspace.id !== 'string') {
+  if (!locals.workspace || locals.workspace.role !== 'owner') {
     throw error(403, 'Only the workspace owner can manage access.');
   }
 
-  return workspace.id;
+  return locals.workspace.id;
 }

@@ -26,6 +26,8 @@ export function assignedRoleRedirect(role: AssignedWorkspaceRole, pathname: stri
   const personDetail = /^\/home-v2\/people\/(?!add\/?$|import\/?$)[^/]+\/?$/.test(pathname);
   const adminArea =
     pathname === '/home-v2' ||
+    isWithin(pathname, '/settings') ||
+    isWithin(pathname, '/home-v2/settings') ||
     isWithin(pathname, '/people') ||
     isWithin(pathname, '/home-v2/people') ||
     isWithin(pathname, '/home-v2/finance') ||

@@ -49,12 +49,22 @@ describe('workspace access in Settings', () => {
   });
 
   it.each(['people_administrator', 'admin'])(
-    'keeps access management owner-only for %s',
+    'allows %s to invite without loading the access list',
     async (role) => {
       const rpc = vi.fn();
 
-      await expect(load(settingsRequest(role, rpc))).rejects.toMatchObject({ status: 303 });
+      await expect(load(settingsRequest(role, rpc))).resolves.toMatchObject({
+        accessManagement: 'admin',
+        accessRows: []
+      });
       expect(rpc).not.toHaveBeenCalled();
     }
   );
+});
+
+it('rejects Settings access for facilitators', async () => {
+  const rpc = vi.fn();
+
+  await expect(load(settingsRequest('facilitator', rpc))).rejects.toMatchObject({ status: 303 });
+  expect(rpc).not.toHaveBeenCalled();
 });

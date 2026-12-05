@@ -213,7 +213,8 @@ describe('Google-only auth routes and hooks', () => {
     const result = await settingsActions.invite({
       locals: {
         supabase,
-        user: { email: 'owner@gmail.com', id: 'owner-1' }
+        user: { email: 'owner@gmail.com', id: 'owner-1' },
+        workspace: { id: '11111111-1111-4111-8111-111111111111', role: 'admin' }
       },
       request: new Request('https://eglise.test/settings?/invite', {
         body: formData,
@@ -236,6 +237,59 @@ describe('Google-only auth routes and hooks', () => {
       invitedRole: 'Facilitator'
     });
   });
+
+  it('rejects facilitator invitations before calling the database', async () => {
+    const rpc = vi.fn();
+    const formData = new FormData();
+
+    formData.set('email', 'person@example.com');
+    formData.set('role', 'admin');
+
+    await expect(
+      settingsActions.invite({
+        locals: {
+          supabase: { rpc },
+          user: { id: 'facilitator' },
+          workspace: { id: 'workspace', role: 'facilitator' }
+        },
+        request: new Request('https://eglise.test/settings?/invite', {
+          body: formData,
+          method: 'POST'
+        })
+      } as never)
+    ).rejects.toMatchObject({ status: 403 });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['changeRole', 'userId'],
+    ['changeInvitationRole', 'invitationId'],
+    ['revokeMembership', 'userId'],
+    ['revokeInvitation', 'invitationId']
+  ] as const)(
+    'denies %s when the selected workspace role is Admin, even if another workspace is owned',
+    async (action, idField) => {
+      const rpc = vi.fn();
+      const from = vi.fn();
+      const formData = new FormData();
+
+      formData.set(idField, '22222222-2222-4222-8222-222222222222');
+      formData.set('role', 'admin');
+
+      await expect(
+        settingsActions[action]({
+          locals: {
+            supabase: { rpc, from },
+            user: { id: 'owner-of-another-workspace' },
+            workspace: { id: 'selected-workspace', role: 'admin' }
+          },
+          request: new Request('https://eglise.test/settings', { body: formData, method: 'POST' })
+        } as never)
+      ).rejects.toMatchObject({ status: 403 });
+      expect(from).not.toHaveBeenCalled();
+      expect(rpc).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([
     ['changeRole', 'userId', 'change_workspace_member_role'],
@@ -272,14 +326,21 @@ describe('Google-only auth routes and hooks', () => {
 
       const event = () =>
         ({
-          locals: { supabase, user: { id: 'owner-1' } },
+          locals: {
+            supabase,
+            user: { id: 'owner-1' },
+            workspace: { id: '11111111-1111-4111-8111-111111111111', role: 'owner' }
+          },
           request: new Request('https://eglise.test/settings', { body: formData, method: 'POST' })
         }) as never;
 
       await settingsActions[action](event());
       expect(rpc).toHaveBeenCalledWith(
         rpcName,
-        expect.objectContaining({ next_role: 'school_facilitator' })
+        expect.objectContaining({
+          candidate_workspace_id: '11111111-1111-4111-8111-111111111111',
+          next_role: 'school_facilitator'
+        })
       );
 
       rpc.mockClear();

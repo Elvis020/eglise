@@ -90,7 +90,11 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
     return { accessManagement: null, ...emptyAccess };
   }
 
-  const workspaceRole = parentData.workspace.role as WorkspaceRole;
+  const workspaceRole = normaliseWorkspaceRole(parentData.workspace.role as WorkspaceRole);
+
+  if (workspaceRole === 'admin') {
+    return { accessManagement: 'admin' as const, ...emptyAccess };
+  }
 
   if (workspaceRole !== 'owner') {
     throw redirect(303, '/people');
@@ -155,7 +159,17 @@ export const actions: Actions = {
       return fail(400, { inviteError: 'Choose an access role.', email, role });
     }
 
-    const workspaceId = await requireOwnerWorkspace(locals);
+    if (!locals.user || !locals.supabase || !locals.workspace) {
+      throw error(401, 'Sign in to invite people.');
+    }
+
+    const workspaceRole = normaliseWorkspaceRole(locals.workspace.role);
+
+    if (workspaceRole !== 'owner' && workspaceRole !== 'admin') {
+      throw error(403, 'Only an Owner or Admin can invite people.');
+    }
+
+    const workspaceId = locals.workspace.id;
     const tokenHash = await hashInviteToken(createInviteToken());
     const expiresAt = new Date(Date.now() + 3650 * 24 * 60 * 60 * 1000).toISOString();
     const { data: invitationId, error: inviteError } = (await locals.supabase?.rpc(
@@ -174,7 +188,9 @@ export const actions: Actions = {
       if ('code' in inviteError && inviteError.code === '23505') {
         return fail(409, {
           inviteError:
-            'This email address already has active access. Change their role in the list below.',
+            workspaceRole === 'owner'
+              ? 'This email address already has active access. Change their role in the list below.'
+              : 'This email address already has active access or a pending invitation. Ask the Owner to change their access.',
           email,
           role
         });

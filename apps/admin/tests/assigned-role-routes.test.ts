@@ -62,7 +62,7 @@ describe('assigned workspace page access', () => {
     }
   });
 
-  it('allows admin People workflows but blocks reports and settings', () => {
+  it('allows admin People workflows and settings but blocks reports', () => {
     for (const path of [
       '/home-v2',
       '/home-v2/people/1',
@@ -73,12 +73,14 @@ describe('assigned workspace page access', () => {
       '/home-v2/attendance/new',
       '/home-v2/finance/offering/new',
       '/home-v2/schools/healing/new',
-      '/home-v2/resources'
+      '/home-v2/resources',
+      '/home-v2/settings',
+      '/settings'
     ]) {
       expect(assignedRoleRedirect('admin', path)).toBeNull();
     }
 
-    for (const path of ['/home-v2/reports/sunday', '/home-v2/settings']) {
+    for (const path of ['/home-v2/reports/sunday']) {
       expect(assignedRoleRedirect('admin', path)).toBe('/home-v2');
     }
   });

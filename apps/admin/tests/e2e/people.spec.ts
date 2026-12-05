@@ -684,7 +684,7 @@ test('keeps the desktop rail sized to the viewport while the directory manages i
 
   await expect(appShell).toHaveCSS('overflow-x', 'clip');
   await expect(sidebar).toHaveCSS('position', 'sticky');
-  await expect(sidebar).toHaveCSS('overflow-y', 'auto');
+  await expect(sidebar.locator('.navigation')).toHaveCSS('overflow-y', 'auto');
   await expect(tableWrap).toHaveCSS('overflow', 'visible');
   await expect(header).toHaveCSS('position', 'sticky');
   await sidebar.getByRole('link', { name: 'Church settings' }).scrollIntoViewIfNeeded();
@@ -700,35 +700,32 @@ test('scrolls a constrained desktop sidebar to its lower communication areas', a
   await page.goto('/people?view=classic');
 
   const sidebar = page.locator('#application-sidebar');
-  const announcements = sidebar.getByRole('link', { name: 'Announcements' });
+  const navigation = sidebar.getByRole('navigation', { name: 'Product areas' });
+  const settings = sidebar.getByRole('link', { name: 'Church settings' });
 
-  await expect(sidebar).toHaveCSS('overflow-y', 'auto');
+  await expect(navigation).toHaveCSS('overflow-y', 'auto');
+  await expect
+    .poll(() => navigation.evaluate((element) => element.scrollHeight > element.clientHeight))
+    .toBe(true);
+  await settings.focus();
+  await expect(settings).toBeInViewport();
+  await expect.poll(() => navigation.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
 
-  const sidebarMetrics = await sidebar.evaluate((element) => ({
-    clientHeight: element.clientHeight,
-    scrollHeight: element.scrollHeight
-  }));
+  await sidebar.getByRole('button', { name: 'Collapse application navigation' }).click();
+  await settings.focus();
+  await expect(settings).toBeInViewport();
+  await expect.poll(() => navigation.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(settings).toHaveAttribute('href', '/settings');
 
-  expect(sidebarMetrics.scrollHeight).toBeGreaterThan(sidebarMetrics.clientHeight);
+  for (const height of [768, 740]) {
+    await page.setViewportSize({ width: 1280, height });
+    await settings.focus();
+    await expect(settings).toBeInViewport();
+    const link = (await settings.boundingBox())!;
+    const nav = (await navigation.boundingBox())!;
 
-  await sidebar.evaluate((element) => {
-    element.scrollTop = element.scrollHeight;
-  });
-  await expect(announcements).toBeVisible();
-
-  const announcementPosition = await announcements.evaluate((element) => {
-    const sidebar = element.closest<HTMLElement>('#application-sidebar');
-
-    return {
-      announcementBottom: element.getBoundingClientRect().bottom,
-      sidebarBottom: sidebar?.getBoundingClientRect().bottom ?? 0
-    };
-  });
-
-  expect(announcementPosition.announcementBottom).toBeLessThanOrEqual(
-    announcementPosition.sidebarBottom
-  );
-  await expect(announcements).toHaveAttribute('href', '/announcements');
+    expect(link.y + link.height).toBeLessThanOrEqual(nav.y + nav.height + 1);
+  }
 });
 
 test('uses dense directory controls on desktop', async ({ page }) => {

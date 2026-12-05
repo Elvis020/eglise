@@ -101,7 +101,7 @@ describe('v2-roles', () => {
       'Communication & resources'
     ]);
     expect(getV2RoleMeta('admin').canRecordOfferings).toBe(true);
-    expect(getV2RoleMeta('admin').canAccessSettings).toBe(false);
+    expect(getV2RoleMeta('admin').canAccessSettings).toBe(true);
   });
 
   it('gives each facilitator role Resources alongside its own ministry', () => {
@@ -148,7 +148,8 @@ describe('v2-roles', () => {
       'Healing & Deliverance',
       'Marriage Counseling',
       'Resources',
-      'Announcements'
+      'Announcements',
+      'Settings'
     ]);
     const ownerLabels = v2FeedbackAreasForRole('owner').map((item) => item.label);
 
