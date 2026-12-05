@@ -8,7 +8,7 @@ export function safeNextPath(value: string | null): string {
   });
 
   if (value.includes('\\') || hasControlCharacter) {
-    return '/home-v2';
+    return '/';
   }
 
   const origin = 'https://eglise.invalid';
@@ -17,7 +17,7 @@ export function safeNextPath(value: string | null): string {
   try {
     destination = new URL(value, origin);
   } catch {
-    return '/home-v2';
+    return '/';
   }
 
   if (
@@ -25,7 +25,7 @@ export function safeNextPath(value: string | null): string {
     !destination.pathname.startsWith('/') ||
     destination.pathname.startsWith('//')
   ) {
-    return '/home-v2';
+    return '/';
   }
 
   if (destination.pathname === '/login' || destination.pathname === '/signup') return '/';

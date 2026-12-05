@@ -85,16 +85,15 @@
     const spaceBelow = visibleBottom - triggerBounds.bottom - 8;
     const spaceAbove = triggerBounds.top - visibleTop - 4;
     const openUpward = spaceBelow < Math.min(menuHeight, 160) && spaceAbove > spaceBelow;
-    const availableHeight = Math.max(80, openUpward ? spaceAbove : spaceBelow);
-    const top = openUpward
-      ? Math.max(visibleTop, triggerBounds.top - Math.min(menuHeight, availableHeight) - 4)
-      : triggerBounds.bottom + 4;
+    const availableHeight = openUpward ? Math.max(0, spaceAbove) : Math.max(80, spaceBelow);
+    const top = openUpward ? triggerBounds.top - 4 : triggerBounds.bottom + 4;
     const width = Math.min(triggerBounds.width, viewportWidth - 16);
     const left = Math.max(8, Math.min(triggerBounds.left, viewportWidth - width - 8));
 
     floatingMenuStyle = [
       `left: ${left}px`,
       `top: ${top}px`,
+      `transform: ${openUpward ? 'translateY(-100%)' : 'none'}`,
       `min-width: ${width}px`,
       `max-width: ${viewportWidth - 16}px`,
       `max-height: ${Math.min(menuHeight, availableHeight)}px`

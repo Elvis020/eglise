@@ -17,22 +17,17 @@ export function assignedRoleRedirect(role: AssignedWorkspaceRole, pathname: stri
 
   if (pathname === '/') return assignedRoleLanding(role);
 
-  const shared =
-    isWithin(pathname, '/home-v2/feedback') || /^\/home-v2\/resources\/?$/.test(pathname);
-  const attendance = isWithin(pathname, '/home-v2/attendance');
+  const shared = isWithin(pathname, '/feedback') || /^\/resources\/?$/.test(pathname);
+  const attendance = isWithin(pathname, '/attendance');
   const schools =
-    isWithin(pathname, '/home-v2/schools/healing') ||
-    isWithin(pathname, '/home-v2/schools/marriage-counseling');
-  const personDetail = /^\/home-v2\/people\/(?!add\/?$|import\/?$)[^/]+\/?$/.test(pathname);
+    isWithin(pathname, '/schools/healing') || isWithin(pathname, '/schools/marriage-counseling');
+  const personDetail = /^\/people\/(?!add\/?$|import\/?$)[^/]+\/?$/.test(pathname);
   const adminArea =
-    pathname === '/home-v2' ||
     isWithin(pathname, '/settings') ||
-    isWithin(pathname, '/home-v2/settings') ||
     isWithin(pathname, '/people') ||
-    isWithin(pathname, '/home-v2/people') ||
-    isWithin(pathname, '/home-v2/finance') ||
-    isWithin(pathname, '/home-v2/resources') ||
-    isWithin(pathname, '/home-v2/announcements');
+    isWithin(pathname, '/finance') ||
+    isWithin(pathname, '/resources') ||
+    isWithin(pathname, '/announcements');
 
   if (
     shared ||

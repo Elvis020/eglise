@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   isV2ItemActive,
-  isV2Path,
   v2ComingSoonContent,
   v2MobileWorkspaceLabel,
   v2NavigationGroups,
@@ -10,52 +9,44 @@ import {
 } from '../src/lib/v2-navigation';
 
 describe('v2-navigation', () => {
-  it('recognises /home-v2 and nested sub-routes only', () => {
-    expect(isV2Path('/home-v2')).toBe(true);
-    expect(isV2Path('/home-v2/finance/offering')).toBe(true);
-    expect(isV2Path('/home-v20')).toBe(false);
-    expect(isV2Path('/people')).toBe(false);
-  });
-
   it('matches exact and prefix active navigation items accurately', () => {
-    expect(isV2ItemActive('/home-v2', { exact: true, href: '/home-v2' })).toBe(true);
-    expect(isV2ItemActive('/home-v2/attendance', { exact: true, href: '/home-v2' })).toBe(false);
-    expect(isV2ItemActive('/home-v2/finance/offering', { href: '/home-v2/finance' })).toBe(true);
-    expect(
-      isV2ItemActive('/home-v2/finance/tithe', { disabled: true, href: '/home-v2/finance/tithe' })
-    ).toBe(false);
-  });
-
-  it('keeps every v2 navigation item under /home-v2 and provides coming-soon content', () => {
-    for (const group of v2NavigationGroups) {
-      for (const item of group.items) {
-        expect(isV2Path(item.href)).toBe(true);
-      }
-    }
-
-    expect(v2ComingSoonContent('/home-v2/finance/offering').title).toBe('Offering');
-    expect(v2ComingSoonContent('/home-v2/finance/welfare').title).toBe('Welfare');
-    expect(v2ComingSoonContent('/home-v2/reports/sunday').title).toBe('Sunday service reports');
-    expect(v2ComingSoonContent('/home-v2/reports/mid-week').title).toBe('Mid-Week service reports');
-    expect(v2ComingSoonContent('/home-v2/schools/healing').title).toBe('Healing & Deliverance');
-    expect(v2ComingSoonContent('/home-v2/resources').title).toBe('Resources');
-    expect(v2ComingSoonContent('/home-v2/announcements').title).toBe('Announcements');
-    expect(v2ComingSoonContent('/home-v2/unknown-section').title).toBe(
-      'This workspace is being prepared'
+    expect(isV2ItemActive('/people', { exact: true, href: '/people' })).toBe(true);
+    expect(isV2ItemActive('/attendance', { exact: true, href: '/people' })).toBe(false);
+    expect(isV2ItemActive('/finance/offering', { href: '/finance' })).toBe(true);
+    expect(isV2ItemActive('/finance/tithe', { disabled: true, href: '/finance/tithe' })).toBe(
+      false
     );
   });
 
-  it('maps v2 paths to their accordion section and mobile label', () => {
-    expect(v2SectionForPath('/home-v2')).toBe('People');
-    expect(v2SectionForPath('/home-v2/finance/offering')).toBe('Finance');
-    expect(v2SectionForPath('/home-v2/reports/sunday')).toBe('Reports');
-    expect(v2SectionForPath('/home-v2/schools/healing')).toBe('Schools');
-    expect(v2SectionForPath('/home-v2/resources')).toBe('Communication & resources');
-    expect(v2SectionForPath('/home-v2/settings')).toBe('Workspace');
+  it('uses canonical navigation paths and provides coming-soon content', () => {
+    for (const group of v2NavigationGroups) {
+      for (const item of group.items) {
+        expect(item.href).toMatch(/^\//);
+        expect(item.href).not.toMatch(/^\/home-v2(?:\/|$)/);
+      }
+    }
 
-    expect(v2MobileWorkspaceLabel('/home-v2')).toBe('Membership');
-    expect(v2MobileWorkspaceLabel('/home-v2/finance/offering')).toBe('Finance');
-    expect(v2MobileWorkspaceLabel('/home-v2/reports/mid-week')).toBe('Reports');
+    expect(v2ComingSoonContent('/finance/offering').title).toBe('Offering');
+    expect(v2ComingSoonContent('/finance/welfare').title).toBe('Welfare');
+    expect(v2ComingSoonContent('/reports/sunday').title).toBe('Sunday service reports');
+    expect(v2ComingSoonContent('/reports/mid-week').title).toBe('Mid-Week service reports');
+    expect(v2ComingSoonContent('/schools/healing').title).toBe('Healing & Deliverance');
+    expect(v2ComingSoonContent('/resources').title).toBe('Resources');
+    expect(v2ComingSoonContent('/announcements').title).toBe('Announcements');
+    expect(v2ComingSoonContent('/unknown-section').title).toBe('This workspace is being prepared');
+  });
+
+  it('maps v2 paths to their accordion section and mobile label', () => {
+    expect(v2SectionForPath('/people')).toBe('People');
+    expect(v2SectionForPath('/finance/offering')).toBe('Finance');
+    expect(v2SectionForPath('/reports/sunday')).toBe('Reports');
+    expect(v2SectionForPath('/schools/healing')).toBe('Schools');
+    expect(v2SectionForPath('/resources')).toBe('Communication & resources');
+    expect(v2SectionForPath('/settings')).toBe('Workspace');
+
+    expect(v2MobileWorkspaceLabel('/people')).toBe('Membership');
+    expect(v2MobileWorkspaceLabel('/finance/offering')).toBe('Finance');
+    expect(v2MobileWorkspaceLabel('/reports/mid-week')).toBe('Reports');
   });
 
   it('defines the expected v2 sidebar group order', () => {

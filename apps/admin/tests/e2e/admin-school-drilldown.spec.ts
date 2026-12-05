@@ -22,7 +22,7 @@ for (const programme of programmes) {
       sessionStorage.setItem('eglise-v2-active-role', 'admin');
     });
     await page.clock.setFixedTime(new Date('2026-12-13T14:00:00Z'));
-    const overview = `/home-v2/schools/${programme.slug}?period=year&date=2026-12-13`;
+    const overview = `/schools/${programme.slug}?period=year&date=2026-12-13`;
 
     await page.goto(overview);
     await page.getByRole('link', { name: programme.cohort, exact: true }).click();
@@ -54,7 +54,7 @@ for (const programme of programmes) {
     await back.click();
     await expect(page).toHaveURL((url) => url.pathname + url.search === overview);
 
-    await page.goto(`/home-v2/schools/${programme.slug}/new`);
+    await page.goto(`/schools/${programme.slug}/new`);
     await expect(
       page.getByRole('heading', { name: 'Restricted to School facilitator' })
     ).toBeVisible();

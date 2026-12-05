@@ -20,7 +20,7 @@ import { load as acceptInviteLoad } from '../src/routes/accept-invite/+page.serv
 import { load as forgotPasswordLoad } from '../src/routes/forgot-password/+page.server';
 import { GET as recoveryCallbackGet } from '../src/routes/auth/recovery/callback/+server';
 import { load as recoveryResetLoad } from '../src/routes/auth/recovery/reset/+page.server';
-import { actions as settingsActions } from '../src/routes/settings/+page.server';
+import { actions as settingsActions } from '../src/routes/(workspace)/settings/+page.server';
 import { resetWorkspaceAccessCacheForTests } from '../src/lib/server/workspace-access-cache';
 
 describe('Google-only auth routes and hooks', () => {

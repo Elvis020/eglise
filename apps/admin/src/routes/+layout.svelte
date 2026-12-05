@@ -4,7 +4,6 @@
 
   import { navigating, page } from '$app/state';
   import IconHome from '@tabler/icons-svelte-runes/icons/home';
-  import IconBible from '@tabler/icons-svelte-runes/icons/bible';
   import IconArrowBarLeft from '@tabler/icons-svelte-runes/icons/arrow-bar-left';
   import IconArrowBarRight from '@tabler/icons-svelte-runes/icons/arrow-bar-right';
   import IconCalendarCheck from '@tabler/icons-svelte-runes/icons/calendar-check';
@@ -23,7 +22,6 @@
   import '../app.css';
 
   import AppToaster from '$lib/components/AppToaster.svelte';
-  import AdministratorAccount from '$lib/components/AdministratorAccount.svelte';
   import EgliseChurchMark from '$lib/components/EgliseChurchMark.svelte';
   import MobileFeedbackActions from '$lib/components/MobileFeedbackActions.svelte';
   import MobileNavigationDrawer, {
@@ -33,13 +31,7 @@
   import { provideAppShellContext } from '$lib/app-shell-context';
   import { provideFeedbackWorkspaceContext } from '$lib/feedback-context';
   import { createPeopleWorkspace, providePeopleWorkspace } from '$lib/people-workspace';
-  import { createStudyWorkspace, provideStudyWorkspace } from '$lib/study-workspace';
-  import {
-    clearFeedbackDrafts,
-    createFeedbackClient,
-    feedbackSourceForPath,
-    type FeedbackContext
-  } from '$lib/feedback';
+  import { clearFeedbackDrafts, createFeedbackClient, type FeedbackContext } from '$lib/feedback';
   import { showErrorToast } from '$lib/toast';
   import { buildPeopleAccess, canUsePeopleCapability, isAssignedWorkspaceRole } from '$lib/access';
   import { createHostedDirectorySampleData, createLargeDemoData } from '$lib/demo-data';
@@ -59,12 +51,7 @@
     prototypeSession,
     signOutPrototypeAdministrator
   } from '$lib/prototype-session';
-  import {
-    isV2ItemActive,
-    isV2Path,
-    v2MobileWorkspaceLabel,
-    type V2NavIconKey
-  } from '$lib/v2-navigation';
+  import { isV2ItemActive, v2MobileWorkspaceLabel, type V2NavIconKey } from '$lib/v2-navigation';
   import {
     activeV2Role,
     allV2Roles,
@@ -84,7 +71,7 @@
   let sidebarCollapsed = $state(false);
   let sessionReady = $state(false);
   let isLoggingOut = $state(false);
-  let logoutGuard: ((continueLogout: () => Promise<void>) => boolean) | undefined;
+  let workspaceExitGuard: ((continueExit: () => Promise<void>) => boolean) | undefined;
   let navigationFeedbackTimer: number | undefined;
   let routeProgressVisible = $state(false);
   let routeAnimation: Animation | undefined;
@@ -94,7 +81,6 @@
   let feedbackPresenceRequest = 0;
   let feedbackUnreadScope = '';
   let mobileLogoutFocusRoute: string | undefined;
-  let loadedStudyScope: string | undefined;
   let loadedPeopleScope: string | undefined;
   let seededPeopleActivityScope: string | undefined;
   let loadedV2RoleScope = $state<string | undefined>();
@@ -129,8 +115,7 @@
     }
 
     if (
-      target.route.id === '/' ||
-      target.route.id === '/planned/[module]' ||
+      target.url.pathname === '/' ||
       target.route.id === '/accept-invite' ||
       target.route.id === '/forgot-password' ||
       target.route.id.startsWith('/auth/')
@@ -170,21 +155,15 @@
   const roleReady = $derived(
     sessionReady && v2RoleScopeKey !== undefined && loadedV2RoleScope === v2RoleScopeKey
   );
-  const isHomeV2Route = $derived(isV2Path(page.url.pathname));
   const waitingForWorkspace = $derived(
     requiresAuthentication &&
       ((!usesSupabaseAuth && (!sessionReady || !signedIn)) ||
-        (isHomeV2Route && (!roleReady || !signedIn)))
+        !roleReady ||
+        !signedIn ||
+        page.url.pathname === '/')
   );
   const canAccessSettings = $derived(
     !usesSupabaseAuth || data.workspace?.role === 'owner' || data.workspace?.role === 'admin'
-  );
-  const canManageStudy = $derived(
-    signedIn &&
-      (!usesSupabaseAuth || data.workspace?.role === 'owner' || data.workspace?.role === 'admin')
-  );
-  const studyScopeKey = $derived(
-    `${usesSupabaseAuth ? 'signed-in' : 'prototype'}:${signedIn}:${data.user?.id ?? $prototypeSession.administrator?.email ?? ''}:${data.workspace?.id ?? ''}:${canManageStudy}`
   );
   const peopleScopeKey = $derived(
     `${usesSupabaseAuth ? 'signed-in' : 'prototype'}:${signedIn}:${data.user?.id ?? $prototypeSession.administrator?.email ?? ''}:${data.workspace?.id ?? ''}:${data.workspace?.role ?? ''}`
@@ -210,30 +189,11 @@
     canResolve:
       !usesSupabaseAuth || data.workspace?.role === 'owner' || data.workspace?.role === 'admin'
   });
-  const feedbackSource = $derived(feedbackSourceForPath(page.url.pathname));
-  const isOwnerWorkspace = $derived(isHomeV2Route && $activeV2Role === 'owner');
-  const ownerHome = getV2RoleMeta('owner').defaultHref;
-  const mobileHomeHref = $derived(
-    isHomeV2Route && v2RoleScope
-      ? isOwnerWorkspace
-        ? ownerHome
-        : v2LandingHref(v2RoleScope, $activeV2Role)
-      : '/people'
-  );
+  const mobileHomeHref = $derived(v2RoleScope ? v2LandingHref(v2RoleScope, $activeV2Role) : '/');
   const isMobileDrawerRouteActive = $derived(
-    (isOwnerWorkspace &&
-      page.url.pathname !== ownerHome &&
-      !['/home-v2/settings', '/home-v2/feedback'].includes(page.url.pathname)) ||
-      page.url.pathname.startsWith('/attendance') ||
-      page.url.pathname.startsWith('/reports') ||
-      page.url.pathname.startsWith('/welfare') ||
-      page.url.pathname.startsWith('/bible-study') ||
-      page.url.pathname.startsWith('/care-school') ||
-      page.url.pathname.startsWith('/resources') ||
-      page.url.pathname.startsWith('/announcements') ||
-      page.url.pathname.startsWith('/workspace')
+    page.url.pathname !== mobileHomeHref && !['/settings', '/feedback'].includes(page.url.pathname)
   );
-  const feedbackUnreadOptions = $derived(isHomeV2Route ? { viewerRole: $activeV2Role } : undefined);
+  const feedbackUnreadOptions = $derived({ viewerRole: $activeV2Role });
   const availableV2Roles = $derived<V2Role[]>(
     v2RoleScope?.authMode === 'supabase' && isAssignedWorkspaceRole(v2RoleScope.workspaceRole)
       ? [$activeV2Role]
@@ -244,61 +204,38 @@
   const activeV2RoleMeta = $derived(getV2RoleMeta($activeV2Role));
   const roleV2NavigationGroups = $derived(v2NavigationGroupsForRole($activeV2Role));
   const effectiveCanAccessSettings = $derived(
-    isHomeV2Route
-      ? activeV2RoleMeta.canAccessSettings && (usesSupabaseAuth || $activeV2Role === 'owner')
-      : canAccessSettings
+    activeV2RoleMeta.canAccessSettings && (usesSupabaseAuth || $activeV2Role === 'owner')
   );
-  const settingsRoutePath = $derived(isHomeV2Route ? '/home-v2/settings' : '/settings');
-  const feedbackRoutePath = $derived(isHomeV2Route ? '/home-v2/feedback' : '/feedback');
+  const settingsRoutePath = '/settings';
+  const feedbackRoutePath = '/feedback';
   const feedbackNavHref = $derived(
-    isHomeV2Route
-      ? page.url.pathname.startsWith('/home-v2/feedback')
-        ? '/home-v2/feedback'
-        : `/home-v2/feedback?area=${encodeURIComponent(page.url.pathname)}`
-      : `/feedback?source=${feedbackSource}`
+    page.url.pathname.startsWith('/feedback')
+      ? '/feedback'
+      : `/feedback?area=${encodeURIComponent(page.url.pathname)}`
   );
-  const mobileWorkspaceLabel = $derived(
-    isHomeV2Route
-      ? v2MobileWorkspaceLabel(page.url.pathname)
-      : page.url.pathname.startsWith('/attendance')
-        ? 'Attendance'
-        : page.url.pathname.startsWith('/reports')
-          ? 'Reports'
-          : page.url.pathname.startsWith('/welfare')
-            ? 'Welfare'
-            : page.url.pathname.startsWith('/bible-study')
-              ? 'Bible Study'
-              : page.url.pathname.startsWith('/care-school')
-                ? 'Care School'
-                : page.url.pathname.startsWith('/resources')
-                  ? 'Resources'
-                  : page.url.pathname.startsWith('/announcements')
-                    ? 'Announcements'
-                    : page.url.pathname.startsWith('/settings')
-                      ? 'Settings'
-                      : page.url.pathname.startsWith('/workspace')
-                        ? 'Workspace'
-                        : page.url.pathname.startsWith('/feedback')
-                          ? 'Feedback'
-                          : 'People & Membership'
-  );
-  const navigationGroups = [
-    { label: 'Essentials', modules: ['Attendance', 'Reports'] },
-    { label: 'Care & formation', modules: ['Welfare', 'Bible Study', 'Care School'] },
-    { label: 'Communication & resources', modules: ['Resources', 'Announcements'] }
-  ];
+  const mobileWorkspaceLabel = $derived(v2MobileWorkspaceLabel(page.url.pathname));
 
   function toggleDesktopNavigation() {
     sidebarCollapsed = !sidebarCollapsed;
   }
 
   function handleV2RoleChange(nextRole: V2Role): void {
-    const meta = getV2RoleMeta(nextRole);
+    const scope = v2RoleScope;
 
-    if (!v2RoleScope) return;
+    if (!scope) return;
 
-    setActiveV2Role(nextRole, v2RoleScope);
-    void goto(meta.defaultHref);
+    const continueRoleChange = async () => {
+      setActiveV2Role(nextRole, scope);
+      const destination = getV2RoleMeta(nextRole).defaultHref;
+
+      if (page.url.pathname !== destination) {
+        await goto(destination);
+      }
+    };
+
+    if (workspaceExitGuard?.(continueRoleChange)) return;
+
+    void continueRoleChange();
   }
 
   const v2IconMap: Record<V2NavIconKey, typeof IconUsersGroup> = {
@@ -313,98 +250,27 @@
     speakerphone: IconSpeakerphone
   };
 
-  const moduleIcons = {
-    Attendance: IconCalendarCheck,
-    Reports: IconChartBar,
-    Welfare: IconHeartHandshake,
-    'Bible Study': IconBible,
-    'Care School': IconSchool,
-    Resources: IconFolder,
-    Announcements: IconSpeakerphone
-  };
-
-  function moduleIcon(module: keyof typeof moduleIcons) {
-    return moduleIcons[module];
-  }
-
-  const moduleRoutes: Record<keyof typeof moduleIcons, string> = {
-    Attendance: '/attendance',
-    Reports: '/reports',
-    Welfare: '/welfare',
-    'Bible Study': '/bible-study',
-    'Care School': '/care-school',
-    Resources: '/resources',
-    Announcements: '/announcements'
-  };
-
-  function moduleHref(module: keyof typeof moduleIcons): string {
-    return moduleRoutes[module];
-  }
-
-  function isMobileRouteActive(href: string): boolean {
-    return page.url.pathname.startsWith(href);
-  }
-
   const mobileNavigationGroups = $derived.by<MobileNavigationGroup[]>(() => {
-    const groups: MobileNavigationGroup[] = isHomeV2Route
-      ? roleV2NavigationGroups.map((group) => ({
-          label: group.label,
-          items: group.items
-            .filter((item): item is typeof item & { href: string } => Boolean(item.href))
-            .map((item) => ({
-              active: isV2ItemActive(page.url.pathname, item),
-              disabled: item.disabled,
-              href: item.href,
-              icon: v2IconMap[item.icon],
-              label: item.label
-            }))
+    const groups: MobileNavigationGroup[] = roleV2NavigationGroups.map((group) => ({
+      label: group.label,
+      items: group.items
+        .filter((item): item is typeof item & { href: string } => Boolean(item.href))
+        .map((item) => ({
+          active: isV2ItemActive(page.url.pathname, item),
+          disabled: item.disabled,
+          href: item.href,
+          icon: v2IconMap[item.icon],
+          label: item.label
         }))
-      : [
-          {
-            label: 'Essentials',
-            items: [
-              {
-                active: page.url.pathname.startsWith('/people'),
-                href: '/people?view=classic',
-                icon: IconUsersGroup,
-                label: 'People & Membership'
-              },
-              ...navigationGroups[0].modules.map((module) => {
-                const typedModule = module as keyof typeof moduleIcons;
-
-                return {
-                  active: isMobileRouteActive(moduleHref(typedModule)),
-                  href: moduleHref(typedModule),
-                  icon: moduleIcon(typedModule),
-                  label: module
-                };
-              })
-            ]
-          },
-          ...navigationGroups.slice(1).map((group) => ({
-            label: group.label,
-            items: group.modules.map((module) => {
-              const typedModule = module as keyof typeof moduleIcons;
-
-              return {
-                active: isMobileRouteActive(moduleHref(typedModule)),
-                href: moduleHref(typedModule),
-                icon: moduleIcon(typedModule),
-                label: module
-              };
-            })
-          }))
-        ];
+    }));
 
     if (effectiveCanAccessSettings) {
-      const settingsHref = isHomeV2Route ? '/home-v2/settings' : '/settings';
-
       groups.push({
         label: 'Workspace',
         items: [
           {
-            active: page.url.pathname === settingsHref,
-            href: settingsHref,
+            active: page.url.pathname === settingsRoutePath,
+            href: settingsRoutePath,
             icon: IconSettings,
             label: 'Settings'
           }
@@ -423,7 +289,7 @@
   async function refreshFeedbackPresence(): Promise<void> {
     if (
       !sessionReady ||
-      (isHomeV2Route && !roleReady) ||
+      !roleReady ||
       !signedIn ||
       isAuthenticationRoute ||
       isErrorRoute ||
@@ -534,7 +400,7 @@
   function requestLogout(): boolean {
     if (isLoggingOut) return false;
 
-    if (logoutGuard?.(completeLogOut)) return true;
+    if (workspaceExitGuard?.(completeLogOut)) return true;
 
     void completeLogOut();
 
@@ -562,17 +428,17 @@
     );
   }
 
-  function registerLogoutGuard(guard: (continueLogout: () => Promise<void>) => boolean) {
-    logoutGuard = guard;
+  function registerWorkspaceExitGuard(guard: (continueExit: () => Promise<void>) => boolean) {
+    workspaceExitGuard = guard;
 
     return () => {
-      if (logoutGuard === guard) logoutGuard = undefined;
+      if (workspaceExitGuard === guard) workspaceExitGuard = undefined;
     };
   }
 
   provideAppShellContext({
     isLoggingOut: () => isLoggingOut,
-    registerLogoutGuard,
+    registerWorkspaceExitGuard,
     requestLogout
   });
   provideFeedbackWorkspaceContext({
@@ -580,12 +446,6 @@
     isReady: () => sessionReady,
     updateUnread: updateFeedbackUnread
   });
-  const studyWorkspace = createStudyWorkspace({
-    canManage: () => canManageStudy,
-    isPilot: () => !usesSupabaseAuth
-  });
-
-  provideStudyWorkspace(studyWorkspace);
   const peopleWorkspace = createPeopleWorkspace({
     isPrototype: () => !usesSupabaseAuth,
     canCreate: () =>
@@ -698,8 +558,7 @@
     if (signedIn && !v2RoleScope) return;
 
     if (isAuthenticationRoute && signedIn && !allowsSignedInAccess) {
-      const next =
-        usesSupabaseAuth && typeof page.data.next === 'string' ? page.data.next : '/home-v2';
+      const next = usesSupabaseAuth && typeof page.data.next === 'string' ? page.data.next : '/';
 
       void goto(next, { replaceState: true });
 
@@ -707,21 +566,17 @@
     }
 
     if (page.url.pathname === '/' && signedIn) {
-      const destination = v2RoleScope ? v2LandingHref(v2RoleScope, restoredRole) : '/home-v2';
+      const destination = v2RoleScope ? v2LandingHref(v2RoleScope, restoredRole) : '/';
 
-      void goto(destination, { replaceState: true });
+      if (destination !== page.url.pathname) {
+        void goto(`${destination}${page.url.search}${page.url.hash}`, { replaceState: true });
+      }
     }
   });
 
   $effect(() => {
     const scope = peopleScopeKey;
-    const needsPeople =
-      page.url.pathname.startsWith('/people') ||
-      page.url.pathname.startsWith('/home-v2') ||
-      page.url.pathname.startsWith('/bible-study') ||
-      page.url.pathname.startsWith('/attendance') ||
-      page.url.pathname.startsWith('/welfare') ||
-      page.url.pathname.startsWith('/reports');
+    const needsPeople = page.route.id?.startsWith('/(workspace)') ?? false;
 
     if (loadedPeopleScope !== scope) {
       if (usesSupabaseAuth) {
@@ -742,39 +597,17 @@
   });
 
   $effect(() => {
-    const scope = studyScopeKey;
-    const needsStudyRegister =
-      page.url.pathname.startsWith('/bible-study') || page.route.id === '/people/[id]';
-
-    if (loadedStudyScope !== scope) {
-      studyWorkspace.reset();
-      loadedStudyScope = undefined;
-    }
-
-    if (!needsStudyRegister || !canManageStudy || loadedStudyScope === scope) return;
-
-    loadedStudyScope = scope;
-    void studyWorkspace.reload().catch(() => {
-      // The workspace keeps a visible error for the route to present.
-    });
-  });
-
-  $effect(() => {
     const workspaceId = feedbackContext.workspaceId;
     const userId = feedbackContext.userId;
-    const roleScope = feedbackUnreadOptions?.viewerRole ?? 'v1';
+    const roleScope = feedbackUnreadOptions.viewerRole;
     const canRefresh =
-      sessionReady &&
-      signedIn &&
-      (!isHomeV2Route || roleReady) &&
-      !isAuthenticationRoute &&
-      !isErrorRoute;
+      sessionReady && signedIn && roleReady && !isAuthenticationRoute && !isErrorRoute;
     const scope = `${workspaceId}:${userId}:${roleScope}`;
     const seedMatches =
       usesSupabaseAuth &&
       data.user?.id === userId &&
       data.workspace?.id === workspaceId &&
-      (roleScope === 'v1' || roleScope === 'admin');
+      roleScope === 'admin';
 
     feedbackPresenceRequest += 1;
 
@@ -817,13 +650,11 @@
 {#snippet navigationLoader(destination: URL)}
   <PageSkeleton
     routeId={destination.pathname}
-    routePattern={navigating.to?.route.id ?? undefined}
     search={destination.search}
     role={$activeV2Role}
     canEditPeople={Boolean(buildPeopleAccess(data.authMode, data.workspace?.role)?.canEdit)}
     canRecordOfferings={canRecordV2Offerings($activeV2Role, data.authMode, data.workspace?.role)}
-    showRoleColumn={destination.pathname === '/home-v2/feedback' &&
-      canViewAllV2Feedback($activeV2Role)}
+    showRoleColumn={destination.pathname === '/feedback' && canViewAllV2Feedback($activeV2Role)}
     navigation
   />
 {/snippet}
@@ -845,7 +676,7 @@
   <div hidden={Boolean(skeletonDestination)}>{@render children()}</div>
 {:else if waitingForWorkspace && !standaloneSkeleton}
   <div class="app-shell" class:sidebar-collapsed={sidebarCollapsed}>
-    <aside class="sidebar" class:sidebar-compact={isHomeV2Route} aria-hidden="true">
+    <aside class="sidebar sidebar-compact" aria-hidden="true">
       <div class="sidebar-header"><span class="brand"><EgliseChurchMark /></span></div>
       <div class="loading-nav">
         {#each [1, 2, 3, 4] as row (row)}<span></span>{/each}
@@ -854,7 +685,6 @@
     <main id="loading-content" class="content" tabindex="-1">
       <PageSkeleton
         routeId={page.url.pathname}
-        routePattern={page.route.id ?? undefined}
         search={page.url.search}
         role={isAssignedWorkspaceRole(data.workspace?.role) ? data.workspace.role : undefined}
       />
@@ -878,8 +708,7 @@
     </header>
 
     <aside
-      class:sidebar-compact={isHomeV2Route}
-      class="sidebar"
+      class="sidebar sidebar-compact"
       id="application-sidebar"
       aria-label="Application navigation"
     >
@@ -909,92 +738,46 @@
       </div>
 
       <nav class="navigation" aria-label="Product areas">
-        {#if isHomeV2Route}
-          {#each roleV2NavigationGroups as group, groupIndex}
-            <section class="navigation-group" aria-labelledby={`navigation-group-${groupIndex}`}>
-              <p class="navigation-group-label" id={`navigation-group-${groupIndex}`}>
-                {group.label}
-              </p>
+        {#each roleV2NavigationGroups as group, groupIndex}
+          <section class="navigation-group" aria-labelledby={`navigation-group-${groupIndex}`}>
+            <p class="navigation-group-label" id={`navigation-group-${groupIndex}`}>
+              {group.label}
+            </p>
 
-              <div class="navigation-group-items" id={`navigation-group-items-${groupIndex}`}>
-                <div class="navigation-group-items-inner">
-                  {#each group.items as item}
-                    {@const ItemIcon = v2IconMap[item.icon]}
-                    {@const active = isV2ItemActive(page.url.pathname, item)}
-                    {#if item.disabled}
-                      <span
-                        aria-disabled="true"
-                        class="nav-link nav-future"
-                        title={sidebarCollapsed ? item.label : undefined}
-                      >
-                        <ItemIcon aria-hidden="true" size={21} stroke={1.8} />
-                        <span class="nav-copy">{item.label}</span>
-                        <span aria-hidden="true" class="nav-tooltip">{item.label}</span>
-                      </span>
-                    {:else}
-                      <a
-                        aria-current={active ? 'page' : undefined}
-                        aria-label={item.label}
-                        class="nav-link"
-                        class:active
-                        href={item.href}
-                        title={sidebarCollapsed ? item.label : undefined}
-                      >
-                        <ItemIcon aria-hidden="true" size={21} stroke={1.8} />
-                        <span class="nav-copy">{item.label}</span>
-                        <span aria-hidden="true" class="nav-tooltip">{item.label}</span>
-                      </a>
-                    {/if}
-                  {/each}
-                </div>
-              </div>
-            </section>
-          {/each}
-        {:else}
-          {#each navigationGroups as group, groupIndex}
-            <section class="navigation-group" aria-labelledby={`navigation-group-${groupIndex}`}>
-              <p class="navigation-group-label" id={`navigation-group-${groupIndex}`}>
-                {group.label}
-              </p>
-
-              <div class="navigation-group-items" id={`navigation-group-items-${groupIndex}`}>
-                <div class="navigation-group-items-inner">
-                  {#if groupIndex === 0}
-                    <a
-                      aria-current={page.url.pathname.startsWith('/people') ? 'page' : undefined}
-                      aria-label="People and Membership"
-                      class="nav-link"
-                      class:active={page.url.pathname.startsWith('/people')}
-                      href="/people?view=classic"
-                      title={sidebarCollapsed ? 'People & Membership' : undefined}
+            <div class="navigation-group-items" id={`navigation-group-items-${groupIndex}`}>
+              <div class="navigation-group-items-inner">
+                {#each group.items as item}
+                  {@const ItemIcon = v2IconMap[item.icon]}
+                  {@const active = isV2ItemActive(page.url.pathname, item)}
+                  {#if item.disabled}
+                    <span
+                      aria-disabled="true"
+                      class="nav-link nav-future"
+                      title={sidebarCollapsed ? item.label : undefined}
                     >
-                      <IconUsersGroup aria-hidden="true" size={21} stroke={1.8} />
-                      <span class="nav-copy">People &amp; Membership</span>
-                      <span aria-hidden="true" class="nav-tooltip">People &amp; Membership</span>
+                      <ItemIcon aria-hidden="true" size={21} stroke={1.8} />
+                      <span class="nav-copy">{item.label}</span>
+                      <span aria-hidden="true" class="nav-tooltip">{item.label}</span>
+                    </span>
+                  {:else}
+                    <a
+                      aria-current={active ? 'page' : undefined}
+                      aria-label={item.label}
+                      class="nav-link"
+                      class:active
+                      href={item.href}
+                      title={sidebarCollapsed ? item.label : undefined}
+                    >
+                      <ItemIcon aria-hidden="true" size={21} stroke={1.8} />
+                      <span class="nav-copy">{item.label}</span>
+                      <span aria-hidden="true" class="nav-tooltip">{item.label}</span>
                     </a>
                   {/if}
-
-                  {#each group.modules as module}
-                    {@const ModuleIcon = moduleIcon(module as keyof typeof moduleIcons)}
-                    {@const href = moduleHref(module as keyof typeof moduleIcons)}
-                    <a
-                      aria-current={page.url.pathname.startsWith(href) ? 'page' : undefined}
-                      aria-label={module}
-                      class="nav-link"
-                      class:active={page.url.pathname.startsWith(href)}
-                      {href}
-                      title={sidebarCollapsed ? module : undefined}
-                    >
-                      <ModuleIcon aria-hidden="true" size={21} stroke={1.8} />
-                      <span class="nav-copy">{module}</span>
-                      <span aria-hidden="true" class="nav-tooltip">{module}</span>
-                    </a>
-                  {/each}
-                </div>
+                {/each}
               </div>
-            </section>
-          {/each}
-        {/if}
+            </div>
+          </section>
+        {/each}
 
         <section
           class="navigation-group settings-navigation-group"
@@ -1046,26 +829,16 @@
         </section>
       </nav>
 
-      {#if isHomeV2Route}
-        <V2SidebarFooter
-          activeRole={$activeV2Role}
-          availableRoles={availableV2Roles}
-          collapsed={sidebarCollapsed}
-          email={administratorEmail}
-          {isLoggingOut}
-          name={administratorName}
-          onlogout={requestLogout}
-          onselectrole={handleV2RoleChange}
-        />
-      {:else}
-        <AdministratorAccount
-          collapsed={sidebarCollapsed}
-          email={administratorEmail}
-          {isLoggingOut}
-          name={administratorName}
-          onlogout={requestLogout}
-        />
-      {/if}
+      <V2SidebarFooter
+        activeRole={$activeV2Role}
+        availableRoles={availableV2Roles}
+        collapsed={sidebarCollapsed}
+        email={administratorEmail}
+        {isLoggingOut}
+        name={administratorName}
+        onlogout={requestLogout}
+        onselectrole={handleV2RoleChange}
+      />
     </aside>
 
     <nav
@@ -1077,17 +850,13 @@
       <a
         class="mobile-quick-home"
         href={mobileHomeHref}
-        aria-current={page.url.pathname === '/people' ||
-        page.url.pathname.startsWith('/people/') ||
-        (isHomeV2Route && page.url.pathname === mobileHomeHref)
-          ? 'page'
-          : undefined}
+        aria-current={page.url.pathname === mobileHomeHref ? 'page' : undefined}
       >
         <IconHome aria-hidden="true" size={22} />
         <span>Home</span>
       </a>
       {#if effectiveCanAccessSettings}
-        {@const mobileSettingsHref = isHomeV2Route ? '/home-v2/settings' : '/settings'}
+        {@const mobileSettingsHref = settingsRoutePath}
         <a
           class="mobile-quick-settings"
           href={mobileSettingsHref}

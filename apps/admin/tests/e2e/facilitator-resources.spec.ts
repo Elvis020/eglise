@@ -12,9 +12,9 @@ async function switchRole(page: Page, name: string) {
   await sidebar.getByRole('button', { name: /Switch role/ }).click();
   await sidebar.getByRole('option', { name, exact: true }).click();
   await expect(sidebar.locator('.v2-footer-role')).toHaveText(name);
-  await expect(page).not.toHaveURL(/\/home-v2\/resources$/);
+  await expect(page).not.toHaveURL(/\/resources$/);
   await sidebar.getByRole('link', { name: 'Resources', exact: true }).click();
-  await expect(page).toHaveURL(/\/home-v2\/resources$/);
+  await expect(page).toHaveURL(/\/resources$/);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -29,7 +29,7 @@ test.beforeEach(async ({ page }) => {
       })
     );
   });
-  await page.goto('/home-v2/resources');
+  await page.goto('/resources');
 });
 
 for (const uploader of ['Admin', 'Owner']) {

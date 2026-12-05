@@ -5,24 +5,23 @@ test.use({ serviceWorkers: 'block' });
 const screens = [
   {
     role: 'owner',
-    path: '/home-v2/reports/sunday?period=year&date=2026-12-04',
+    path: '/reports/sunday?period=year&date=2026-12-04',
     heading: 'Sunday service'
   },
   {
     role: 'owner',
-    path: '/home-v2/resources?guide=word-digest',
+    path: '/resources?guide=word-digest',
     heading: 'Word Digest attendance'
   },
-  { role: 'owner', path: '/home-v2/finance/offering', heading: 'Offering' },
-  { role: 'owner', path: '/home-v2/announcements?date=2010-01-01', heading: 'Announcements' },
+  { role: 'owner', path: '/finance/offering', heading: 'Offering' },
+  { role: 'owner', path: '/announcements?date=2010-01-01', heading: 'Announcements' },
   {
     role: 'school_facilitator',
-    path: '/home-v2/schools/healing',
+    path: '/schools/healing',
     heading: 'Healing & Deliverance'
   },
-  { role: 'facilitator', path: '/home-v2/feedback', heading: 'No feedback yet.' },
-  { role: 'admin', path: '/home-v2', heading: 'People directory' },
-  { role: 'admin', path: '/care-school', heading: 'Shape the programme before tracking people.' }
+  { role: 'facilitator', path: '/feedback', heading: 'No feedback yet.' },
+  { role: 'admin', path: '/people', heading: 'People directory' }
 ];
 
 for (const { role, path, heading } of screens) {
@@ -67,7 +66,7 @@ for (const { role, path, heading } of screens) {
       await expect(main.getByRole('heading')).toHaveCount(0);
       await expect(main.getByRole('link')).toHaveCount(0);
       await expect(page.getByRole('button', { name: /Switch role/ })).toHaveCount(0);
-      if (url.pathname === '/home-v2/reports/sunday') {
+      if (url.pathname === '/reports/sunday') {
         await expect(loader.locator('.stats-skeleton').first()).toBeVisible();
       }
     } finally {
@@ -77,10 +76,10 @@ for (const { role, path, heading } of screens) {
     await expect(settled).toBeVisible();
     await expect(page.getByRole('main').locator('[data-skeleton]')).toHaveCount(0);
     await expect(page).toHaveURL(url.href);
-    if (url.pathname === '/home-v2/finance/offering') {
+    if (url.pathname === '/finance/offering') {
       await expect(page.getByRole('link', { name: 'Record offering' })).toHaveCount(0);
     }
-    if (url.pathname === '/home-v2/announcements') {
+    if (url.pathname === '/announcements') {
       await expect(
         page.getByText('No approved notices have been added for this week.')
       ).toBeVisible();

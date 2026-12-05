@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { load } from '../src/routes/settings/+page.server';
+import { load } from '../src/routes/(workspace)/settings/+page.server';
 
 vi.mock('$lib/server/supabase', () => ({ isSupabaseAuthConfigured: () => true }));
 
@@ -7,7 +7,7 @@ function settingsRequest(role: string, rpc: ReturnType<typeof vi.fn>, query = ''
   return {
     locals: { user: { id: 'current-user' }, supabase: { rpc } },
     parent: async () => ({ workspace: { id: 'test-workspace', role } }),
-    url: new URL(`https://example.test/home-v2/settings${query}`)
+    url: new URL(`https://example.test/settings${query}`)
   } as unknown as Parameters<typeof load>[0];
 }
 

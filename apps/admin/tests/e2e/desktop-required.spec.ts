@@ -10,10 +10,10 @@ const session = {
 for (const route of [
   '/login',
   '/signup',
-  '/people',
-  '/welfare',
-  '/reports',
-  '/home-v2/finance/offering?period=month',
+  '/',
+  '/finance/welfare',
+  '/reports/sunday',
+  '/finance/offering?period=month',
   '/missing-page'
 ]) {
   test(`shows only the desktop notice on ${route} at phone and boundary widths`, async ({
@@ -62,12 +62,12 @@ test('preserves a draft and open native dialog through shrinking, Escape, and wi
     localStorage.setItem('eglise-prototype-session-v1', JSON.stringify(value));
   }, session);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto('/welfare/new?category=recurring-support#draft');
-  const name = page.getByLabel('Support name');
+  await page.goto('/people/add?from=pilot#draft');
+  const name = page.getByLabel('Full name');
 
   await name.fill('Keep this draft');
   await page.getByRole('link', { name: 'Cancel', exact: true }).click();
-  const confirmation = page.getByRole('dialog', { name: 'Leave without saving?' });
+  const confirmation = page.getByRole('dialog', { name: 'Leave unsaved entry?' });
   const keepEditing = confirmation.getByRole('button', { name: 'Keep editing' });
 
   await expect(confirmation).toBeVisible();
@@ -94,7 +94,7 @@ test('preserves a draft and open native dialog through shrinking, Escape, and wi
   await expect(keepEditing).toBeFocused();
   await keepEditing.click();
   await expect(name).toHaveValue('Keep this draft');
-  await expect(page).toHaveURL(/\/welfare\/new\?category=recurring-support#draft$/);
+  await expect(page).toHaveURL(/\/people\/add\?from=pilot#draft$/);
 });
 
 test.describe('without JavaScript', () => {

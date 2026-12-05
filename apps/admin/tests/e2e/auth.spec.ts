@@ -30,7 +30,7 @@ test('creates a prototype administrator, preserves the workspace, and logs out',
   await page.getByRole('textbox', { name: 'Password' }).fill('prototype-password');
   await page.getByRole('button', { name: 'Create account' }).click();
 
-  await expect(page).toHaveURL(/\/home-v2$/);
+  await expect(page).toHaveURL(/\/people$/);
   await expect(page.locator('#application-sidebar')).toContainText('Ama Owusu');
   await expect(page.locator('.administrator-avatar')).toBeVisible();
 
@@ -43,7 +43,7 @@ test('creates a prototype administrator, preserves the workspace, and logs out',
   expect(storedWorkspace).not.toContain('prototype-password');
 
   await page.reload();
-  await expect(page).toHaveURL(/\/home-v2$/);
+  await expect(page).toHaveURL(/\/people$/);
   await expect(page.locator('#application-sidebar')).toContainText('Ama Owusu');
 
   const footer = page.locator('#application-sidebar .v2-sidebar-footer');
@@ -51,7 +51,7 @@ test('creates a prototype administrator, preserves the workspace, and logs out',
   await footer.getByRole('button', { name: /Switch role, currently Admin/ }).click();
   await footer.getByRole('option', { name: /Owner/ }).click();
   await page.getByRole('link', { name: 'Church settings' }).click();
-  await expect(page).toHaveURL(/\/home-v2\/settings$/);
+  await expect(page).toHaveURL(/\/settings$/);
   await page.getByLabel('Church name').fill('Grace Fellowship');
   await page.getByRole('button', { name: 'Save church name' }).click();
 
@@ -66,7 +66,7 @@ test('creates a prototype administrator, preserves the workspace, and logs out',
   await page.getByRole('textbox', { name: 'Password' }).fill('another-password');
   await page.getByRole('button', { name: 'Sign in to workspace' }).click();
 
-  await expect(page).toHaveURL(/\/home-v2$/);
+  await expect(page).toHaveURL(/\/reports\/sunday$/);
   await expect(page.locator('#application-sidebar')).toContainText('Grace Fellowship');
   await expect(page.locator('#application-sidebar')).toContainText('Ama Owusu');
 });

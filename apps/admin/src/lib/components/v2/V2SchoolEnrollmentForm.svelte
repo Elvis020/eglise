@@ -30,7 +30,7 @@
 
   const isHealing = $derived(school === 'healing');
   const title = $derived(isHealing ? 'Healing & Deliverance' : 'Marriage Counseling');
-  const backHref = $derived(`/home-v2/schools/${school}`);
+  const backHref = $derived(`/schools/${school}`);
   const canEnroll = $derived(canManageSchoolEnrollments($activeV2Role));
   const focusOptions = $derived(isHealing ? healingFocusAreas : marriageFocusAreas);
 

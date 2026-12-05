@@ -85,7 +85,7 @@
   }
 
   function participantHref(id: string): string {
-    return `/home-v2/schools/${school}/participants/${id}${page.url.search}${page.url.hash}`;
+    return `/schools/${school}/participants/${id}${page.url.search}${page.url.hash}`;
   }
 </script>
 
@@ -111,7 +111,7 @@
         </p>
       </div>
       {#if canManage}
-        <a class="button primary" href={`/home-v2/schools/${school}/new`}>
+        <a class="button primary" href={`/schools/${school}/new`}>
           <IconPlus aria-hidden="true" size={18} stroke={1.8} />
           {isHealing ? 'New intake enrollment' : 'Enroll couple or member'}
         </a>

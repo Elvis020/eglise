@@ -11,7 +11,7 @@ export default defineConfig({
     env: {
       EGLISE_AUTH_MODE: 'prototype'
     },
-    url: 'http://127.0.0.1:4173/people',
+    url: 'http://127.0.0.1:4173/',
     reuseExistingServer: false
   }
 });

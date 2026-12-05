@@ -24,7 +24,7 @@ export const v2RoleDefinitions: V2RoleMeta[] = [
   {
     value: 'owner',
     ...workspaceRoleMetadata.owner,
-    defaultHref: '/home-v2/reports/sunday',
+    defaultHref: '/reports/sunday',
     defaultSection: 'Reports',
     canAccessSettings: true,
     canRecordOfferings: false
@@ -32,7 +32,7 @@ export const v2RoleDefinitions: V2RoleMeta[] = [
   {
     value: 'admin',
     ...workspaceRoleMetadata.admin,
-    defaultHref: '/home-v2',
+    defaultHref: '/people',
     defaultSection: 'People',
     canAccessSettings: true,
     canRecordOfferings: true
@@ -40,7 +40,7 @@ export const v2RoleDefinitions: V2RoleMeta[] = [
   {
     value: 'facilitator',
     ...workspaceRoleMetadata.facilitator,
-    defaultHref: '/home-v2/attendance',
+    defaultHref: '/attendance',
     defaultSection: 'People',
     canAccessSettings: false,
     canRecordOfferings: false
@@ -48,7 +48,7 @@ export const v2RoleDefinitions: V2RoleMeta[] = [
   {
     value: 'school_facilitator',
     ...workspaceRoleMetadata.school_facilitator,
-    defaultHref: '/home-v2/schools/healing',
+    defaultHref: '/schools/healing',
     defaultSection: 'Schools',
     canAccessSettings: false,
     canRecordOfferings: false
@@ -82,43 +82,43 @@ export function canRecordV2Offerings(
 const peopleFullGroup: V2NavGroup = {
   label: 'People',
   items: [
-    { exact: true, href: '/home-v2', icon: 'users-group', label: 'Membership' },
-    { href: '/home-v2/attendance', icon: 'calendar-check', label: 'Attendance' }
+    { exact: true, href: '/people', icon: 'users-group', label: 'Membership' },
+    { href: '/attendance', icon: 'calendar-check', label: 'Attendance' }
   ]
 };
 
 const peopleFacilitatorGroup: V2NavGroup = {
   label: 'People',
-  items: [{ href: '/home-v2/attendance', icon: 'calendar-check', label: 'Attendance' }]
+  items: [{ href: '/attendance', icon: 'calendar-check', label: 'Attendance' }]
 };
 
 const financeGroup: V2NavGroup = {
   label: 'Finance',
   items: [
-    { href: '/home-v2/finance/offering', icon: 'coins', label: 'Offering' },
-    { href: '/home-v2/finance/welfare', icon: 'heart-handshake', label: 'Welfare' },
-    { disabled: true, href: '/home-v2/finance/tithe', icon: 'coins', label: 'Tithe' }
+    { href: '/finance/offering', icon: 'coins', label: 'Offering' },
+    { href: '/finance/welfare', icon: 'heart-handshake', label: 'Welfare' },
+    { disabled: true, href: '/finance/tithe', icon: 'coins', label: 'Tithe' }
   ]
 };
 
 const reportsGroup: V2NavGroup = {
   label: 'Reports',
   items: [
-    { href: '/home-v2/reports/sunday', icon: 'chart-bar', label: 'Sunday service' },
-    { href: '/home-v2/reports/mid-week', icon: 'chart-bar', label: 'Mid-Week service' },
-    { href: '/home-v2/reports/friday', icon: 'chart-bar', label: 'Friday service' }
+    { href: '/reports/sunday', icon: 'chart-bar', label: 'Sunday service' },
+    { href: '/reports/mid-week', icon: 'chart-bar', label: 'Mid-Week service' },
+    { href: '/reports/friday', icon: 'chart-bar', label: 'Friday service' }
   ]
 };
 
 const schoolsGroup: V2NavGroup = {
   label: 'Schools',
   items: [
-    { href: '/home-v2/schools/healing', icon: 'school', label: 'Healing & Deliverance' },
-    { href: '/home-v2/schools/marriage-counseling', icon: 'heart', label: 'Marriage Counseling' }
+    { href: '/schools/healing', icon: 'school', label: 'Healing & Deliverance' },
+    { href: '/schools/marriage-counseling', icon: 'heart', label: 'Marriage Counseling' }
   ]
 };
 
-const resourcesItem: V2NavItem = { href: '/home-v2/resources', icon: 'folder', label: 'Resources' };
+const resourcesItem: V2NavItem = { href: '/resources', icon: 'folder', label: 'Resources' };
 
 const facilitatorResourcesGroup: V2NavGroup = {
   label: 'Communication & resources',
@@ -127,10 +127,7 @@ const facilitatorResourcesGroup: V2NavGroup = {
 
 const communicationGroup: V2NavGroup = {
   label: 'Communication & resources',
-  items: [
-    resourcesItem,
-    { href: '/home-v2/announcements', icon: 'speakerphone', label: 'Announcements' }
-  ]
+  items: [resourcesItem, { href: '/announcements', icon: 'speakerphone', label: 'Announcements' }]
 };
 
 export function v2NavigationGroupsForRole(role: V2Role): V2NavGroup[] {
@@ -154,14 +151,14 @@ export type V2FeedbackAreaOption = {
 };
 
 function feedbackSourceForV2Href(href: string): FeedbackSource {
-  if (href === '/home-v2') return 'people';
-  if (href.startsWith('/home-v2/attendance')) return 'attendance';
-  if (href.startsWith('/home-v2/finance')) return 'welfare';
-  if (href.startsWith('/home-v2/reports')) return 'reports';
-  if (href.startsWith('/home-v2/schools')) return 'care-school';
-  if (href.startsWith('/home-v2/resources')) return 'resources';
-  if (href.startsWith('/home-v2/announcements')) return 'announcements';
-  if (href.startsWith('/home-v2/settings')) return 'settings';
+  if (href === '/people') return 'people';
+  if (href.startsWith('/attendance')) return 'attendance';
+  if (href.startsWith('/finance')) return 'welfare';
+  if (href.startsWith('/reports')) return 'reports';
+  if (href.startsWith('/schools')) return 'care-school';
+  if (href.startsWith('/resources')) return 'resources';
+  if (href.startsWith('/announcements')) return 'announcements';
+  if (href.startsWith('/settings')) return 'settings';
 
   return 'general';
 }
@@ -188,10 +185,10 @@ export function v2FeedbackAreasForRole(role: V2Role): V2FeedbackAreaOption[] {
 
   if (getV2RoleMeta(role).canAccessSettings) {
     areas.push({
-      href: '/home-v2/settings',
+      href: '/settings',
       label: 'Settings',
       source: 'settings',
-      value: '/home-v2/settings'
+      value: '/settings'
     });
   }
 
@@ -205,7 +202,7 @@ export function v2FeedbackAreaForPath(pathname: string, role: V2Role): V2Feedbac
   if (exact) return exact;
 
   const prefixMatches = areas
-    .filter((area) => area.href !== '/home-v2' && pathname.startsWith(`${area.href}/`))
+    .filter((area) => pathname.startsWith(`${area.href}/`))
     .sort((left, right) => right.href.length - left.href.length);
 
   return prefixMatches[0] ?? areas[0];
@@ -249,11 +246,15 @@ export function resolveActiveV2Role(scope: V2RoleScope, saved: string | null): V
 }
 
 export function v2LandingHref(scope: V2RoleScope, role: V2Role): string {
-  return scope.authMode === 'supabase' &&
-    (scope.workspaceRole === 'owner' ||
-      isAssignedWorkspaceRole(normaliseWorkspaceRole(scope.workspaceRole)))
-    ? getV2RoleMeta(role).defaultHref
-    : '/home-v2';
+  if (
+    scope.authMode === 'supabase' &&
+    scope.workspaceRole !== 'owner' &&
+    !isAssignedWorkspaceRole(normaliseWorkspaceRole(scope.workspaceRole))
+  ) {
+    return '/people';
+  }
+
+  return getV2RoleMeta(role).defaultHref;
 }
 
 export const activeV2Role = writable<V2Role>('admin');

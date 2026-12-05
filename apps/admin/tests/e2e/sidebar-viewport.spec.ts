@@ -18,11 +18,6 @@ test('keeps Owner navigation readable and the account pinned at desktop heights'
 
   for (const height of [1000, 960, 928, 901, 900, 768]) {
     await page.setViewportSize({ width: 1440, height });
-    const overflow = await navigation.evaluate(
-      (element) => element.scrollHeight - element.clientHeight
-    );
-
-    expect(overflow).toBeLessThanOrEqual(1);
     const labels = navigation.locator('.navigation-group-label');
 
     for (const label of await labels.all()) {

@@ -35,26 +35,22 @@ for (const role of ['owner', 'admin']) {
     await page.clock.setFixedTime(new Date('2026-12-13T14:00:00Z'));
 
     if (role === 'owner') {
-      await page.goto('/home-v2/reports/mid-week');
+      await page.goto('/reports/mid-week');
       await expectRegularAmounts(page);
     }
 
-    await page.goto('/home-v2/finance/offering');
+    await page.goto('/finance/offering');
     await expectRegularAmounts(page);
     await page.getByRole('button', { name: 'First service Akan', exact: true }).first().click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await expectRegularAmounts(page);
 
-    await page.goto('/home-v2/finance/welfare');
+    await page.goto('/finance/welfare');
     await page.locator('main details summary').first().click();
     await expectRegularAmounts(page);
 
     if (role === 'admin') {
-      await page.goto('/home-v2/finance/offering/new');
-      await expectRegularAmounts(page);
-      await page.goto('/welfare/new');
-      await expectRegularAmounts(page);
-      await page.goto('/welfare');
+      await page.goto('/finance/offering/new');
       await expectRegularAmounts(page);
     }
   });

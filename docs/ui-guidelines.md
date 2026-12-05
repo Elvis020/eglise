@@ -85,14 +85,10 @@ The application may use a temporary, very faint line illustration behind the adm
 
 ## Admin shell
 
-The admin shell is a Phase 1 deliverable.
-
-- The active workspace is **People & Membership**.
-- Attendance, Reports, Welfare, Bible Study, Care School, Resources, and Announcements can be visible as muted future areas to demonstrate the intended information architecture.
-- Group sidebar areas with quiet, non-interactive labels: Essentials; Care & formation; Communication & resources. Hide those labels in the collapsed rail without reserving their vertical space.
-- A muted area is intentionally unavailable in the pilot: show its icon and name with restrained contrast, keep it non-navigable, and expose a concise assistive description such as “Not part of this pilot”. Do not add visible status copy to every row.
-- Do not add fake charts, dummy completion percentages, inactive forms, or decorative dashboard metrics to future areas.
-- Do not make a muted area look like an access failure. It is intentional product scope, not a permissions error.
+- Show each role’s available destinations in a single sidebar. The Owner sees Reports, People, Finance, Schools, Communication & resources, and Workspace.
+- Use the Eglise green sidebar background (`#223428`), muted group captions, thin separators, aligned icons, and a lighter green active row. Give groups more breathing room as the window gets taller.
+- Keep the account footer visible. In short windows the navigation can scroll by keyboard or wheel with a hidden scrollbar. The collapsed rail retains accessible link names and tooltips.
+- Keep Tithe visibly disabled while it is unavailable.
 
 ## Component rules
 

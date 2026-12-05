@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
 test('reviews welfare collections and returns from a guide through an attendee profile', async ({
   page
 }) => {
-  await page.goto('/home-v2/finance/welfare?period=month&date=2026-12-13');
+  await page.goto('/finance/welfare?period=month&date=2026-12-13');
   await page.locator('main details summary').first().click();
   await expect(page.locator('main details[open]')).toContainText('Entry 1');
 
@@ -47,16 +47,49 @@ test('reviews welfare collections and returns from a guide through an attendee p
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.getByRole('button', { name: 'Close attendance details' }).click();
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link').click();
-  await expect(page).toHaveURL(/\/home-v2\/resources\?guide=word-digest$/);
+  await expect(page).toHaveURL(/\/resources\?guide=word-digest$/);
 });
 
 test('opens a weekly programme in scoped attendance and returns to the same week', async ({
   page
 }) => {
-  await page.goto('/home-v2/announcements?period=week&date=2026-12-13');
+  await page.goto('/announcements?period=week&date=2026-12-13');
   await page.getByRole('link', { name: 'View Wednesday attendance' }).click();
   await expect(page).toHaveURL(/serviceDay=mid-week/);
   await expect(page.getByRole('heading', { name: 'Attendance', exact: true })).toBeVisible();
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link').click();
-  await expect(page).toHaveURL(/\/home-v2\/announcements\?period=week&date=2026-12-13$/);
+  await expect(page).toHaveURL(/\/announcements\?period=week&date=2026-12-13$/);
+});
+
+test('keeps a floating select four pixels from its trigger when it flips above', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/finance/offering/new');
+
+  const trigger = page.getByRole('combobox', { name: 'Service schedule' });
+  const list = page.getByRole('listbox', { name: 'Service schedule' });
+
+  await trigger.click();
+  await expect(list).toBeVisible();
+
+  const triggerBounds = (await trigger.boundingBox())!;
+
+  await expect
+    .poll(async () => (await list.boundingBox())!.y - triggerBounds.y - triggerBounds.height)
+    .toBeCloseTo(4, 0);
+
+  await page.setViewportSize({
+    width: 1280,
+    height: Math.ceil(triggerBounds.y + triggerBounds.height + 35)
+  });
+
+  await expect
+    .poll(async () => {
+      const menu = (await list.boundingBox())!;
+      const button = (await trigger.boundingBox())!;
+
+      return button.y - menu.y - menu.height;
+    })
+    .toBeCloseTo(4, 0);
 });

@@ -146,7 +146,7 @@
     }
 
     try {
-      await goto('/home-v2');
+      await goto('/');
     } finally {
       isSubmitting = false;
     }
@@ -156,7 +156,7 @@
 <svelte:head><title>{title} | {$prototypeSession.churchName}</title></svelte:head>
 
 <main class="auth-page" id="main-content">
-  <a class="auth-brand" href="/home-v2" aria-label={`${$prototypeSession.churchName} home`}>
+  <a class="auth-brand" href="/" aria-label={`${$prototypeSession.churchName} home`}>
     <EgliseChurchMark />
     <span class="auth-church-name" title={$prototypeSession.churchName}
       >{$prototypeSession.churchName}</span

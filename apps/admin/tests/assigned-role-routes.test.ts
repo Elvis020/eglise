@@ -14,11 +14,11 @@ describe('assigned workspace page access', () => {
 
   it('keeps facilitators in attendance including check-in and linked people', () => {
     for (const path of [
-      '/home-v2/attendance',
-      '/home-v2/attendance/new',
-      '/home-v2/people/123',
-      '/home-v2/resources',
-      '/home-v2/feedback',
+      '/attendance',
+      '/attendance/new',
+      '/people/123',
+      '/resources',
+      '/feedback',
       '/api/people'
     ]) {
       expect(assignedRoleRedirect('facilitator', path)).toBeNull();
@@ -26,62 +26,55 @@ describe('assigned workspace page access', () => {
 
     for (const path of [
       '/',
-      '/home-v2',
       '/people',
-      '/home-v2/schools/healing',
-      '/home-v2/resources/new',
-      '/home-v2/people/add',
-      '/home-v2/people/import',
+      '/schools/healing',
+      '/resources/new',
       '/people/add',
       '/people/import',
-      '/home-v2/finance/offering'
+      '/finance/offering'
     ]) {
-      expect(assignedRoleRedirect('facilitator', path)).toBe('/home-v2/attendance');
+      expect(assignedRoleRedirect('facilitator', path)).toBe('/attendance');
     }
   });
 
   it('keeps school facilitators in school enrollment and participant workflows', () => {
     for (const path of [
-      '/home-v2/schools/healing',
-      '/home-v2/schools/healing/new',
-      '/home-v2/resources',
-      '/home-v2/schools/marriage-counseling/participants/123'
+      '/schools/healing',
+      '/schools/healing/new',
+      '/resources',
+      '/schools/marriage-counseling/participants/123'
     ]) {
       expect(assignedRoleRedirect('school_facilitator', path)).toBeNull();
     }
 
-    for (const path of [
-      '/',
-      '/home-v2',
-      '/people',
-      '/home-v2/attendance',
-      '/home-v2/resources/new',
-      '/home-v2/schools/other'
-    ]) {
-      expect(assignedRoleRedirect('school_facilitator', path)).toBe('/home-v2/schools/healing');
+    for (const path of ['/', '/people', '/attendance', '/resources/new', '/schools/other']) {
+      expect(assignedRoleRedirect('school_facilitator', path)).toBe('/schools/healing');
     }
+  });
+
+  it('routes each assigned role from root to its landing', () => {
+    expect(assignedRoleRedirect('admin', '/')).toBe('/people');
+    expect(assignedRoleRedirect('facilitator', '/')).toBe('/attendance');
+    expect(assignedRoleRedirect('school_facilitator', '/')).toBe('/schools/healing');
   });
 
   it('allows admin People workflows and settings but blocks reports', () => {
     for (const path of [
-      '/home-v2',
-      '/home-v2/people/1',
+      '/people/1',
       '/people',
       '/people/add',
       '/people/import',
-      '/people/1',
-      '/home-v2/attendance/new',
-      '/home-v2/finance/offering/new',
-      '/home-v2/schools/healing/new',
-      '/home-v2/resources',
-      '/home-v2/settings',
+      '/attendance/new',
+      '/finance/offering/new',
+      '/schools/healing/new',
+      '/resources',
       '/settings'
     ]) {
       expect(assignedRoleRedirect('admin', path)).toBeNull();
     }
 
-    for (const path of ['/home-v2/reports/sunday']) {
-      expect(assignedRoleRedirect('admin', path)).toBe('/home-v2');
+    for (const path of ['/reports/sunday']) {
+      expect(assignedRoleRedirect('admin', path)).toBe('/people');
     }
   });
 });

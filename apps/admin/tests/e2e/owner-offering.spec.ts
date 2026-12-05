@@ -22,7 +22,7 @@ for (const viewport of [
 ]) {
   test(`owner can search and dismiss offering details at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
-    await page.goto('/home-v2/finance/offering?period=month&date=2026-12-13');
+    await page.goto('/finance/offering?period=month&date=2026-12-13');
     await page.getByLabel('Search offerings').fill('Akan hall first service');
 
     const trigger = page.getByRole('button', { name: 'First service Akan', exact: true });

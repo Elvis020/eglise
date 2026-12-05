@@ -74,7 +74,7 @@
 <svelte:head><title>Membership | Eglise</title></svelte:head>
 
 {#if !$ready && !$error}
-  <PageSkeleton routeId="/home-v2" canEditPeople={Boolean(peopleAccess?.canEdit)} />
+  <PageSkeleton routeId="/people" canEditPeople={Boolean(peopleAccess?.canEdit)} />
 {:else}
   <section class="page directory-page">
     <header class="page-head">
@@ -173,7 +173,7 @@
                       <a
                         class="person-identity"
                         aria-label={`Open ${person.name}`}
-                        href={`/home-v2/people/${encodeURIComponent(person.id)}`}
+                        href={`/people/${encodeURIComponent(person.id)}`}
                       >
                         <PersonAvatar />
                         <span class="person-copy">

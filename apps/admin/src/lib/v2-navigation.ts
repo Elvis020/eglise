@@ -30,51 +30,45 @@ export type V2ComingSoonConfig = {
   title: string;
 };
 
-export const V2_ROOT_PATH = '/home-v2';
-
 export const v2NavigationGroups: V2NavGroup[] = [
   {
     label: 'People',
     items: [
-      { exact: true, href: '/home-v2', icon: 'users-group', label: 'Membership' },
-      { href: '/home-v2/attendance', icon: 'calendar-check', label: 'Attendance' }
+      { exact: true, href: '/people', icon: 'users-group', label: 'Membership' },
+      { href: '/attendance', icon: 'calendar-check', label: 'Attendance' }
     ]
   },
   {
     label: 'Finance',
     items: [
-      { href: '/home-v2/finance/offering', icon: 'coins', label: 'Offering' },
-      { href: '/home-v2/finance/welfare', icon: 'heart-handshake', label: 'Welfare' },
-      { disabled: true, href: '/home-v2/finance/tithe', icon: 'coins', label: 'Tithe' }
+      { href: '/finance/offering', icon: 'coins', label: 'Offering' },
+      { href: '/finance/welfare', icon: 'heart-handshake', label: 'Welfare' },
+      { disabled: true, href: '/finance/tithe', icon: 'coins', label: 'Tithe' }
     ]
   },
   {
     label: 'Reports',
     items: [
-      { href: '/home-v2/reports/sunday', icon: 'chart-bar', label: 'Sunday service' },
-      { href: '/home-v2/reports/mid-week', icon: 'chart-bar', label: 'Mid-Week service' },
-      { href: '/home-v2/reports/friday', icon: 'chart-bar', label: 'Friday service' }
+      { href: '/reports/sunday', icon: 'chart-bar', label: 'Sunday service' },
+      { href: '/reports/mid-week', icon: 'chart-bar', label: 'Mid-Week service' },
+      { href: '/reports/friday', icon: 'chart-bar', label: 'Friday service' }
     ]
   },
   {
     label: 'Schools',
     items: [
-      { href: '/home-v2/schools/healing', icon: 'school', label: 'Healing & Deliverance' },
-      { href: '/home-v2/schools/marriage-counseling', icon: 'heart', label: 'Marriage Counseling' }
+      { href: '/schools/healing', icon: 'school', label: 'Healing & Deliverance' },
+      { href: '/schools/marriage-counseling', icon: 'heart', label: 'Marriage Counseling' }
     ]
   },
   {
     label: 'Communication & resources',
     items: [
-      { href: '/home-v2/resources', icon: 'folder', label: 'Resources' },
-      { href: '/home-v2/announcements', icon: 'speakerphone', label: 'Announcements' }
+      { href: '/resources', icon: 'folder', label: 'Resources' },
+      { href: '/announcements', icon: 'speakerphone', label: 'Announcements' }
     ]
   }
 ];
-
-export function isV2Path(pathname: string): boolean {
-  return pathname === V2_ROOT_PATH || pathname.startsWith(`${V2_ROOT_PATH}/`);
-}
 
 export function isV2ItemActive(
   pathname: string,
@@ -87,19 +81,13 @@ export function isV2ItemActive(
 }
 
 export function v2SectionForPath(pathname: string): string {
-  if (pathname.startsWith(`${V2_ROOT_PATH}/finance`)) return 'Finance';
-  if (pathname.startsWith(`${V2_ROOT_PATH}/reports`)) return 'Reports';
-  if (pathname.startsWith(`${V2_ROOT_PATH}/schools`)) return 'Schools';
-  if (
-    pathname.startsWith(`${V2_ROOT_PATH}/resources`) ||
-    pathname.startsWith(`${V2_ROOT_PATH}/announcements`)
-  ) {
+  if (pathname.startsWith('/finance')) return 'Finance';
+  if (pathname.startsWith('/reports')) return 'Reports';
+  if (pathname.startsWith('/schools')) return 'Schools';
+  if (pathname.startsWith('/resources') || pathname.startsWith('/announcements')) {
     return 'Communication & resources';
   }
-  if (
-    pathname.startsWith(`${V2_ROOT_PATH}/settings`) ||
-    pathname.startsWith(`${V2_ROOT_PATH}/feedback`)
-  ) {
+  if (pathname.startsWith('/settings') || pathname.startsWith('/feedback')) {
     return 'Workspace';
   }
 
@@ -107,20 +95,20 @@ export function v2SectionForPath(pathname: string): string {
 }
 
 export function v2MobileWorkspaceLabel(pathname: string): string {
-  if (pathname.startsWith(`${V2_ROOT_PATH}/attendance`)) return 'Attendance';
-  if (pathname.startsWith(`${V2_ROOT_PATH}/finance`)) return 'Finance';
-  if (pathname.startsWith(`${V2_ROOT_PATH}/reports`)) return 'Reports';
-  if (pathname.startsWith(`${V2_ROOT_PATH}/schools`)) return 'Schools';
-  if (pathname.startsWith(`${V2_ROOT_PATH}/resources`)) return 'Resources';
-  if (pathname.startsWith(`${V2_ROOT_PATH}/announcements`)) return 'Announcements';
-  if (pathname.startsWith(`${V2_ROOT_PATH}/settings`)) return 'Settings';
-  if (pathname.startsWith(`${V2_ROOT_PATH}/feedback`)) return 'Feedback';
+  if (pathname.startsWith('/attendance')) return 'Attendance';
+  if (pathname.startsWith('/finance')) return 'Finance';
+  if (pathname.startsWith('/reports')) return 'Reports';
+  if (pathname.startsWith('/schools')) return 'Schools';
+  if (pathname.startsWith('/resources')) return 'Resources';
+  if (pathname.startsWith('/announcements')) return 'Announcements';
+  if (pathname.startsWith('/settings')) return 'Settings';
+  if (pathname.startsWith('/feedback')) return 'Feedback';
 
   return 'Membership';
 }
 
 export function v2ComingSoonContent(pathname: string): V2ComingSoonConfig {
-  if (pathname.startsWith(`${V2_ROOT_PATH}/finance/offering`)) {
+  if (pathname.startsWith('/finance/offering')) {
     return {
       eyebrow: 'Finance',
       title: 'Offering',
@@ -135,21 +123,21 @@ export function v2ComingSoonContent(pathname: string): V2ComingSoonConfig {
     };
   }
 
-  if (pathname.startsWith(`${V2_ROOT_PATH}/finance/welfare`)) {
+  if (pathname.startsWith('/finance/welfare')) {
     return {
       eyebrow: 'Finance',
       title: 'Welfare',
       description:
-        'Track welfare contributions, member support disbursements, and pastoral care approvals in v2.',
+        'Track welfare contributions, member support disbursements, and pastoral care approvals.',
       highlights: [
-        'Dedicated v2 welfare ledger separated from v1 pilot data',
+        'Dedicated welfare ledger',
         'Linked with service welfare offerings and member profiles'
       ],
       icon: 'heart-handshake'
     };
   }
 
-  if (pathname.startsWith(`${V2_ROOT_PATH}/finance/tithe`)) {
+  if (pathname.startsWith('/finance/tithe')) {
     return {
       eyebrow: 'Finance',
       title: 'Tithe',
@@ -163,7 +151,7 @@ export function v2ComingSoonContent(pathname: string): V2ComingSoonConfig {
     };
   }
 
-  if (pathname.startsWith(`${V2_ROOT_PATH}/reports/sunday`)) {
+  if (pathname.startsWith('/reports/sunday')) {
     return {
       eyebrow: 'Reports',
       title: 'Sunday service reports',
@@ -177,7 +165,7 @@ export function v2ComingSoonContent(pathname: string): V2ComingSoonConfig {
     };
   }
 
-  if (pathname.startsWith(`${V2_ROOT_PATH}/reports/mid-week`)) {
+  if (pathname.startsWith('/reports/mid-week')) {
     return {
       eyebrow: 'Reports',
       title: 'Mid-Week service reports',
@@ -192,7 +180,7 @@ export function v2ComingSoonContent(pathname: string): V2ComingSoonConfig {
     };
   }
 
-  if (pathname.startsWith(`${V2_ROOT_PATH}/reports/friday`)) {
+  if (pathname.startsWith('/reports/friday')) {
     return {
       eyebrow: 'Reports',
       title: 'Friday service reports',
@@ -206,12 +194,11 @@ export function v2ComingSoonContent(pathname: string): V2ComingSoonConfig {
     };
   }
 
-  if (pathname.startsWith(`${V2_ROOT_PATH}/schools/healing`)) {
+  if (pathname.startsWith('/schools/healing')) {
     return {
       eyebrow: 'Schools',
       title: 'Healing & Deliverance',
-      description:
-        'Manage Healing & Deliverance cohorts, attendance, and graduation milestones in v2.',
+      description: 'Manage Healing & Deliverance cohorts, attendance, and graduation milestones.',
       highlights: [
         'Dedicated school facilitator roster and session tracking',
         'Private records scoped to authorised school leaders'
@@ -220,7 +207,7 @@ export function v2ComingSoonContent(pathname: string): V2ComingSoonConfig {
     };
   }
 
-  if (pathname.startsWith(`${V2_ROOT_PATH}/schools/marriage-counseling`)) {
+  if (pathname.startsWith('/schools/marriage-counseling')) {
     return {
       eyebrow: 'Schools',
       title: 'Marriage Counseling',
@@ -234,21 +221,21 @@ export function v2ComingSoonContent(pathname: string): V2ComingSoonConfig {
     };
   }
 
-  if (pathname.startsWith(`${V2_ROOT_PATH}/resources`)) {
+  if (pathname.startsWith('/resources')) {
     return {
       eyebrow: 'Communication & resources',
       title: 'Resources',
       description:
-        'Store and share church guides, study materials, and ministry documents inside the v2 workspace.',
+        'Store and share church guides, study materials, and ministry documents inside the workspace.',
       highlights: [
         'Organised by ministry group and access scope',
-        'Clean v2 library separated from v1 pilot items'
+        'Shared guides for ministry teams'
       ],
       icon: 'folder'
     };
   }
 
-  if (pathname.startsWith(`${V2_ROOT_PATH}/announcements`)) {
+  if (pathname.startsWith('/announcements')) {
     return {
       eyebrow: 'Communication & resources',
       title: 'Announcements',
@@ -256,23 +243,9 @@ export function v2ComingSoonContent(pathname: string): V2ComingSoonConfig {
         'Draft, schedule, and publish church announcements for service teams and congregation updates.',
       highlights: [
         'Weekly service notice drafts and publishing history',
-        'Clean v2 timeline separated from v1 pilot items'
+        'Published notices and upcoming announcements'
       ],
       icon: 'speakerphone'
-    };
-  }
-
-  if (pathname.startsWith(`${V2_ROOT_PATH}/people`)) {
-    return {
-      eyebrow: 'People',
-      title: 'Member details & forms',
-      description:
-        'Creating, importing, and editing individual member profiles inside v2 is being prepared next.',
-      highlights: [
-        'Keeps your navigation inside the v2 workspace',
-        'v1 people tools remain preserved separately when needed'
-      ],
-      icon: 'users-group'
     };
   }
 
@@ -280,7 +253,7 @@ export function v2ComingSoonContent(pathname: string): V2ComingSoonConfig {
     eyebrow: v2SectionForPath(pathname),
     title: 'This workspace is being prepared',
     description:
-      'This new v2 section is not live yet. You can continue working in Membership or share notes in Feedback.',
+      'This section is not live yet. You can continue working in Membership or share notes in Feedback.',
     highlights: [],
     icon: 'users-group'
   };

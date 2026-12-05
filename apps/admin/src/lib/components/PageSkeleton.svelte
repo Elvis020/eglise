@@ -1,6 +1,5 @@
 <script lang="ts">
-  type SkeletonSection =
-    'attendance-picker' | 'feedback-list' | 'feedback-thread' | 'welfare-form' | 'study-list';
+  type SkeletonSection = 'feedback-list' | 'feedback-thread';
 
   let {
     routeId,
@@ -10,7 +9,6 @@
     role,
     canEditPeople = false,
     canRecordOfferings = false,
-    routePattern,
     search = ''
   }: {
     routeId: string;
@@ -20,7 +18,6 @@
     role?: string;
     canEditPeople?: boolean;
     canRecordOfferings?: boolean;
-    routePattern?: string;
     search?: string;
   } = $props();
 
@@ -32,59 +29,35 @@
   const params = $derived(new URLSearchParams(search));
   const isAuth = $derived(route === '/login' || route === '/signup');
   const isOffline = $derived(route === '/offline');
-  const isV2Membership = $derived(route === '/home-v2' || route === '/home-v2/');
-  const isV2Offering = $derived(route === '/home-v2/finance/offering');
-  const isV2Attendance = $derived(route === '/home-v2/attendance');
-  const isV2School = $derived(/^\/home-v2\/schools\/[^/]+\/?$/.test(route));
-  const isV2Report = $derived(route.startsWith('/home-v2/reports/'));
-  const isV2Resources = $derived(route === '/home-v2/resources');
-  const isV2Announcements = $derived(route === '/home-v2/announcements');
-  const isV2Welfare = $derived(route === '/home-v2/finance/welfare');
-  const isV2Tithe = $derived(route === '/home-v2/finance/tithe');
+  const isV2Membership = $derived(route === '/people');
+  const isV2Offering = $derived(route === '/finance/offering');
+  const isV2Attendance = $derived(route === '/attendance');
+  const isV2School = $derived(/^\/schools\/[^/]+\/?$/.test(route));
+  const isV2Report = $derived(route.startsWith('/reports/'));
+  const isV2Resources = $derived(route === '/resources');
+  const isV2Announcements = $derived(route === '/announcements');
+  const isV2Welfare = $derived(route === '/finance/welfare');
+  const isV2Tithe = $derived(route === '/finance/tithe');
   const isComingSoon = $derived(
-    routePattern === '/home-v2/[...slug]' ||
-      (role !== undefined &&
-        role !== 'owner' &&
-        (isV2Report || isV2Resources || isV2Announcements || isV2Welfare || isV2Tithe))
+    role !== undefined &&
+      ((role !== 'owner' && (isV2Report || isV2Tithe)) ||
+        (role !== 'owner' && role !== 'admin' && (isV2Announcements || isV2Welfare)))
   );
   const isFeedbackCompose = $derived(params.get('compose') === '1');
-  const isFeedback = $derived(
-    section?.startsWith('feedback') || route === '/feedback' || route === '/home-v2/feedback'
-  );
+  const isFeedback = $derived(section?.startsWith('feedback') || route === '/feedback');
   const isFeedbackThread = $derived(section === 'feedback-thread' || Boolean(params.get('thread')));
-  const isWelfare = $derived(section === 'welfare-form' || route === '/welfare');
-  const isAttendance = $derived(route === '/attendance');
-  const isStudyDetail = $derived(route.startsWith('/bible-study/classes/'));
-  const isStudy = $derived(
-    section === 'study-list' || (route.startsWith('/bible-study') && !isStudyDetail)
+  const isSettings = $derived(route === '/settings');
+  const isResources = $derived(isV2Resources || isV2Announcements);
+  const isPersonDetail = $derived(
+    /^\/people\/[^/]+$/.test(route) && route !== '/people/add' && route !== '/people/import'
   );
-  const isWorkspace = $derived(route === '/workspace');
-  const isSettings = $derived(
-    route === '/settings' || route === '/home-v2/settings' || route === '/attendance/settings'
-  );
-  const isResources = $derived(
-    route === '/resources' || route === '/announcements' || isV2Resources || isV2Announcements
-  );
-  const isPersonDetail = $derived(route.includes('/people/') && route !== '/people/add');
-  const isSchoolParticipant = $derived(
-    /^\/home-v2\/schools\/[^/]+\/participants\/[^/]+$/.test(route)
-  );
-  const isReportDetail = $derived(route.includes('/reports/'));
-  const isReportsRegister = $derived(route === '/reports');
-  const isAttendanceDetail = $derived(route.includes('/attendance/'));
-  const isPeopleRegister = $derived(route === '/people' || isV2Membership);
+  const isSchoolParticipant = $derived(/^\/schools\/[^/]+\/participants\/[^/]+$/.test(route));
   const isForm = $derived(
-    section === 'welfare-form' ||
-      /^\/(?:people\/add|welfare\/new|attendance\/new|bible-study\/new|bible-study\/classes\/new|care-school\/new|resources\/new)$/.test(
-        route
-      ) ||
-      /^\/people\/[^/]+\/(?:edit|membership)$/.test(route) ||
-      /^\/home-v2\/(?:attendance\/new|finance\/offering\/new|finance\/offering\/[^/]+\/edit|schools\/(?:healing|marriage-counseling)\/new)$/.test(
-        route
-      )
+    /^\/(?:people\/add|attendance\/new|finance\/offering\/new|finance\/offering\/[^/]+\/edit|schools\/(?:healing|marriage-counseling)\/new)$/.test(
+      route
+    )
   );
   const loadingLabel = $derived.by(() => {
-    if (section === 'attendance-picker') return 'Loading people';
     if (isFeedback) {
       if (isFeedbackThread) return 'Loading feedback conversation';
       if (isFeedbackCompose) return 'Loading feedback form';
@@ -94,17 +67,9 @@
 
     if (isAuth) return route === '/login' ? 'Loading sign-in' : 'Loading account setup';
     if (isForm || route === '/people/import') return 'Loading form';
-    if (isStudy) return 'Loading Bible Study';
-    if (isWorkspace) return 'Loading workspace';
     if (isSettings) return 'Loading settings';
     if (isResources) return 'Loading content';
-    if (
-      isPersonDetail ||
-      isSchoolParticipant ||
-      isReportDetail ||
-      isAttendanceDetail ||
-      isStudyDetail
-    ) {
+    if (isPersonDetail || isSchoolParticipant) {
       return 'Loading record';
     }
 
@@ -254,18 +219,6 @@
         class="bone intro"
       ></span><span class="bone medium"></span><span class="bone button"></span>
     </div>
-  {:else if section === 'attendance-picker'}
-    <div class="attendance-picker-skeleton">
-      <span class="bone control search"></span>
-      <div class="alphabet-bones">
-        <span class="bone marker"></span><span class="bone short"></span>
-      </div>
-      {#each slots(5) as index (index)}<div class="person-row">
-          <span class="bone avatar"></span><span class="bone row-title"></span><span
-            class="bone check"
-          ></span>
-        </div>{/each}
-    </div>
   {:else if isFeedback}
     {#if isFeedbackThread}
       {#if !section}{@render pageHead(false)}{/if}
@@ -292,11 +245,6 @@
     {:else}
       {@render feedbackTableSkeleton(10)}
     {/if}
-  {:else if section === 'welfare-form'}
-    <div class="welfare-picker-bones">
-      <span class="bone label"></span><span class="bone control"></span><span class="bone row-copy"
-      ></span>
-    </div>
   {:else if isSchoolParticipant && role !== undefined && role !== 'school_facilitator'}
     <span class="bone skeleton-breadcrumb"></span>
     <div class="detail-panel large-panel">
@@ -321,7 +269,7 @@
       </div>
     </div>
   {:else if isV2Resources || isV2Announcements}
-    {#if (isV2Resources && params.has('guide')) || (isV2Announcements && params.has('notice'))}
+    {#if (isV2Resources && (role === 'owner' || role === 'admin') && params.has('guide')) || (isV2Announcements && params.has('notice'))}
       <span class="bone skeleton-breadcrumb"></span>
       {@render pageHead(false)}
       <div class="detail-panel large-panel">
@@ -405,40 +353,14 @@
       ></span>
     </div>
     {@render formFields()}
-  {:else if isStudy}
-    {#if section === 'study-list'}
-      {@render registerRows(3, false)}
-    {:else}
-      {@render pageHead()}
-      {#each slots(2) as index (index)}<div class="content-group">
-          <span class="bone skeleton-eyebrow"></span><span class="bone section-title"
-          ></span>{@render registerRows(3, false)}
-        </div>{/each}
-    {/if}
-  {:else if isWorkspace}
+  {:else if isSettings}
     {@render pageHead(false)}
-    {#each slots(3) as index (index)}<div class="workspace-group">
-        <span class="bone skeleton-eyebrow"></span>{#each slots(3) as index (index)}<div
-            class="workspace-item"
-          >
-            <span class="bone icon"></span><span class="bone row-title"></span><span
-              class="bone row-copy"
-            ></span>
-          </div>{/each}
-      </div>{/each}
-  {:else if isSettings || isResources}
-    {@render pageHead(isResources)}
     {#each slots(3) as index (index)}<div class="content-group settings-group">
         <span class="bone skeleton-eyebrow"></span><span class="bone section-title"></span><span
           class="bone intro"
         ></span><span class="bone"></span><span class="bone medium"></span>
       </div>{/each}
-  {:else if isReportDetail}
-    <span class="bone skeleton-breadcrumb"></span>
-    {@render pageHead()}
-    {@render stats()}
-    {@render registerRows(4, false)}
-  {:else if isPersonDetail || isSchoolParticipant || isAttendanceDetail || isStudyDetail}
+  {:else if isPersonDetail || isSchoolParticipant}
     <div class="form-head">
       <span class="bone skeleton-breadcrumb"></span><span class="bone title"></span><span
         class="bone intro"
@@ -459,21 +381,12 @@
       </div>
     </div>
   {:else}
-    {@render pageHead(!isPeopleRegister || canEditPeople)}
-    {#if isPeopleRegister}{@render stats(false, isV2Membership ? 4 : 3)}{/if}
-    {#if isReportsRegister || isAttendance}
-      {@render calendar()}
-      {@render stats(isReportsRegister)}
-      <span class="bone section-title register-heading"></span>
-    {:else if isWelfare}<div class="category-bones">
-        <span class="bone tab"></span><span class="bone tab"></span><span class="bone tab"></span>
-      </div>{/if}
-    {#if !isReportsRegister && !isAttendance}
-      <div class="toolbar-bones">
-        <span class="bone control search"></span><span class="bone control"></span>
-      </div>
-    {/if}
-    {@render registerRows(5, isPeopleRegister)}
+    {@render pageHead(!isV2Membership || canEditPeople)}
+    {#if isV2Membership}{@render stats(false, 4)}{/if}
+    <div class="toolbar-bones">
+      <span class="bone control search"></span><span class="bone control"></span>
+    </div>
+    {@render registerRows(5, isV2Membership)}
   {/if}
 </svelte:element>
 
@@ -581,16 +494,11 @@
   .page-head-skeleton > .button {
     margin-top: 28px;
   }
-  .toolbar-bones,
-  .category-bones {
+  .toolbar-bones {
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
     margin-top: 32px;
-  }
-  .tab {
-    height: 44px;
-    width: 150px;
   }
   .period-bones {
     display: grid;
@@ -772,10 +680,7 @@
     height: 24px;
     border-radius: 999px;
   }
-  .avatar,
-  .icon,
-  .check,
-  .marker {
+  .avatar {
     border-radius: 50%;
   }
   .avatar {
@@ -822,8 +727,7 @@
     gap: 12px;
     justify-content: flex-end;
   }
-  .content-group,
-  .workspace-group {
+  .content-group {
     margin-top: 40px;
   }
   .content-group > .section-title {
@@ -836,25 +740,6 @@
   }
   .settings-group .intro {
     margin-top: 0;
-  }
-  .workspace-group {
-    display: grid;
-    gap: 10px;
-    max-width: 760px;
-  }
-  .workspace-item {
-    align-items: center;
-    display: grid;
-    gap: 12px;
-    grid-template-columns: 24px minmax(0, 1fr);
-    min-height: 56px;
-  }
-  .workspace-item .row-copy {
-    grid-column: 2;
-  }
-  .icon {
-    height: 22px;
-    width: 22px;
   }
   .detail-summary,
   .detail-panel {
@@ -985,44 +870,9 @@
     display: flex;
     gap: 12px;
   }
-  .welfare-picker-bones {
-    display: grid;
-    gap: 12px;
-  }
   .large-panel,
   .digest-bones {
     margin-top: 24px;
-  }
-  .attendance-picker-skeleton {
-    display: grid;
-    gap: 12px;
-    max-width: 760px;
-  }
-  .attendance-picker-skeleton .search {
-    width: 100%;
-  }
-  .alphabet-bones {
-    align-items: center;
-    display: flex;
-    gap: 10px;
-    margin-top: 8px;
-  }
-  .marker {
-    height: 20px;
-    width: 20px;
-  }
-  .person-row {
-    align-items: center;
-    border-bottom: 1px solid var(--border, #d7d0bf);
-    display: grid;
-    gap: 12px;
-    grid-template-columns: 32px minmax(0, 1fr) 24px;
-    min-height: 56px;
-  }
-  .check {
-    border: 1px solid var(--border, #d7d0bf);
-    height: 22px;
-    width: 22px;
   }
   @media (prefers-reduced-motion: no-preference) {
     .bone {
@@ -1095,8 +945,7 @@
     .stats-skeleton {
       grid-template-columns: 1fr 1fr;
     }
-    .content-group,
-    .workspace-group {
+    .content-group {
       margin-top: 32px;
     }
   }

@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
 test('drills from a Sunday report into the facilitator entry and back to the reporting period', async ({
   page
 }) => {
-  const report = '/home-v2/reports/sunday?period=week&date=2026-12-13';
+  const report = '/reports/sunday?period=week&date=2026-12-13';
 
   await page.goto(report);
   await expect(page.getByText('First Timers class', { exact: true })).toBeVisible();
@@ -39,13 +39,13 @@ test('reviews a school cohort on a narrow desktop while keeping individual recor
   page
 }) => {
   await page.setViewportSize({ width: 1024, height: 800 });
-  await page.goto('/home-v2/schools/healing?period=month&date=2026-12-13');
+  await page.goto('/schools/healing?period=month&date=2026-12-13');
   await page.getByRole('link', { name: 'Cohort 2026-Q4' }).click();
   await expect(page.getByRole('heading', { name: 'Cohort progress' })).toBeVisible();
   await expect(page.getByText('Kwesi Boateng')).toHaveCount(0);
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link').click();
   await expect(page).toHaveURL(/period=month&date=2026-12-13$/);
-  await page.goto('/home-v2/schools/healing/participants/school-hd-1');
+  await page.goto('/schools/healing/participants/school-hd-1');
   await expect(page.getByRole('heading', { name: 'Kwesi Boateng' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: /Back to Healing/ })).toBeVisible();
 });
@@ -53,7 +53,7 @@ test('reviews a school cohort on a narrow desktop while keeping individual recor
 test('reflects facilitator changes in the owner cohort summary in the same session', async ({
   page
 }) => {
-  await page.goto('/home-v2/schools/healing?period=month&date=2026-12-13');
+  await page.goto('/schools/healing?period=month&date=2026-12-13');
   const footer = page.locator('#application-sidebar .v2-sidebar-footer');
 
   await footer.getByRole('button', { name: /Switch role, currently Owner/ }).click();
@@ -74,14 +74,14 @@ test('reflects facilitator changes in the owner cohort summary in the same sessi
 });
 
 test('shows the marriage cohort breakdown and period empty state', async ({ page }) => {
-  await page.goto('/home-v2/schools/marriage-counseling?period=month&date=2026-12-13');
+  await page.goto('/schools/marriage-counseling?period=month&date=2026-12-13');
   await page.getByRole('link', { name: 'Couples 2026-Q3' }).click();
   await expect(page.getByText('2 enrolled · 0 active · 2 completed')).toBeVisible();
   await expect(page.getByText('16', { exact: true })).toBeVisible();
   await expect(page.getByText('Family foundations')).toBeVisible();
   await expect(page.getByText('Isaac Osei')).toHaveCount(0);
   await page.goto(
-    '/home-v2/schools/marriage-counseling?period=month&date=2025-01-01&cohort=Couples+2026-Q3'
+    '/schools/marriage-counseling?period=month&date=2025-01-01&cohort=Couples+2026-Q3'
   );
   await expect(page.getByRole('heading', { name: 'No enrollments in this cohort' })).toBeVisible();
 });
@@ -89,10 +89,10 @@ test('shows the marriage cohort breakdown and period empty state', async ({ page
 test('opens service collections and previews a tithe workbook without exposing contributor names', async ({
   page
 }) => {
-  await page.goto('/home-v2/finance/welfare?period=month&date=2026-12-13');
+  await page.goto('/finance/welfare?period=month&date=2026-12-13');
   await page.locator('main details summary').first().click();
   await expect(page.locator('main details[open]')).toContainText('Entry 1');
-  await page.goto('/home-v2/finance/tithe?period=month&date=2026-12-13');
+  await page.goto('/finance/tithe?period=month&date=2026-12-13');
   const workbook = writeXlsxFile([
     ['Contributor', 'Date', 'GHS'],
     ['Private contributor', '2026-12-01', '12.05'],
@@ -120,12 +120,12 @@ test('opens service collections and previews a tithe workbook without exposing c
 test('keeps guides and weekly bulletin drill-downs inside the owner workspace', async ({
   page
 }) => {
-  await page.goto('/home-v2/resources');
+  await page.goto('/resources');
   await page.getByRole('link', { name: 'Read Word Digest attendance' }).click();
   await expect(page.getByRole('heading', { name: 'Word Digest attendance' })).toBeVisible();
   await page.getByRole('link', { name: 'Open Sunday report' }).click();
-  await expect(page).toHaveURL(/\/home-v2\/reports\/sunday$/);
-  await page.goto('/home-v2/announcements?date=2026-12-13');
+  await expect(page).toHaveURL(/\/reports\/sunday$/);
+  await page.goto('/announcements?date=2026-12-13');
   await page.getByRole('link', { name: 'Previous week' }).click();
   await page.getByRole('link', { name: 'View Wednesday report' }).click();
   await expect(page).toHaveURL(/\/reports\/mid-week\?period=week&date=2026-11-30$/);

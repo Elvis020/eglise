@@ -150,7 +150,12 @@ export const handle: Handle = async ({ event, resolve }) => {
   ) {
     const destination = assignedRoleRedirect(workspaceRole, event.url.pathname);
 
-    if (destination && destination !== event.url.pathname) throw redirect(303, destination);
+    if (destination && destination !== event.url.pathname) {
+      throw redirect(
+        303,
+        event.url.pathname === '/' ? destination + event.url.search : destination
+      );
+    }
   }
 
   const response = await resolve(event);

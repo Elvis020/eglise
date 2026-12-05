@@ -109,8 +109,11 @@
       return isFeedbackSource(candidate) ? candidate : source;
     }
 
-    if (candidate && v2Areas.some((entry) => entry.value === candidate)) {
-      return candidate;
+    // Existing local drafts store the area as its original workspace URL.
+    const area = candidate === '/home-v2' ? '/people' : candidate?.replace(/^\/home-v2\//, '/');
+
+    if (area && v2Areas.some((entry) => entry.value === area)) {
+      return area;
     }
 
     return v2FeedbackAreaForPath(requestedArea ?? '', v2Role).value;

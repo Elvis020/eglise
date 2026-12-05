@@ -1,10 +1,10 @@
 import { getContext, setContext } from 'svelte';
 
-type LogoutGuard = (continueLogout: () => Promise<void>) => boolean;
+type WorkspaceExitGuard = (continueExit: () => Promise<void>) => boolean;
 
 type AppShellContext = {
   isLoggingOut: () => boolean;
-  registerLogoutGuard: (guard: LogoutGuard) => () => void;
+  registerWorkspaceExitGuard: (guard: WorkspaceExitGuard) => () => void;
   requestLogout: () => void;
 };
 

@@ -24,15 +24,13 @@ describe('v2-roles', () => {
     const prototype = { authMode: 'prototype' } as const;
 
     expect(resolveActiveV2Role(owner, null)).toBe('owner');
-    expect(getV2RoleMeta(resolveActiveV2Role(owner, null)).defaultHref).toBe(
-      '/home-v2/reports/sunday'
-    );
+    expect(getV2RoleMeta(resolveActiveV2Role(owner, null)).defaultHref).toBe('/reports/sunday');
     expect(resolveActiveV2Role(owner, 'admin')).toBe('admin');
     expect(resolveActiveV2Role(editor, 'owner')).toBe('facilitator');
-    expect(v2LandingHref(owner, 'owner')).toBe('/home-v2/reports/sunday');
-    expect(v2LandingHref(owner, 'facilitator')).toBe('/home-v2/attendance');
-    expect(v2LandingHref(editor, 'facilitator')).toBe('/home-v2');
-    expect(v2LandingHref(prototype, 'owner')).toBe('/home-v2');
+    expect(v2LandingHref(owner, 'owner')).toBe('/reports/sunday');
+    expect(v2LandingHref(owner, 'facilitator')).toBe('/attendance');
+    expect(v2LandingHref(editor, 'facilitator')).toBe('/people');
+    expect(v2LandingHref(prototype, 'owner')).toBe('/reports/sunday');
     expect(resolveActiveV2Role(prototype, null)).toBe('admin');
     expect(resolveActiveV2Role(prototype, 'owner')).toBe('owner');
     expect(v2RoleStorageKey(owner)).not.toBe(v2RoleStorageKey(prototype));
@@ -63,15 +61,15 @@ describe('v2-roles', () => {
     } as const;
 
     expect(resolveActiveV2Role(scope, 'owner')).toBe('admin');
-    expect(v2LandingHref(scope, resolveActiveV2Role(scope, 'owner'))).toBe('/home-v2');
+    expect(v2LandingHref(scope, resolveActiveV2Role(scope, 'owner'))).toBe('/people');
   });
 
   it('defines all four development roles with distinct landing pages', () => {
     expect(allV2Roles).toEqual(['owner', 'admin', 'facilitator', 'school_facilitator']);
-    expect(getV2RoleMeta('owner').defaultHref).toBe('/home-v2/reports/sunday');
-    expect(getV2RoleMeta('admin').defaultHref).toBe('/home-v2');
-    expect(getV2RoleMeta('facilitator').defaultHref).toBe('/home-v2/attendance');
-    expect(getV2RoleMeta('school_facilitator').defaultHref).toBe('/home-v2/schools/healing');
+    expect(getV2RoleMeta('owner').defaultHref).toBe('/reports/sunday');
+    expect(getV2RoleMeta('admin').defaultHref).toBe('/people');
+    expect(getV2RoleMeta('facilitator').defaultHref).toBe('/attendance');
+    expect(getV2RoleMeta('school_facilitator').defaultHref).toBe('/schools/healing');
   });
 
   it('returns the exact sidebar groups for Owner', () => {

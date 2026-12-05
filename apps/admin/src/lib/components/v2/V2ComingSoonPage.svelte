@@ -75,11 +75,11 @@
     {/if}
 
     <div class="coming-soon-actions">
-      <a class="button primary" href="/home-v2">
+      <a class="button primary" href="/people">
         <IconArrowLeft aria-hidden="true" size={18} stroke={1.8} />
         Return to Membership
       </a>
-      <a class="button secondary" href="/home-v2/feedback">
+      <a class="button secondary" href="/feedback">
         <IconMessageCircle aria-hidden="true" size={18} stroke={1.8} />
         Share feedback
       </a>

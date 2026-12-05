@@ -20,15 +20,11 @@ test.beforeAll(async () => {
       server.ssrLoadModule('svelte/server'),
       server.ssrLoadModule('/src/app.css?inline')
     ]);
-    const welfare = render(PageSkeleton, {
-      props: { routeId: '/welfare/new', section: 'welfare-form' }
-    });
     const feedback = render(PageSkeleton, {
       props: { routeId: '/feedback', section: 'feedback-thread' }
     });
 
-    fixture = `<!doctype html><html><head><style>${appCss}</style>${welfare.head}</head><body>
-      <form class="panel workflow-form">${welfare.body}</form>
+    fixture = `<!doctype html><html><head><style>${appCss}</style>${feedback.head}</head><body>
       <div style="max-width: 640px">${feedback.body}</div>
     </body></html>`;
   } finally {
@@ -37,7 +33,7 @@ test.beforeAll(async () => {
 });
 
 for (const reducedMotion of ['reduce', 'no-preference'] as const) {
-  test(`desktop welfare and feedback placeholders stay separated with ${reducedMotion} motion`, async ({
+  test(`desktop feedback placeholders stay separated with ${reducedMotion} motion`, async ({
     page
   }) => {
     await page.setViewportSize({ width: 1024, height: 620 });
@@ -46,7 +42,7 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
 
     const outgoing = page.locator('.thread-skeleton .outgoing');
 
-    for (const group of [page.locator('.welfare-picker-bones'), outgoing]) {
+    for (const group of [outgoing]) {
       const lines = await group.locator(':scope > .bone').evaluateAll((bones) =>
         bones.map((bone) => {
           const { top, bottom, width, height } = bone.getBoundingClientRect();
